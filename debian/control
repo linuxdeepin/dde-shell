@@ -70,7 +70,8 @@ Description: DDE Shell dock library
 Package: dde-shell
 Architecture: any
 Depends:
- dde-tray-loader (>= 1.99.8),
+ dde-session (>= 2.0.27.1),
+ dde-tray-loader (>= 2.0.35.2),
  libdde-shell (= ${binary:Version}),
  libdde-shell-dock (= ${binary:Version}),
  libdtk6declarative,
