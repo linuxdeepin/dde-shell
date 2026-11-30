@@ -55,7 +55,7 @@ Item {
     height: implicitHeight
 
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("Overflow area")
+    Accessible.name: qsTr("Show hidden icons")
 
     // Leave a full application gap between each outer line and its shortcut.
     // A vertical dock uses horizontal lines before and after the group.
@@ -208,7 +208,7 @@ Item {
 
     PanelToolTip {
         id: toolTip
-        text: qsTr("Overflow area")
+        text: qsTr("Show hidden icons")
         toolTipX: DockPanelPositioner.x
         toolTipY: DockPanelPositioner.y
     }

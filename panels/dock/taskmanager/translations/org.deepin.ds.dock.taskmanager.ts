@@ -114,7 +114,7 @@
 <context>
     <name>TaskOverflowButton</name>
     <message>
-        <source>Overflow area</source>
+        <source>Show hidden icons</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

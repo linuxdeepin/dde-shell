@@ -112,8 +112,8 @@
 <context>
     <name>TaskOverflowButton</name>
     <message>
-        <source>Overflow area</source>
-        <translation>溢出區域</translation>
+        <source>Show hidden icons</source>
+        <translation>顯示隱藏圖標</translation>
     </message>
 </context>
 </TS>
