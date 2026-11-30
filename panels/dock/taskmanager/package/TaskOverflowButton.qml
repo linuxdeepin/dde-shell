@@ -119,7 +119,6 @@ Item {
     }
 
     function togglePopup() {
-        toolTipShowTimer.stop()
         toolTip.close()
 
         if (root.overflowCount <= 0) {
@@ -198,9 +197,10 @@ Item {
         id: overflowHoverHandler
         onHoveredChanged: {
             if (hovered && !overflowPopup.popupVisible) {
-                toolTipShowTimer.start()
+                var point = root.mapToItem(null, root.width / 2, root.height / 2)
+                toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
+                toolTip.open()
             } else {
-                toolTipShowTimer.stop()
                 toolTip.close()
             }
         }
@@ -211,16 +211,6 @@ Item {
         text: qsTr("Overflow area")
         toolTipX: DockPanelPositioner.x
         toolTipY: DockPanelPositioner.y
-    }
-
-    Timer {
-        id: toolTipShowTimer
-        interval: 50
-        onTriggered: {
-            var point = root.mapToItem(null, root.width / 2, root.height / 2)
-            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
-            toolTip.open()
-        }
     }
 
     PanelPopup {

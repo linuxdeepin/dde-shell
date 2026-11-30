@@ -426,6 +426,8 @@ AppletDockItem {
     PanelToolTip {
         Accessible.id: "CardLeftDockArea_Pane_4"
         id: cardToolTip
+        // tray-loader already delays tooltip creation for card plugins.
+        showDelay: 0
 
         property alias shellSurface: cardToolTipContent.shellSurface
 

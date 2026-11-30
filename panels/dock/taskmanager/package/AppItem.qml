@@ -541,7 +541,7 @@ Item {
 
     Timer {
         id: previewTimer
-        interval: 500
+        interval: 350
         running: false
         repeat: false
         property int xOffset: 0
@@ -559,7 +559,12 @@ Item {
 
     function onEntered() {
         if (windows.length === 0) {
-            toolTipShowTimer.start()
+            toolTip.text = root.itemId === "dde-trash" ? root.name + "-" + taskmanager.Applet.getTrashTipText() : root.name
+            const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
+            icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
+                                                        toolTip.width, toolTip.height)
+            icon.DockPanelPositioner.updatePosition()
+            toolTip.open()
             return
         }
 
@@ -570,16 +575,13 @@ Item {
     }
 
     function onExited() {
-        if (toolTipShowTimer.running) {
-            toolTipShowTimer.stop()
-        }
+        toolTip.close()
 
         if (previewTimer.running) {
             previewTimer.stop()
         }
 
         if (windows.length === 0) {
-            toolTip.close()
             return
         }
         closeItemPreview()
@@ -687,19 +689,6 @@ Item {
             toolTipY: icon.DockPanelPositioner.y
             visible: false
         }
-
-        Timer {
-            id: toolTipShowTimer
-            interval: 50
-            onTriggered: {
-                toolTip.text = root.itemId === "dde-trash" ? root.name + "-" + taskmanager.Applet.getTrashTipText() : root.name
-                const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
-                icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
-                                                            toolTip.width, toolTip.height)
-                icon.DockPanelPositioner.updatePosition()
-                toolTip.open()
-            }
-        }
     }
 
     Timer {
@@ -743,7 +732,7 @@ Item {
     onWindowsChanged: {
         updateWindowIconGeometryTimer.start()
         // Close tooltip when window appears
-        if (windows.length > 0 && toolTip.toolTipVisible) {
+        if (windows.length > 0) {
             toolTip.close()
         }
     }
@@ -764,7 +753,6 @@ Item {
 
     onVisibleChanged: {
         if (!visible) {
-            toolTipShowTimer.stop()
             toolTip.close()
             if (hoverHandler.hovered || previewTimer.running)
                 closeItemPreview()
