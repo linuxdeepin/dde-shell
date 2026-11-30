@@ -5,61 +5,12 @@
         <source>Move to Trash</source>
         <translation type="unfinished"/>
     </message>
-</context>
-<context>
-    <name>dock::AppItem</name>
     <message>
-        <source>Open</source>
-        <translation>ເປີດ</translation>
-    </message>
-    <message>
-        <source>Undock</source>
-        <translation>ຖອນອອກ</translation>
-    </message>
-    <message>
-        <source>Dock</source>
-        <translation>ຕິດ</translation>
-    </message>
-    <message>
-        <source>Force Quit</source>
-        <translation>ບັງຄັບປິດ</translation>
-    </message>
-    <message>
-        <source>Close All</source>
-        <translation>ປິດທັງໝົດ</translation>
-    </message>
-</context>
-<context>
-    <name>dock::DockGlobalElementModel</name>
-    <message>
-        <source>Open</source>
-        <translation>ເປີດ</translation>
-    </message>
-    <message>
-        <source>Undock</source>
-        <translation>ຖອນອອກ</translation>
-    </message>
-    <message>
-        <source>Dock</source>
-        <translation>ຕິດ</translation>
-    </message>
-    <message>
-        <source>Force Quit</source>
-        <translation>ບັງຄັບປິດ</translation>
-    </message>
-    <message>
-        <source>Close All</source>
-        <translation>ປິດທັງໝົດ</translation>
-    </message>
-    <message>
-        <source>Close this window</source>
+        <source>Demands attention</source>
         <translation type="unfinished"/>
     </message>
-</context>
-<context>
-    <name>dock::TaskManager</name>
     <message>
-        <source>%1 files</source>
+        <source>Active</source>
         <translation type="unfinished"/>
     </message>
 </context>
@@ -110,9 +61,84 @@
     </message>
 </context>
 <context>
+    <name>FolderPopup</name>
+    <message>
+        <source>Content unavailable</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>TaskManager</name>
+    <message>
+        <source>Task Manager</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
     <name>TaskOverflowButton</name>
     <message>
-        <source>Overflow area</source>
+        <source>Show hidden icons</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>dock::AppItem</name>
+    <message>
+        <source>Open</source>
+        <translation>ເປີດ</translation>
+    </message>
+    <message>
+        <source>Undock</source>
+        <translation>ຖອນອອກ</translation>
+    </message>
+    <message>
+        <source>Dock</source>
+        <translation>ຕິດ</translation>
+    </message>
+    <message>
+        <source>Force Quit</source>
+        <translation>ບັງຄັບປິດ</translation>
+    </message>
+    <message>
+        <source>Close All</source>
+        <translation>ປິດທັງໝົດ</translation>
+    </message>
+</context>
+<context>
+    <name>dock::DockGlobalElementModel</name>
+    <message>
+        <source>Open</source>
+        <translation>ເປີດ</translation>
+    </message>
+    <message>
+        <source>Undock</source>
+        <translation>ຖອນອອກ</translation>
+    </message>
+    <message>
+        <source>Dock</source>
+        <translation>ຕິດ</translation>
+    </message>
+    <message>
+        <source>Force Quit</source>
+        <translation>ບັງຄັບປິດ</translation>
+    </message>
+    <message>
+        <source>Close All</source>
+        <translation>ປິດທັງໝົດ</translation>
+    </message>
+    <message>
+        <source>Close this window</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>dock::TaskManager</name>
+    <message>
+        <source>%1 files</source>
         <translation type="unfinished"/>
     </message>
 </context>
