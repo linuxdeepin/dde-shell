@@ -5,6 +5,81 @@
         <source>Move to Trash</source>
         <translation>Shpjere te Hedhurina</translation>
     </message>
+    <message>
+        <source>Demands attention</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>FolderApplicationMenu</name>
+    <message>
+        <source>Open</source>
+        <translation>Hape</translation>
+    </message>
+    <message>
+        <source>Remove from desktop</source>
+        <translation>Hiqe nga desktopi</translation>
+    </message>
+    <message>
+        <source>Send to desktop</source>
+        <translation>Dërgoje në desktop</translation>
+    </message>
+    <message>
+        <source>Remove from dock</source>
+        <translation>Hiqe nga paneli</translation>
+    </message>
+    <message>
+        <source>Send to dock</source>
+        <translation>Dërgoje në panel</translation>
+    </message>
+    <message>
+        <source>Remove from startup</source>
+        <translation>Hiqe nga menu nisjesh</translation>
+    </message>
+    <message>
+        <source>Add to startup</source>
+        <translation>Shtoje te menu nisjesh</translation>
+    </message>
+    <message>
+        <source>Uninstall</source>
+        <translation>Çinstaloje</translation>
+    </message>
+    <message>
+        <source>Uninstall %1?</source>
+        <translation>Të çinstalohet %1?</translation>
+    </message>
+</context>
+<context>
+    <name>FolderContextMenu</name>
+    <message>
+        <source>Undock</source>
+        <translation>Hiqe nga paneli</translation>
+    </message>
+</context>
+<context>
+    <name>FolderPopup</name>
+    <message>
+        <source>Content unavailable</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>TaskManager</name>
+    <message>
+        <source>Task Manager</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>TaskOverflowButton</name>
+    <message>
+        <source>Show hidden icons</source>
+        <translation type="unfinished"/>
+    </message>
 </context>
 <context>
     <name>dock::AppItem</name>
@@ -54,6 +129,10 @@
     <message>
         <source>Close this window</source>
         <translation>Mbylle këtë dritare</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation type="unfinished"/>
     </message>
 </context>
 <context>

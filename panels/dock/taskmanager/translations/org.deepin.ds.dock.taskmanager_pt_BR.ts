@@ -5,6 +5,81 @@
         <source>Move to Trash</source>
         <translation>Mover para a lixeira</translation>
     </message>
+    <message>
+        <source>Demands attention</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>FolderApplicationMenu</name>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Remove from desktop</source>
+        <translation>Remover da área de trabalho</translation>
+    </message>
+    <message>
+        <source>Send to desktop</source>
+        <translation>Enviar para a área de trabalho</translation>
+    </message>
+    <message>
+        <source>Remove from dock</source>
+        <translation>Remover do dock</translation>
+    </message>
+    <message>
+        <source>Send to dock</source>
+        <translation>Enviar para o dock</translation>
+    </message>
+    <message>
+        <source>Remove from startup</source>
+        <translation>Remover da inicialização</translation>
+    </message>
+    <message>
+        <source>Add to startup</source>
+        <translation>Adicionar à inicialização</translation>
+    </message>
+    <message>
+        <source>Uninstall</source>
+        <translation>Desinstalar</translation>
+    </message>
+    <message>
+        <source>Uninstall %1?</source>
+        <translation>Desinstalar %1?</translation>
+    </message>
+</context>
+<context>
+    <name>FolderContextMenu</name>
+    <message>
+        <source>Undock</source>
+        <translation>Remover do dock</translation>
+    </message>
+</context>
+<context>
+    <name>FolderPopup</name>
+    <message>
+        <source>Content unavailable</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>TaskManager</name>
+    <message>
+        <source>Task Manager</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>TaskOverflowButton</name>
+    <message>
+        <source>Show hidden icons</source>
+        <translation type="unfinished"/>
+    </message>
 </context>
 <context>
     <name>dock::AppItem</name>
@@ -54,6 +129,10 @@
     <message>
         <source>Close this window</source>
         <translation>Fechar esta janela</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation type="unfinished"/>
     </message>
 </context>
 <context>
