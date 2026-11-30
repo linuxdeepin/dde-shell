@@ -10,11 +10,4 @@
         <translation>1 шинэ мэссеж</translation>
     </message>
 </context>
-<context>
-    <name>notification::BubbleModel</name>
-    <message>
-        <source>%1 minutes ago</source>
-        <translation>%1 минутын өмнө</translation>
-    </message>
-</context>
 </TS>
