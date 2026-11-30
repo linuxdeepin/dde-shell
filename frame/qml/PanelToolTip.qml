@@ -17,6 +17,8 @@ Item {
     property var toolTipWindow: Panel.toolTipWindow
     property int toolTipX: 0
     property int toolTipY: 0
+    // Set to 0 when the tooltip producer already handles the delay.
+    property int showDelay: 300
     readonly property bool readyBinding: !!toolTipWindow && toolTipWindow.currentItem === control
     property bool openPending: false
     // WM_NAME, used for kwin.
@@ -50,6 +52,19 @@ Item {
         if (!toolTipWindow)
             return
 
+        if (showDelay > 0) {
+            toolTipShowTimer.start()
+        } else {
+            toolTipShowTimer.stop()
+            showToolTip()
+        }
+    }
+
+    function showToolTip()
+    {
+        if (!toolTipWindow)
+            return
+
         if (toolTipWindow.currentItem)
             toolTipWindow.currentItem.close()
         toolTipWindow.currentItem = control
@@ -59,6 +74,7 @@ Item {
 
     function close()
     {
+        toolTipShowTimer.stop()
         openPending = false
         if (!readyBinding)
             return
@@ -87,6 +103,12 @@ Item {
             close()
     }
     Component.onDestruction: close()
+
+    Timer {
+        id: toolTipShowTimer
+        interval: control.showDelay
+        onTriggered: control.showToolTip()
+    }
 
     Connections {
         target: control.Window.window

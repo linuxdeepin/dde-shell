@@ -34,16 +34,6 @@ AppletDockItem {
         sourceSize: Qt.size(Dock.MAX_DOCK_TASKMANAGER_ICON_SIZE, Dock.MAX_DOCK_TASKMANAGER_ICON_SIZE)
     }
 
-    Timer {
-        id: toolTipShowTimer
-        interval: 50
-        onTriggered: {
-            var point = toggleworkspace.mapToItem(null, toggleworkspace.width / 2, toggleworkspace.height / 2)
-            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
-            toolTip.open()
-        }
-    }
-
     TapHandler {
         id: tapHandler
         acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -68,12 +58,10 @@ AppletDockItem {
     HoverHandler {
         onHoveredChanged: {
             if (hovered) {
-                toolTipShowTimer.start()
+                var point = toggleworkspace.mapToItem(null, toggleworkspace.width / 2, toggleworkspace.height / 2)
+                toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
+                toolTip.open()
             } else {
-                if (toolTipShowTimer.running) {
-                    toolTipShowTimer.stop()
-                }
-
                 toolTip.close()
             }
         }

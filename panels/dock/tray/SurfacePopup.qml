@@ -21,6 +21,8 @@ Item {
         Accessible.role: Accessible.ToolTip
         Accessible.id: "ToolTip"
         id: toolTip
+        // tray-loader already delays tooltip creation.
+        showDelay: 0
         onToolTipVisibleChanged: function (visible) {
             if (visible && menuWindow.visible)
                 menuWindow.close()

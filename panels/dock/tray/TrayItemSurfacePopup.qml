@@ -128,6 +128,8 @@ Item {
         Accessible.id: "TrayItemSurfacePopup_Pane_7"
         Accessible.role: Accessible.ToolTip
         id: toolTip
+        // tray-loader already delays tooltip creation.
+        showDelay: 0
         property alias shellSurface: toolTipContent.shellSurface
         toolTipX: DockPanelPositioner.x
         toolTipY: DockPanelPositioner.y
