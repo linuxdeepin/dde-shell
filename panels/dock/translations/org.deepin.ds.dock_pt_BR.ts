@@ -71,7 +71,7 @@
     </message>
     <message>
         <source>Dock Left Area</source>
-        <translation type="unfinished"/>
+        <translation>Área esquerda do dock</translation>
     </message>
     <message>
         <source>Dock Center Area</source>
