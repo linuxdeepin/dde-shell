@@ -78,7 +78,7 @@
     <name>TaskOverflowButton</name>
     <message>
         <source>Show hidden icons</source>
-        <translation type="unfinished"/>
+        <translation>Exibir ícones ocultos</translation>
     </message>
 </context>
 <context>
@@ -132,7 +132,7 @@
     </message>
     <message>
         <source>Folder</source>
-        <translation type="unfinished"/>
+        <translation>Pasta</translation>
     </message>
 </context>
 <context>
