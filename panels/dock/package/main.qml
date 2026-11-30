@@ -774,6 +774,7 @@ Window {
         function onHideStateChanged() {
             if (Panel.hideState === Dock.Hide) {
                 hideTimer.running = true
+                Panel.requestClosePopup()
             } else {
                 // Only restart animation if not already running or if visible state doesn't match
                 if (!hideShowAnimation.running || !dock.visible) {
