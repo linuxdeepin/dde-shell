@@ -69,5 +69,17 @@
         <source>Lock the Dock</source>
         <translation>ລັອກແຖບເຄື່ອງມື</translation>
     </message>
+    <message>
+        <source>Dock Left Area</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Dock Center Area</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Dock Right Area</source>
+        <translation type="unfinished"/>
+    </message>
 </context>
 </TS>
