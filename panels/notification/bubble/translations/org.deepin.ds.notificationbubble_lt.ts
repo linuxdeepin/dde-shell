@@ -10,11 +10,4 @@
         <translation>1 nauja žinutė</translation>
     </message>
 </context>
-<context>
-    <name>notification::BubbleModel</name>
-    <message>
-        <source>%1 minutes ago</source>
-        <translation>prieš %1 min.</translation>
-    </message>
-</context>
 </TS>
