@@ -43,8 +43,17 @@ TaskManagerSettings* TaskManagerSettings::instance()
 TaskManagerSettings::TaskManagerSettings(QObject *parent)
     : QObject(parent)
     , m_taskManagerDconfig(DConfig::create(QStringLiteral("org.deepin.dde.shell"), QStringLiteral("org.deepin.ds.dock.taskmanager"), QString(), this))
+    , m_dockConfig(DConfig::create(QStringLiteral("org.deepin.dde.shell"), QStringLiteral("org.deepin.ds.dock"), QString(), this))
     , m_dockedApplicationsEnabled(true)
 {
+    m_fashionModeEnabled = m_dockConfig->value("enableFashionMode", true).toBool();
+    connect(m_dockConfig, &DConfig::valueChanged, this, [this](const QString &key) {
+        if (key != "enableFashionMode") return;
+        const bool enabled = m_dockConfig->value(key, true).toBool();
+        if (enabled == m_fashionModeEnabled) return;
+        m_fashionModeEnabled = enabled;
+        Q_EMIT dockedFoldersEnabledChanged(dockedFoldersEnabled());
+    });
     connect(m_taskManagerDconfig, &DConfig::valueChanged, this, [this](const QString &key){
         if (TASKMANAGER_ALLOWFOCEQUIT_KEY == key) {
             m_allowForceQuit = enableStr2Bool(m_taskManagerDconfig->value(TASKMANAGER_ALLOWFOCEQUIT_KEY).toString());
@@ -52,6 +61,9 @@ TaskManagerSettings::TaskManagerSettings(QObject *parent)
         } else if (TASKMANAGER_SHOW_ATTENTION_ANIMATION_KEY == key) {
             m_showAttentionAnimation = m_taskManagerDconfig->value(TASKMANAGER_SHOW_ATTENTION_ANIMATION_KEY, true).toBool();
             Q_EMIT showAttentionAnimationChanged();
+        } else if (TASKMANAGER_SHOW_APP_WINDOW_LIST_KEY == key) {
+            m_showAppWindowList = m_taskManagerDconfig->value(TASKMANAGER_SHOW_APP_WINDOW_LIST_KEY, false).toBool();
+            Q_EMIT showAppWindowListChanged();
         } else if (TASKMANAGER_WINDOWSPLIT_KEY == key) {
             m_windowSplit = m_taskManagerDconfig->value(TASKMANAGER_WINDOWSPLIT_KEY).toBool();
             Q_EMIT windowSplitChanged();
@@ -65,11 +77,13 @@ TaskManagerSettings::TaskManagerSettings(QObject *parent)
                 return;
             m_dockedApplicationsEnabled = enabled;
             Q_EMIT dockedApplicationsEnabledChanged(m_dockedApplicationsEnabled);
+            Q_EMIT dockedFoldersEnabledChanged(dockedFoldersEnabled());
         }
     });
 
     m_allowForceQuit = enableStr2Bool(m_taskManagerDconfig->value(TASKMANAGER_ALLOWFOCEQUIT_KEY).toString());
     m_showAttentionAnimation = m_taskManagerDconfig->value(TASKMANAGER_SHOW_ATTENTION_ANIMATION_KEY, true).toBool();
+    m_showAppWindowList = m_taskManagerDconfig->value(TASKMANAGER_SHOW_APP_WINDOW_LIST_KEY, false).toBool();
     m_windowSplit = m_taskManagerDconfig->value(TASKMANAGER_WINDOWSPLIT_KEY).toBool();
     m_cgroupsBasedGrouping = m_taskManagerDconfig->value(TASKMANAGER_CGROUPS_BASED_GROUPING_KEY, true).toBool();
     m_dockedElements = m_taskManagerDconfig->value(TASKMANAGER_DOCKEDELEMENTS_KEY, {}).toStringList();
@@ -94,6 +108,11 @@ void TaskManagerSettings::setAllowedForceQuit(bool allowed)
 bool TaskManagerSettings::showAttentionAnimation() const
 {
     return m_showAttentionAnimation;
+}
+
+bool TaskManagerSettings::showAppWindowList() const
+{
+    return m_showAppWindowList;
 }
 
 bool TaskManagerSettings::windowSplitValue() const
@@ -163,6 +182,11 @@ bool TaskManagerSettings::isDocked(const QString &elementId) const
 bool TaskManagerSettings::dockedApplicationsEnabled() const
 {
     return m_dockedApplicationsEnabled;
+}
+
+bool TaskManagerSettings::dockedFoldersEnabled() const
+{
+    return m_fashionModeEnabled && m_dockedApplicationsEnabled;
 }
 
 void TaskManagerSettings::migrateFromDockedItems()

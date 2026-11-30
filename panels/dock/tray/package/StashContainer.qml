@@ -62,6 +62,7 @@ Item {
 
     // Delegates
     StashedItemDelegateChooser {
+        Accessible.id: "StashContainer_Pane"
         columnCount: root.columnCount
         rowCount: root.rowCount
         itemPadding: root.itemPadding
@@ -72,7 +73,7 @@ Item {
     // tooltip and menu
     DDT.SurfacePopup {
         Accessible.role: Accessible.Dialog
-        Component.onCompleted: { Accessible.id = "StashSurfacePopup" }
+        Accessible.id: "StashSurfacePopup"
         id: stashSurfacePopup
         objectName: "stash"
         surfaceAcceptor: isStashPopup

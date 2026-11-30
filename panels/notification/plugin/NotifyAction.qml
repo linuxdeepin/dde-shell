@@ -167,6 +167,7 @@ Control {
                     event.accepted = true
                 }
                 actionMenu: NotifyActionMenu {
+                    Accessible.id: "NotifyAction_Menu"
                     onActionInvoked: function(actionId) {
                         console.log("Action invoked from menu with ID:", actionId)
                         root.actionInvoked(actionId)
@@ -180,7 +181,7 @@ Control {
     }
 
     component NotifyActionButton: Button {
-        Component.onCompleted: { Accessible.id = "ActionButton" }
+        Accessible.id: "ActionButton"
         id: actionButton
         required property var actionData
         property var actionMenu: null

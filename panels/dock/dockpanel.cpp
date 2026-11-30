@@ -6,7 +6,6 @@
 #include "constants.h"
 #include "dockadaptor.h"
 #include "docksettings.h"
-#include "layershellextension.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
@@ -28,9 +27,7 @@
 
 #include <wayland/xdgactivation.h>
 
-#include <QtWaylandClient/private/qwaylanddisplay_p.h>
-#include <QtWaylandClient/private/qwaylandinputdevice_p.h>
-#include <QtWaylandClient/private/qwaylandwindow_p.h>
+#include <QtWaylandClient/private/qwaylandscreen_p.h>
 
 #ifdef HAVE_DDE_API_EVENTLOGGER
 #include <dde-api/eventlogger.hpp>
@@ -176,6 +173,8 @@ bool DockPanel::init()
             SETTINGS->setItemAlignment(ItemAlignment::CenterAlignment);
         }
         Q_EMIT fashionModeEnabledChanged(enabled);
+        if (!enabled)
+            Q_EMIT requestClosePopup();
     });
     connect(SETTINGS, &DockSettings::cardCurrentChanged, this, &DockPanel::cardCurrentChanged);
 
@@ -204,6 +203,7 @@ bool DockPanel::init()
             // connect(window(), &QQuickWindow::yChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::widthChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
+            connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
             QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged);
             if (showInPrimary())
                 updateDockScreen();
@@ -225,7 +225,6 @@ bool DockPanel::init()
         m_helper = new WaylandDockHelper(this);
         connect(static_cast<WaylandDockHelper *>(m_helper), &WaylandDockHelper::xembedWindowMoveResult,
                 this, &DockPanel::xembedWindowMoveResult);
-        m_dockShellExtensionManager.reset(new TreeLandLayerShellExtensionManager());
         // Fallback to DGuiApplicationHelper for theme color when wayland wallpaper color is not available.
         // TODO: remove this when initWallpaperColorManager is re-enabled
         QObject::connect(Dtk::Gui::DGuiApplicationHelper::instance(), &Dtk::Gui::DGuiApplicationHelper::themeTypeChanged,
@@ -258,6 +257,17 @@ QRect DockPanel::geometry()
     return window()->geometry();
 }
 
+QRect DockPanel::contentRectInWindow()
+{
+    const auto dockContentRect = window()->property("dockContentRect").toRect();
+    return dockContentRect.isEmpty() ? QRect(QPoint(), window()->size()) : dockContentRect;
+}
+
+QRect DockPanel::contentRectOnScreen()
+{
+    return contentRectInWindow().translated(window()->position());
+}
+
 QRect DockPanel::frontendWindowRect()
 {
     return m_frontendWindowRect;
@@ -271,6 +281,15 @@ void DockPanel::setFrontendWindowRect(int transformOffsetX, int transformOffsetY
     auto screenGeometry = window()->screen()->geometry();
     auto geometry = window()->geometry();
     auto xOffset = 0, yOffset = 0;
+
+    const auto dockContentRect = window()->property("dockContentRect").toRect();
+    if (!dockContentRect.isEmpty()) {
+        const auto translatedContentRect = contentRectOnScreen().translated(transformOffsetX, transformOffsetY);
+        m_frontendWindowRect = QRect(screenGeometry.topLeft()
+            + (translatedContentRect.topLeft() - screenGeometry.topLeft()) * ratio,
+            translatedContentRect.size() * ratio);
+        return;
+    }
 
     switch (position()) {
         case Top:
@@ -435,6 +454,11 @@ bool DockPanel::debugMode() const
 #endif
 }
 
+QObject *DockPanel::dockPreviewContext(QObject *anchor)
+{
+    return m_helper ? m_helper->dockPreviewContext(qobject_cast<QWindow *>(anchor)) : nullptr;
+}
+
 void DockPanel::openDockSettings()
 {
     qCDebug(dockLog) << "openDockSettings";
@@ -475,10 +499,19 @@ void DockPanel::launcherVisibleChanged(bool visible)
 
 void DockPanel::updateDockScreen()
 {
-    auto win = window();
+    auto *win = window();
     if (!win)
         return;
-    setDockScreen(qApp->primaryScreen());
+
+    auto *primary = qApp->primaryScreen();
+    setDockScreen(primary);
+    if (sender() != qApp || !primary || win->screen() != primary || win->isVisible() || hideState() != Show)
+        return;
+
+    auto *waylandScreen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(primary->handle());
+    if (!waylandScreen || !waylandScreen->output())
+        return;
+    win->show();
 }
 
 bool DockPanel::showInPrimary() const
@@ -632,7 +665,6 @@ void DockPanel::setContextDragging(bool newContextDragging)
 bool DockPanel::isResizing() const
 {
     return m_isResizing;
-
 }
 
 void DockPanel::setIsResizing(bool resizing)
@@ -649,94 +681,6 @@ bool DockPanel::moveXEmbedWindow(uint32_t wid, double dx, double dy, QQuickWindo
         return m_helper->moveXEmbedWindow(wid, dx, dy, anchorWindow);
     }
     return false;
-}
-
-bool DockPanel::beginResize()
-{
-    uint edges = 0;
-    int minW = 0, maxW = 0, minH = 0, maxH = 0;
-    switch (position()) {
-    case Position::Left:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_right;
-        minW = MIN_DOCK_SIZE;
-        maxW = MAX_DOCK_SIZE;
-        break;
-    case Position::Right:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_left;
-        minW = MIN_DOCK_SIZE;
-        maxW = MAX_DOCK_SIZE;
-        break;
-    case Position::Top:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_bottom;
-        minH = MIN_DOCK_SIZE;
-        maxH = MAX_DOCK_SIZE;
-        break;
-    case Position::Bottom:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_top;
-        minH = MIN_DOCK_SIZE;
-        maxH = MAX_DOCK_SIZE;
-        break;
-    default:
-        Q_UNREACHABLE();
-        break;
-    }
-
-    if (!m_dockShellExtensionManager) {
-        qCWarning(dockLog) << "beginResize: layer shell extension manager is null";
-        return false;
-    }
-
-    if (!m_dockShellExtensionManager->isActive()) {
-        qCWarning(dockLog) << "beginResize: layer shell extension manager inactive";
-        return false;
-    }
-
-    auto *w = window();
-    if (!w) {
-        qCWarning(dockLog) << "beginResize: window is null";
-        return false;
-    }
-
-    auto *waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow *>(w->handle());
-    if (!waylandWindow) {
-        qCWarning(dockLog) << "beginResize: failed to get QWaylandWindow";
-        return false;
-    }
-
-    auto *surface = waylandWindow->wlSurface();
-
-    if (!surface) {
-        qCWarning(dockLog) << "beginResize: wl_surface is null";
-        return false;
-    }
-
-    auto *inputDevice = waylandWindow->display()->lastInputDevice();
-
-    if (!inputDevice) {
-        qCWarning(dockLog) << "beginResize: no last input device";
-        return false;
-    }
-
-    auto *dockSurface = m_dockShellExtensionManager->getLayerShellExtensionObject(surface);
-
-    if (!dockSurface) {
-        qCWarning(dockLog) << "beginResize: failed to get layer shell extension object";
-        return false;
-    }
-    if (m_dockShellExtensionObject)
-        return false;
-    m_dockShellExtensionObject = new TreeLandLayerShellExtensionObject(dockSurface, surface);
-    m_dockShellExtensionObject->setParent(this);
-    connect(m_dockShellExtensionObject, &TreeLandLayerShellExtensionObject::resizingChanged, this, [this](bool resizing) {
-        setIsResizing(resizing);
-        if (!resizing) {
-            m_dockShellExtensionObject->deleteLater();
-        }
-    });
-
-    m_dockShellExtensionObject->beginResize(inputDevice->wl_seat(), inputDevice->serial(), edges, minW, minH, maxW, maxH);
-    inputDevice->handleEndDrag();
-    return true;
 }
 }
 

@@ -59,8 +59,8 @@ Item {
     }
 
     PanelTrayItem {
+        Accessible.id: "QuickPanel_Pane"
         Accessible.role: Accessible.Button
-        Component.onCompleted: { Accessible.id = "PanelTrayItem" }
         id: panelTrayItem
         shellSurface: quickpanelModel.trayItemSurface
         isOpened: popup.popupVisible
@@ -76,8 +76,8 @@ Item {
     }
 
     PanelPopup {
+        Accessible.id: "QuickPanel_Dialog"
         Accessible.role: Accessible.Dialog
-        Component.onCompleted: { Accessible.id = "Popup" }
         id: popup
         width: popupContent.width
         height: popupContent.height
@@ -85,14 +85,14 @@ Item {
         popupY: DockPanelPositioner.y
 
         QuickPanelPage {
+            Accessible.id: "QuickPanel_Pane_2"
             Accessible.role: Accessible.Pane
-            Component.onCompleted: { Accessible.id = "PopupContent" }
             id: popupContent
             model: quickpanelModel
 
             DDT.SurfacePopup {
+                Accessible.id: "QuickPanel_Dialog_3"
                 Accessible.role: Accessible.Dialog
-                Component.onCompleted: { Accessible.id = "SurfacePopup" }
                 objectName: "quickpanel"
                 surfaceAcceptor: function (surfaceId) {
                     let pluginId = pluginIdBySurfaceId(surfaceId)
@@ -109,8 +109,8 @@ Item {
 
     // trayItem's popup
     DDT.TrayItemSurfacePopup {
+        Accessible.id: "QuickPanel_Dialog_6"
         Accessible.role: Accessible.Dialog
-        Component.onCompleted: { Accessible.id = "TrayItemSurfacePopup" }
         id: trayItemSurfacePopup
         surfaceAcceptor: isTrayItemPopup
         surfaceFilter: function (surfaceId) {

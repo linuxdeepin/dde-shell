@@ -10,8 +10,8 @@ import org.deepin.ds.notification
 import org.deepin.ds.notificationcenter
 
 NotifyItem {
+    Accessible.id: "OverlapNotify_AlertMessage"
     Accessible.role: Accessible.ListItem
-    Component.onCompleted: { Accessible.id = "NotifyItem" }
     id: root
     implicitWidth: impl.implicitWidth
     implicitHeight: impl.implicitHeight
@@ -81,6 +81,7 @@ NotifyItem {
 
     Control {
         id: impl
+        Accessible.id: "OverlapNotify_Control"
         anchors.fill: parent
         focus: true
 
@@ -102,8 +103,8 @@ NotifyItem {
             width: parent.width
             implicitHeight: notifyContent.height + indicator.height
             NotifyItemContent {
+                Accessible.id: "OverlapNotify_AlertMessage_2"
                 Accessible.role: Accessible.Pane
-                Component.onCompleted: { Accessible.id = "NotifyContent" }
                 id: notifyContent
                 width: parent.width
                 appName: root.appName
@@ -147,8 +148,8 @@ NotifyItem {
             }
 
             OverlapIndicator {
+                Accessible.id: "OverlapNotify_Pane_2"
                 Accessible.role: Accessible.Indicator
-                Component.onCompleted: { Accessible.id = "Indicator" }
                 id: indicator
                 enableAnimation: (root.ListView.view && root.ListView.view.panelShown) ?? false
                 clipItems: true

@@ -30,9 +30,15 @@ Item {
     property var folderPresentation: null
     readonly property bool isFolder: folderType !== ""
     property real blendOpacity: 1.0
+    property bool dragEnabled: true
+    property string dragSource: "taskbar"
+    property bool restorePositionAfterDrag: false
+    property real dragStartX: 0
+    property real dragStartY: 0
+    property bool dragFinishedForPress: false
 
     signal dropFilesOnItem(itemId: string, files: list<string>)
-    signal dragFinished()
+    signal dragFinished(int dropAction)
 
     // Binding Drag.active to mouseArea.drag.active would make Drag.active read
     // back the very property it drives (see visible/fixPosition below),
@@ -42,18 +48,40 @@ Item {
     Drag.hotSpot.x: icon.width / 2
     Drag.hotSpot.y: icon.height / 2
     Drag.dragType: Drag.Automatic
-    Drag.mimeData: root.folderPresentation
-        ? { "text/x-dde-dock-dnd-folder": itemId, "text/x-dde-dock-dnd-source": "taskbar" }
-        : { "text/x-dde-dock-dnd-appid": itemId, "text/x-dde-dock-dnd-source": "taskbar", "text/x-dde-dock-dnd-winid": windows.length > 0 ? windows[0] : ""}
 
     Accessible.role: Accessible.Button
     Accessible.name: root.name
     Accessible.description: root.attention ? qsTr("Demands attention") : (root.active ? qsTr("Active") : "")
     
+    Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+    Drag.mimeData: root.folderPresentation
+        ? { "text/x-dde-dock-dnd-folder": itemId, "text/x-dde-dock-dnd-source": dragSource }
+        : { "text/x-dde-dock-dnd-appid": itemId, "text/x-dde-dock-dnd-source": dragSource, "text/x-dde-dock-dnd-winid": windows.length > 0 ? windows[0] : ""}
+    Drag.onDragFinished: function(dropAction) {
+        // MouseArea is still processing the initiating move while the native
+        // drag returns. Keep its target alive until that event has finished.
+        Qt.callLater(function() {
+            if (!root)
+                return
+            root.dragFinishedForPress = true
+            if (root.restorePositionAfterDrag) {
+                root.x = root.dragStartX
+                root.y = root.dragStartY
+            }
+        })
+        Panel.contextDragging = false
+        root.dragFinished(dropAction)
+    }
+
     property bool useColumnLayout: Panel.rootObject.useColumnLayout
     property real iconSize: Panel.rootObject.dockItemMaxSize * 9 / 14
     property bool enableTitle: false
     property bool titleActive: enableTitle && titleLoader.active
+    property bool preservePanelPopupOnContextMenu: false
+    property bool updateIconGeometry: true
+    property Item previewAnchor: icon
+    // Folder content replaces the overflow popup, so anchor it to the dock.
+    property Item folderAnchor: root
     property var iconGlobalPoint: {
         var a = icon
         var x = 0, y = 0
@@ -68,6 +96,11 @@ Item {
 
     implicitWidth: appItem.implicitWidth
 
+    function syncIconPosition() {
+        fixPositionTimer.stop()
+        icon.fixPosition()
+    }
+
     // Monitor Panel position changes to update icon geometry
     Connections {
         target: Panel.rootObject
@@ -81,7 +114,7 @@ Item {
 
     AppItemPalette {
         Accessible.role: Accessible.Pane
-        Component.onCompleted: { Accessible.id = "ItemPalette" }
+        Accessible.id: "ItemPalette"
         id: itemPalette
         displayMode: root.displayMode
         colorTheme: root.colorTheme
@@ -173,7 +206,7 @@ Item {
                 sourceSize: Qt.size(iconSize, iconSize)
                 anchors.centerIn: parent
                 retainWhileLoading: true
-                smooth: false
+                smooth: animationRoot.active
 
                 Loader {
                     anchors.centerIn: parent
@@ -230,6 +263,7 @@ Item {
                     }
                 }
                 LaunchAnimation {
+                    Accessible.id: "AppItem_Pane_2"
                     id: launchAnimation
                     launchSpace: {
                         switch (Panel.position) {
@@ -263,6 +297,7 @@ Item {
 
         WindowIndicator {
             Accessible.role: Accessible.Indicator
+            Accessible.id: "WindowIndicator"
             id: windowIndicator
             dotWidth: root.useColumnLayout  ? Math.max(iconSize / 16, 2) : Math.max(iconSize / 3, 2)
             dotHeight: root.useColumnLayout ? Math.max(iconSize / 3, 2) : Math.max(iconSize / 16, 2)
@@ -316,13 +351,12 @@ Item {
 
             Component.onCompleted: {
                 windowIndicator.updateIndicatorAnchors()
-                Accessible.id = "WindowIndicator"
             }
         }
 
         AppItemTitle {
             Accessible.role: Accessible.StaticText
-            Component.onCompleted: { Accessible.id = "TitleLoader" }
+            Accessible.id: "TitleLoader"
             id: titleLoader
             anchors.left: iconContainer.right
             anchors.leftMargin: Math.round(root.iconSize / 8)
@@ -421,7 +455,7 @@ Item {
         toolTip.close()
         closeItemPreview()
         if (folderUi.item)
-            folderUi.item.popup.openAt(root.mapToItem(null, root.width / 2, root.height / 2))
+            folderUi.item.popup.openAt(folderAnchor.mapToItem(null, folderAnchor.width / 2, folderAnchor.height / 2))
     }
 
     // One source-neutral popup instance handles launcher folders and provider
@@ -441,6 +475,7 @@ Item {
             }
             FolderPopup {
                 id: folderPopup
+                positionerAnchor: root.folderAnchor
                 folderName: root.name
                 contents: root.applicationFolderContents
                 presentation: root.folderPresentation
@@ -493,7 +528,12 @@ Item {
         running: false
         repeat: false
         onTriggered: {
-            var pos = icon.mapToItem(null, 0, 0)
+            if (!root.updateIconGeometry)
+                return
+            const point = icon.mapToItem(null, 0, 0)
+            icon.DockPositioner.bounding = Qt.rect(point.x, point.y, 0, 0)
+            icon.DockPositioner.updatePosition()
+            const pos = Qt.point(icon.DockPositioner.x, icon.DockPositioner.y)
             taskmanager.Applet.requestUpdateWindowIconGeometry(root.modelIndex, Qt.rect(pos.x, pos.y,
                 icon.width, icon.height), Panel.rootObject)
         }
@@ -501,12 +541,14 @@ Item {
 
     Timer {
         id: previewTimer
-        interval: 500
+        interval: 350
         running: false
         repeat: false
         property int xOffset: 0
         property int yOffset: 0
         onTriggered: {
+            xOffset = root.previewAnchor.DockPanelPositioner.x
+            yOffset = root.previewAnchor.DockPanelPositioner.y
             if (root.windows.length != 0 || Qt.platform.pluginName === "wayland") {
                 // 使用基于 modelIndex 的预览API，确保精确匹配
                 taskmanager.Applet.requestPreview(root.modelIndex, Panel.rootObject, xOffset, yOffset, Panel.position);
@@ -517,35 +559,29 @@ Item {
 
     function onEntered() {
         if (windows.length === 0) {
-            toolTipShowTimer.start()
+            toolTip.text = root.itemId === "dde-trash" ? root.name + "-" + taskmanager.Applet.getTrashTipText() : root.name
+            const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
+            icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
+                                                        toolTip.width, toolTip.height)
+            icon.DockPanelPositioner.updatePosition()
+            toolTip.open()
             return
         }
 
-        var itemPos = root.mapToItem(null, 0, 0)
-        let xOffset, yOffset, interval = 10
-        if (Panel.position % 2 === 0) {
-            xOffset = itemPos.x + (root.width / 2)
-            yOffset = (Panel.position == 2 ? -interval : interval + Panel.dockSize)
-        } else {
-            xOffset = (Panel.position == 1 ? -interval : interval + Panel.dockSize)
-            yOffset = itemPos.y + (root.height / 2)
-        }
-        previewTimer.xOffset = xOffset
-        previewTimer.yOffset = yOffset
+        const point = root.previewAnchor.mapToItem(null, root.previewAnchor.width / 2, root.previewAnchor.height / 2)
+        root.previewAnchor.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, 0, 0)
+        root.previewAnchor.DockPanelPositioner.updatePosition()
         previewTimer.start()
     }
 
     function onExited() {
-        if (toolTipShowTimer.running) {
-            toolTipShowTimer.stop()
-        }
+        toolTip.close()
 
         if (previewTimer.running) {
             previewTimer.stop()
         }
 
         if (windows.length === 0) {
-            toolTip.close()
             return
         }
         closeItemPreview()
@@ -560,7 +596,9 @@ Item {
     }
 
     function requestAppItemMenu() {
-        Panel.requestClosePopup()
+        if (!root.preservePanelPopupOnContextMenu) {
+            Panel.requestClosePopup()
+        }
         if (root.isFolder) {
             if (folderUi.item) folderUi.item.contextMenu.openFor(root.folderType, root.itemId, root.name)
             return
@@ -571,20 +609,19 @@ Item {
     }
 
     MouseArea {
+        Accessible.id: "AppItem_Pane_6"
         id: mouseArea
         anchors.fill: parent
         hoverEnabled: false
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        drag.target: root
+        preventStealing: root.dragEnabled
+        drag.target: root.dragEnabled && !root.dragFinishedForPress ? root : null
         drag.onActiveChanged: {
+            // Automatic drag enters the native event loop synchronously. Protect
+            // the popup from focus loss before starting it, not after it returns.
+            if (drag.active && folderUi.item) folderUi.item.popup.close()
+            Panel.contextDragging = drag.active
             root.Drag.active = drag.active
-            if (!drag.active) {
-                Panel.contextDragging = false
-                root.dragFinished()
-                return
-            }
-            if (folderUi.item) folderUi.item.popup.close()
-            Panel.contextDragging = true
         }
 
         // 记录是否是触摸长按导致的，防止在 onClicked 中重复处理
@@ -600,7 +637,10 @@ Item {
         }
         onPressed: function (mouse) {
             isTouchLongPressed = false
-            if (mouse.button === Qt.LeftButton) {
+            root.dragFinishedForPress = false
+            if (root.dragEnabled && mouse.button === Qt.LeftButton) {
+                root.dragStartX = root.x
+                root.dragStartY = root.y
                 appItem.grabToImage(function(result) {
                     root.Drag.imageSource = result.url;
                 })
@@ -634,31 +674,20 @@ Item {
 
         PanelToolTip {
             Accessible.role: Accessible.ToolTip
-            Component.onCompleted: { Accessible.id = "ToolTip" }
+            Accessible.id: "ToolTip"
             id: toolTip
-            toolTipX: DockPanelPositioner.x
-            toolTipY: DockPanelPositioner.y
+            toolTipX: icon.DockPanelPositioner.x
+            toolTipY: icon.DockPanelPositioner.y
         }
 
         PanelToolTip {
             Accessible.role: Accessible.ToolTip
-            Component.onCompleted: { Accessible.id = "MoveToTrash" }
+            Accessible.id: "MoveToTrash"
             id: dragToolTip
             text: qsTr("Move to Trash")
-            toolTipX: DockPanelPositioner.x
-            toolTipY: DockPanelPositioner.y
+            toolTipX: icon.DockPanelPositioner.x
+            toolTipY: icon.DockPanelPositioner.y
             visible: false
-        }
-
-        Timer {
-            id: toolTipShowTimer
-            interval: 50
-            onTriggered: {
-                var point = root.mapToItem(null, root.width / 2, root.height / 2)
-                toolTip.text = root.itemId === "dde-trash" ? root.name + "-" + taskmanager.Applet.getTrashTipText() : root.name
-                toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
-                toolTip.open()
-            }
         }
     }
 
@@ -678,8 +707,10 @@ Item {
             if (root.itemId === "dde-trash") {
                 dragToolTipCloseTimer.stop()
                 if (!dragToolTip.toolTipVisible) {
-                    var point = root.mapToItem(null, root.width / 2, root.height / 2)
-                    dragToolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, dragToolTip.width, dragToolTip.height)
+                    const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
+                    icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
+                                                                dragToolTip.width, dragToolTip.height)
+                    icon.DockPanelPositioner.updatePosition()
                     dragToolTip.open()
                 }
             }
@@ -701,12 +732,30 @@ Item {
     onWindowsChanged: {
         updateWindowIconGeometryTimer.start()
         // Close tooltip when window appears
-        if (windows.length > 0 && toolTip.toolTipVisible) {
+        if (windows.length > 0) {
             toolTip.close()
         }
     }
 
     onIconGlobalPointChanged: {
         updateWindowIconGeometryTimer.start()
+    }
+
+    onUpdateIconGeometryChanged: updateWindowIconGeometryTimer.start()
+
+    // The recent shortcut can change apps while the pointer stays over it.
+    onItemIdChanged: {
+        if (hoverHandler.hovered) {
+            onExited()
+            onEntered()
+        }
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            toolTip.close()
+            if (hoverHandler.hovered || previewTimer.running)
+                closeItemPreview()
+        }
     }
 }

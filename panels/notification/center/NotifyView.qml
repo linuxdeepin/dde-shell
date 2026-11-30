@@ -26,6 +26,7 @@ Control {
     signal gotoHeaderLast()   // Signal to cycle Shift+Tab back to header last button
 
     NotifySetting {
+        Accessible.id: "NotifyView_AlertMessage"
         id: notifySetting
         notifyModel: root.notifyModel
     }
@@ -60,6 +61,7 @@ Control {
 
     contentItem: ListView {
         id: view
+        Accessible.id: "NotifyView_ListView"
         clip: true
         spacing: 10
         snapMode: ListView.NoSnap
@@ -67,7 +69,7 @@ Control {
         activeFocusOnTab: false
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
-            Component.onCompleted: { Accessible.id = "Scrollbar" }
+            Accessible.id: "Scrollbar"
         }
         topMargin: 20
         bottomMargin: 10
@@ -127,6 +129,7 @@ Control {
 
         model: root.notifyModel
         delegate: NotifyViewDelegate {
+            Accessible.id: "NotifyView_AlertMessage_2"
             id: notifyDelegate
             notifyModel: root.notifyModel
             view: view
@@ -251,7 +254,7 @@ Control {
     }
 
     background: BoundingRectangle {
+        Accessible.id: "NotifyView_Pane_2"
         Accessible.role: Accessible.Pane
-        Component.onCompleted: { Accessible.id = "BoundingRectangle" }
     }
 }

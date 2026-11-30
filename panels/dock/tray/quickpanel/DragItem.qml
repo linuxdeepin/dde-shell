@@ -122,8 +122,8 @@ Item {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -root.fallbackIconSize.height / 3 * 2
             sourceComponent: ShellSurfaceItemProxy {
+                Accessible.id: "DragItem_Pane"
                 Accessible.role: Accessible.Pane
-                Component.onCompleted: { Accessible.id = "ShellSurfaceItemProxy" }
                 shellSurface: root.fallbackDragImage
                 width: root.fallbackIconSize.width
                 height: root.fallbackIconSize.height

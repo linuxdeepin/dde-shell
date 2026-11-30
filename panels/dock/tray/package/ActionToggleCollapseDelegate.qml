@@ -54,31 +54,19 @@ AppletItemButton {
 
     PanelToolTip {
         Accessible.role: Accessible.ToolTip
-        Component.onCompleted: { Accessible.id = "CollapseTray" }
+        Accessible.id: "CollapseTray"
         id: toolTip
         text: qsTr("Collapse tray")
         toolTipX: DockPanelPositioner.x
         toolTipY: DockPanelPositioner.y
     }
-    Timer {
-        id: toolTipShowTimer
-        interval: 200
-        onTriggered: {
-            var point = root.mapToItem(null, root.width / 2, root.height / 2)
-            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
-            toolTip.open()
-        }
-    }
-
 
     onHoveredChanged: {
         if (hovered) {
-            toolTipShowTimer.start()
+            var point = root.mapToItem(null, root.width / 2, root.height / 2)
+            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
+            toolTip.open()
         } else {
-            if (toolTipShowTimer.running) {
-                toolTipShowTimer.stop()
-            }
-
             toolTip.close()
         }
     }

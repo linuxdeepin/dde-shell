@@ -19,6 +19,7 @@
 #include "pluginfactory.h"
 #include "taskmanager.h"
 #include "taskmanageradaptor.h"
+#include "taskoverflowcontroller.h"
 #include "taskmanagersettings.h"
 #include "textcalculator.h"
 #include "treelandwindowmonitor.h"
@@ -150,6 +151,7 @@ TaskManager::TaskManager(QObject *parent)
     , m_folderMenuRegistry(this)
     , m_windowFullscreen(false)
 {
+    qmlRegisterType<TaskOverflowController>("org.deepin.ds.dock.taskmanager", 1, 0, "TaskOverflowController");
     qmlRegisterType<TextCalculator>("org.deepin.ds.dock.taskmanager", 1, 0, "TextCalculator");
     qmlRegisterUncreatableType<TextCalculatorAttached>("org.deepin.ds.dock.taskmanager", 1, 0, "TextCalculatorAttached", "TextCalculator Attached");
 
@@ -163,7 +165,7 @@ bool TaskManager::load()
 {
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
-        m_windowMonitor.reset(new TreeLandWindowMonitor());
+        m_windowMonitor.reset(new TreeLandWindowMonitor(parentApplet()));
     }
 
 #ifdef BUILD_WITH_X11
@@ -428,6 +430,10 @@ bool TaskManager::requestUndockByDesktopId(const QString& desktopID)
 bool TaskManager::RequestDock(QString appID)
 {
     if (!Settings->dockedApplicationsEnabled())
+        return false;
+
+    if ((appID.startsWith("folder/") || appID.startsWith("internal/folders/"))
+        && !Settings->dockedFoldersEnabled())
         return false;
 
     if (appID.startsWith("folder/")) {

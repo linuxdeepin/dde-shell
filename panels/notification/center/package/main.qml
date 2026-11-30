@@ -90,7 +90,7 @@ Window {
 
     // visible: true
     visible: Panel.visible
-    flags: Qt.Tool
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     property int contentPadding: 10
     width: NotifyStyle.contentItem.width + contentPadding * 2
@@ -215,7 +215,7 @@ Window {
 
         NotifyStaging {
             Accessible.role: Accessible.Pane
-            Component.onCompleted: { Accessible.id = "NotifyStaging" }
+            Accessible.id: "NotifyStaging"
             id: notifyStaging
             anchors {
                 top: parent.top
@@ -243,7 +243,7 @@ Window {
 
         NotifyCenter {
             Accessible.role: Accessible.Pane
-            Component.onCompleted: { Accessible.id = "NotifyCenter" }
+            Accessible.id: "NotifyCenter"
             id: notifyCenter
             anchors {
                 top: notifyStaging.bottom

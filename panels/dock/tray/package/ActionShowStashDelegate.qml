@@ -108,42 +108,28 @@ AppletItemButton {
             // 用户主动点击打开：后续拖拽结束不应自动关闭面板
             stashedPopup.wasOpenBeforeDrag = true
         }
-        if (toolTipShowTimer.running) {
-            toolTipShowTimer.stop()
-        }
         toolTip.close()
     }
 
     PanelToolTip {
         Accessible.role: Accessible.ToolTip
-        Component.onCompleted: { Accessible.id = "ApplicationTray" }
+        Accessible.id: "ApplicationTray"
         id: toolTip
         text: qsTr("Application tray")
         toolTipX: DockPanelPositioner.x
         toolTipY: DockPanelPositioner.y
     }
-    Timer {
-        id: toolTipShowTimer
-        interval: 200
-        onTriggered: {
-            var point = root.mapToItem(null, root.width / 2, root.height / 2)
-            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
-            toolTip.open()
-        }
-    }
-    
+
     onHoveredChanged: {
         if (stashedPopup.popupVisible) {
             return
         }
 
         if (hovered) {
-            toolTipShowTimer.start()
+            var point = root.mapToItem(null, root.width / 2, root.height / 2)
+            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
+            toolTip.open()
         } else {
-            if (toolTipShowTimer.running) {
-                toolTipShowTimer.stop()
-            }
-
             toolTip.close()
         }
     }

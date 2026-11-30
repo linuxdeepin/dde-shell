@@ -47,8 +47,8 @@ Item {
             }
 
             PanelMenu {
+                Accessible.id: "SurfaceSubPopup_Menu_2"
                 Accessible.role: Accessible.PopupMenu
-                Component.onCompleted: { Accessible.id = "Popup" }
                 id: popup
                 width: popupSurfaceLayer.width
                 height: popupSurfaceLayer.height
@@ -57,7 +57,7 @@ Item {
                 property alias shellSurface: popupSurfaceLayer.shellSurface
                 ShellSurfaceItemProxy {
                     Accessible.role: Accessible.Pane
-                    Component.onCompleted: { Accessible.id = "PopupSurfaceLayer" }
+                    Accessible.id: "PopupSurfaceLayer"
                     id: popupSurfaceLayer
                     anchors.centerIn: parent
                     autoClose: true

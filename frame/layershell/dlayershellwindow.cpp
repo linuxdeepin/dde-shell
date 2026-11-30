@@ -6,6 +6,7 @@
 #include "qwaylandlayershellintegration_p.h"
 
 #include <QMargins>
+#include <QPlatformSurfaceEvent>
 #include <QScreen>
 #include <QWindow>
 #include <QLoggingCategory>
@@ -43,6 +44,7 @@ public:
     int preferredWidth = -1;
     int preferredHeight = -1;
     bool closeOnDismissed = true;
+    bool resizing = false;
     QRegion inputRegion;
 };
 
@@ -259,22 +261,12 @@ DLayerShellWindow::DLayerShellWindow(QWindow* window)
 {
     s_map.insert(window, this);
     window->create();
-    auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(window->handle());
-    if (waylandWindow) {
-        static QWaylandLayerShellIntegration *shellIntegration = nullptr;
-        if (!shellIntegration) {
-            shellIntegration = new QWaylandLayerShellIntegration();
-            if (!shellIntegration->initialize(waylandWindow->display())) {
-                delete shellIntegration;
-                shellIntegration = nullptr;
-                qCWarning(layershellwindow) << "failed to init dlayershell intergration";
-                return;
-            }
-        }
-        waylandWindow->setShellIntegration(shellIntegration);
+    if (dynamic_cast<QtWaylandClient::QWaylandWindow *>(window->handle())) {
+        window->installEventFilter(this);
+        installWaylandShellIntegration();
     }
 #ifdef BUILD_WITH_X11
-    else if (dynamic_cast<QNativeInterface::Private::QXcbWindow*>(window->handle())) {
+    else if (dynamic_cast<QNativeInterface::Private::QXcbWindow *>(window->handle())) {
         new LayerShellEmulation(window, this);
         qCInfo(layershellwindow) << "not a wayland window, try to emulate on x11";
     }
@@ -282,6 +274,55 @@ DLayerShellWindow::DLayerShellWindow(QWindow* window)
     else {
         qCWarning(layershellwindow) << "not a wayland window, will not create zwlr_layer_surface";
     }
+}
+
+bool DLayerShellWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == d->parentWindow && event->type() == QEvent::PlatformSurface) {
+        auto *surfaceEvent = static_cast<QPlatformSurfaceEvent *>(event);
+        if (surfaceEvent->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated
+            && dynamic_cast<QtWaylandClient::QWaylandWindow *>(d->parentWindow->handle())) {
+            // Only bind the existing platform window; never create one from this event.
+            if (!installWaylandShellIntegration())
+                qCWarning(layershellwindow) << "Failed to restore layer-shell integration for" << d->scope;
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+bool DLayerShellWindow::installWaylandShellIntegration()
+{
+    auto *waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow *>(d->parentWindow->handle());
+    if (!waylandWindow)
+        return false;
+
+    static QWaylandLayerShellIntegration *shellIntegration = nullptr;
+    if (!shellIntegration) {
+        shellIntegration = new QWaylandLayerShellIntegration();
+        if (!shellIntegration->initialize(waylandWindow->display())) {
+            delete shellIntegration;
+            shellIntegration = nullptr;
+            qCWarning(layershellwindow) << "failed to init dlayershell intergration";
+            return false;
+        }
+    }
+
+    if (!waylandWindow->shellSurface())
+        waylandWindow->setShellIntegration(shellIntegration);
+    return waylandWindow->shellIntegration() == shellIntegration;
+}
+
+bool DLayerShellWindow::isResizing() const
+{
+    return d->resizing;
+}
+
+void DLayerShellWindow::setResizing(bool resizing)
+{
+    if (d->resizing == resizing)
+        return;
+    d->resizing = resizing;
+    Q_EMIT resizingChanged();
 }
 
 DLayerShellWindow* DLayerShellWindow::get(QWindow* window)

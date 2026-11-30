@@ -75,8 +75,8 @@ Item {
         model: root.model
 
         delegate: PluginItem {
+            Accessible.id: "PanelPluginPage_Pane"
             Accessible.role: Accessible.Pane
-            Component.onCompleted: { Accessible.id = "PluginItem" }
             id: pluginItem
             width: {
                 if (model.surfaceLayoutType === 4)
@@ -104,6 +104,7 @@ Item {
     // TODO same with SideBar of dde-launchpad.
     component SettingButton: ActionButton {
         id: btn
+        Accessible.id: "PanelPluginPage_ActionButton"
         implicitWidth: DStyle.Style.toolButton.width
         implicitHeight: DStyle.Style.toolButton.height
 

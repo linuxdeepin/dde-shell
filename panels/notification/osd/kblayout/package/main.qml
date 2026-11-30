@@ -33,7 +33,7 @@ AppletItem {
     }
 
     ListView {
-        Component.onCompleted: { Accessible.id = "View" }
+        Accessible.id: "View"
         id: view
         anchors {
             margins: 10
@@ -56,6 +56,7 @@ AppletItem {
 
         delegate: D.ItemDelegate {
             id: itemView
+            Accessible.id: "main_ItemDelegate"
             width: view.width
             height: 48
             palette.windowText: undefined
@@ -146,7 +147,6 @@ AppletItem {
                 Qt.callLater(function () {
                     view.implicitWidth = view.maxItemWidth()
                 })
-                Accessible.id = "ItemView"
             }
         }
     }
