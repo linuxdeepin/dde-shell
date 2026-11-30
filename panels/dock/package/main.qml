@@ -1076,6 +1076,7 @@ Window {
                 return
             if (Panel.hideState === Dock.Hide) {
                 hideTimer.restart()
+                Panel.requestClosePopup()
             } else if (Panel.hideState === Dock.Show) {
                 hideTimer.stop()
 
