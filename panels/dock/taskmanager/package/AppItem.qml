@@ -78,6 +78,7 @@ Item {
     property bool enableTitle: false
     property bool titleActive: enableTitle && titleLoader.active
     property bool preservePanelPopupOnContextMenu: false
+    property var contextMenuGuard: null
     property bool updateIconGeometry: true
     property Item previewAnchor: icon
     // Folder content replaces the overflow popup, so anchor it to the dock.
@@ -504,6 +505,10 @@ Item {
         property bool trashEmpty: true
         sourceComponent: LP.Menu {
             id: contextMenu
+            onAboutToHide: Qt.callLater(function() {
+                if (MenuHelper.activeMenu === null && root.contextMenuGuard)
+                    root.contextMenuGuard(false)
+            })
             Instantiator {
                 id: menuItemInstantiator
                 model: JSON.parse(menus)
@@ -596,6 +601,8 @@ Item {
     }
 
     function requestAppItemMenu() {
+        if (root.contextMenuGuard)
+            root.contextMenuGuard(true)
         if (!root.preservePanelPopupOnContextMenu) {
             Panel.requestClosePopup()
         }

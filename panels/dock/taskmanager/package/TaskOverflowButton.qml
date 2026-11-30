@@ -45,6 +45,7 @@ Item {
     readonly property int popupColumns: Math.min(6, Math.max(1, overflowCount),
         Math.max(1, Math.floor((popupAvailableWidth - 20) / popupCellWidth)))
     property point popupAnchorPoint: Qt.point(0, 0)
+    property bool contextMenuActive: false
 
     visible: overflowCount > 0 && overflow.buttonExtent > 0
     x: root.taskManagerItem.useColumnLayout ? 0 : root.buttonOffset
@@ -136,6 +137,10 @@ Item {
         overflowPopup.open()
     }
 
+    function guardContextMenu(active) {
+        contextMenuActive = active
+    }
+
     AppItemBackground {
         width: root.hoverBackgroundWidth
         height: root.hoverBackgroundHeight
@@ -220,7 +225,8 @@ Item {
         contentReady: popupContentLoader.status === Loader.Ready
         popupX: DockPanelPositioner.x
         popupY: DockPanelPositioner.y
-        closeOnInactive: MenuHelper.activeMenu === null && !Panel.contextDragging
+        closeOnInactive: !root.contextMenuActive
+            && MenuHelper.activeMenu === null && !Panel.contextDragging
 
         Component.onCompleted: {
             DockPanelPositioner.bounding = Qt.binding(function () {
@@ -307,6 +313,7 @@ Item {
                             title: popupDelegate.entry.title
                             enableTitle: false
                             preservePanelPopupOnContextMenu: true
+                            contextMenuGuard: root.guardContextMenu
                             previewAnchor: overflowPopupContent
                             folderAnchor: root
                             updateIconGeometry: false
