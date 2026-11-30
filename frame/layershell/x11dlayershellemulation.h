@@ -34,7 +34,7 @@ private slots:
     // void onKeyboardInteractivityChanged();
 
 private:
-    // 该 surface 所属的 output。创建时锁存，之后不再随窗口当前所在屏漂移。
+    // 背景层使用锁存输出，其他层兼容 QWindow::screen() 的动态选屏。
     QScreen *targetScreen() const;
 
     QWindow* m_window;
