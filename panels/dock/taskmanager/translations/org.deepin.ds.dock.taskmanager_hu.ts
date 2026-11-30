@@ -5,61 +5,12 @@
         <source>Move to Trash</source>
         <translation type="unfinished"/>
     </message>
-</context>
-<context>
-    <name>dock::AppItem</name>
     <message>
-        <source>Open</source>
-        <translation>Megnyitás</translation>
-    </message>
-    <message>
-        <source>Undock</source>
-        <translation>Eltávolítás a Dokkolóról</translation>
-    </message>
-    <message>
-        <source>Dock</source>
-        <translation>Kitűzés a Dokkra</translation>
-    </message>
-    <message>
-        <source>Force Quit</source>
-        <translation>Kényszerített kilépés</translation>
-    </message>
-    <message>
-        <source>Close All</source>
-        <translation>Összes bezárása</translation>
-    </message>
-</context>
-<context>
-    <name>dock::DockGlobalElementModel</name>
-    <message>
-        <source>Open</source>
+        <source>Demands attention</source>
         <translation type="unfinished"/>
     </message>
     <message>
-        <source>Undock</source>
-        <translation type="unfinished"/>
-    </message>
-    <message>
-        <source>Dock</source>
-        <translation type="unfinished"/>
-    </message>
-    <message>
-        <source>Force Quit</source>
-        <translation type="unfinished"/>
-    </message>
-    <message>
-        <source>Close All</source>
-        <translation type="unfinished"/>
-    </message>
-    <message>
-        <source>Close this window</source>
-        <translation type="unfinished"/>
-    </message>
-</context>
-<context>
-    <name>dock::TaskManager</name>
-    <message>
-        <source>%1 files</source>
+        <source>Active</source>
         <translation type="unfinished"/>
     </message>
 </context>
@@ -110,9 +61,84 @@
     </message>
 </context>
 <context>
+    <name>FolderPopup</name>
+    <message>
+        <source>Content unavailable</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>TaskManager</name>
+    <message>
+        <source>Task Manager</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
     <name>TaskOverflowButton</name>
     <message>
-        <source>Overflow area</source>
+        <source>Show hidden icons</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>dock::AppItem</name>
+    <message>
+        <source>Open</source>
+        <translation>Megnyitás</translation>
+    </message>
+    <message>
+        <source>Undock</source>
+        <translation>Eltávolítás a Dokkolóról</translation>
+    </message>
+    <message>
+        <source>Dock</source>
+        <translation>Kitűzés a Dokkra</translation>
+    </message>
+    <message>
+        <source>Force Quit</source>
+        <translation>Kényszerített kilépés</translation>
+    </message>
+    <message>
+        <source>Close All</source>
+        <translation>Összes bezárása</translation>
+    </message>
+</context>
+<context>
+    <name>dock::DockGlobalElementModel</name>
+    <message>
+        <source>Open</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Undock</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Dock</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Force Quit</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Close All</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Close this window</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>dock::TaskManager</name>
+    <message>
+        <source>%1 files</source>
         <translation type="unfinished"/>
     </message>
 </context>
