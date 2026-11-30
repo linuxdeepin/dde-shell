@@ -117,13 +117,10 @@ public:
     /**
      * Binds the layer surface to @p screen.
      *
-     * On Wayland this simply forwards to QWindow::setScreen() before the
-     * zwlr_layer_surface is created. On X11 the emulation *latches* the screen:
-     * the surface keeps belonging to it and its geometry is always computed
-     * from that screen, no matter where the window is currently placed.
-     * X11 clients that need to move an existing surface to another screen must
-     * call this, a plain QWindow::setScreen() is no longer enough once the
-     * emulation has been created.
+     * On Wayland this forwards to QWindow::setScreen(). On X11 only background
+     * surfaces latch their output to survive screen rearrangements; use this
+     * method to explicitly move an existing background surface. Other layers
+     * continue to follow QWindow::screen(), including changes made from QML.
      */
     Q_INVOKABLE void setScreen(QScreen *screen);
     QScreen *screen() const;
