@@ -63,7 +63,7 @@
     </message>
     <message>
         <source>Dock Settings</source>
-        <translation>Configurações do dock</translation>
+        <translation>Configurações da dock</translation>
     </message>
     <message>
         <source>Lock the Dock</source>
@@ -71,15 +71,15 @@
     </message>
     <message>
         <source>Dock Left Area</source>
-        <translation>Área esquerda do dock</translation>
+        <translation>Área esquerda da dock</translation>
     </message>
     <message>
         <source>Dock Center Area</source>
-        <translation>Área central do dock</translation>
+        <translation>Área central da dock</translation>
     </message>
     <message>
         <source>Dock Right Area</source>
-        <translation>Área direita do dock</translation>
+        <translation>Área direita da dock</translation>
     </message>
 </context>
 </TS>
