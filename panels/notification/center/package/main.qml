@@ -113,13 +113,10 @@ Window {
     DWindow.enableBlurWindow: true
     DWindow.borderColor: DTK.themeType === ApplicationHelper.DarkType ? Qt.rgba(0, 0, 0, 0.8) : Qt.rgba(0, 0, 0, 0.06)
 
-    // 修复：通知中心屏幕跟随任务栏屏幕，而不是硬编码为第一个屏幕
+    // 通知中心跟随任务栏屏幕，非背景层由框架兼容 Window.screen 的动态选屏。
     screen: getDockScreen()
-    // TODO `Qt.application.screens[0]` maybe invalid, why screen is changed.
     onScreenChanged: {
-        // 修复：屏幕变化时重新获取dock所在的屏幕
         root.screen = Qt.binding(function () { return getDockScreen() })
-        root.DLayerShellWindow.setScreen(root.screen)
     }
 
     onVisibleChanged: function (v) {
@@ -163,10 +160,8 @@ Window {
         function onRequestClosePopup() {
             Panel.close()
         }
-        // 修复：监听dock屏幕变化，同步更新通知中心屏幕
         function onScreenNameChanged() {
             root.screen = getDockScreen()
-            root.DLayerShellWindow.setScreen(root.screen)
         }
     }
 
