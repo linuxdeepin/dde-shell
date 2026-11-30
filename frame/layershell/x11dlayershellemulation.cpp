@@ -29,10 +29,8 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
     , m_dlayerShellWindow(DLayerShellWindow::get(m_window))
     , m_screen(m_dlayerShellWindow->screen())
 {
-    // 创建时锁存 output。客户端（如桌面）在创建 layer surface 之前已经
-    // QWindow::setScreen()，此处取到的就是它声明的屏。此后 QWindow::screen()
-    // 会随窗口几何被 Qt 自动推导，导致"窗口压在哪块屏上就属于哪块屏"的
-    // 正反馈，所以不能再拿它当归属依据。
+    // 背景窗口锁存创建时的 output，避免屏幕重排时随几何漂移。
+    // 其他层仍使用 QWindow::screen()，保留现有客户端主动换屏的语义。
     qCInfo(layershell) << "layer surface bound to screen:" << (m_screen ? m_screen->name() : QStringLiteral("<null>"))
                        << "winId:" << m_window->winId();
     onLayerChanged();
@@ -74,8 +72,7 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
         m_exclusionZoneChangedTimer.start();
     });
 
-    // 只有显式重绑（DLayerShellWindow::setScreen）才允许改变归属屏，
-    // 客户端靠它把已有 surface 搬到另一块屏（如 dock 切换主屏）。
+    // 显式重绑允许背景窗口迁移到另一块输出，其他层仍跟随窗口屏幕。
     connect(m_dlayerShellWindow, &DLayerShellWindow::screenChanged, this, [this](QScreen *newScreen) {
         m_screen = newScreen ? newScreen : m_window->screen();
         qCInfo(layershell) << "layer surface rebound to screen:" << (m_screen ? m_screen->name() : QStringLiteral("<null>"));
@@ -86,8 +83,7 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
     // 锁存的 output 被拔掉时退回窗口当前所在屏，避免用空指针算几何。
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *removed) {
         if (!m_screen || m_screen == removed) {
-            // screenRemoved can be emitted before Qt has moved the window off
-            // the removed screen. Select only from the remaining outputs.
+            // Qt 可能尚未迁走窗口，只从仍然存在的输出中选择回退屏幕。
             const auto screens = qApp->screens();
             QScreen *fallback = nullptr;
             const auto primaryScreen = qApp->primaryScreen();
@@ -157,10 +153,10 @@ void LayerShellEmulation::onLayerChanged()
 
 QScreen *LayerShellEmulation::targetScreen() const
 {
-    if (m_screen && qApp->screens().contains(m_screen.data())) {
+    if (m_dlayerShellWindow->layer() == DLayerShellWindow::LayerBackground
+        && m_screen && qApp->screens().contains(m_screen.data())) {
         return m_screen.data();
     }
-    // 尚未锁存或锁存的 output 已消失：仅使用仍然有效的窗口屏幕。
     auto *windowScreen = m_window ? m_window->screen() : nullptr;
     return windowScreen && qApp->screens().contains(windowScreen) ? windowScreen : nullptr;
 }
@@ -168,10 +164,7 @@ QScreen *LayerShellEmulation::targetScreen() const
 void LayerShellEmulation::onPositionChanged()
 {
     auto anchors = m_dlayerShellWindow->anchors();
-    // 注意：这里必须用锁存的 output，不能用 m_window->screen()。
-    // QWindow::screen() 是 Qt 依据窗口几何推导出来的，排列变化后窗口一旦
-    // 落进相邻屏就会被判成"属于那块屏"，再把几何铺满那块屏，形成
-    // "错位 → 判成邻屏 → 更错位" 的正反馈，副屏桌面会永久跑到主屏上。
+    // 只有背景层固定归属输出；面板、通知、OSD 和描边窗口允许通过 Window.screen 换屏。
     auto screen = targetScreen();
     if (!screen) {
         return;

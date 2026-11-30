@@ -167,13 +167,14 @@ void DLayerShellWindow::setScreen(QScreen *screen)
 
     d->screen = screen;
 
+    // 先同步背景层的锁存屏幕，避免切屏时的几何回调仍按旧屏定位。
+    Q_EMIT screenChanged(screen);
+
     // Wayland 下由 QWindow::screen() 决定 zwlr_layer_surface 绑定的 output，
-    // X11 下模拟层会读取 d->screen 锁存，两边都同步一次。
+    // X11 背景层读取锁存输出，其他层继续跟随 QWindow::screen()。
     if (d->parentWindow && screen && d->parentWindow->screen() != screen) {
         d->parentWindow->setScreen(screen);
     }
-
-    Q_EMIT screenChanged(screen);
 }
 
 QScreen *DLayerShellWindow::screen() const
