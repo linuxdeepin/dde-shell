@@ -1,3 +1,12 @@
+dde-shell (2.0.61.2) unstable; urgency=medium
+
+  * fix(osd): speed up Super+P display-mode checkmarks
+  * fix: restore X11 layer screen switching compatibility
+  * fix: preserve layer surface screen bindings
+  * fix: keep X11 layer shell windows on their screen
+
+ -- chenyuanbo <chenyuanbo@uniontech.com>  Mon, 01 Dec 2026 00:00:00 +0800
+
 dde-shell (2.0.61.1) unstable; urgency=medium
 
   * fix(taskmanager): sync inserted app rows
