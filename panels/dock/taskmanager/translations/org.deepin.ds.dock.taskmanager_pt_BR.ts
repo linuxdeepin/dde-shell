@@ -7,11 +7,11 @@
     </message>
     <message>
         <source>Demands attention</source>
-        <translation type="unfinished"/>
+        <translation>Requer atenção</translation>
     </message>
     <message>
         <source>Active</source>
-        <translation type="unfinished"/>
+        <translation>Ativo</translation>
     </message>
 </context>
 <context>
@@ -30,11 +30,11 @@
     </message>
     <message>
         <source>Remove from dock</source>
-        <translation>Remover do dock</translation>
+        <translation>Remover da dock</translation>
     </message>
     <message>
         <source>Send to dock</source>
-        <translation>Enviar para o dock</translation>
+        <translation>Enviar para a dock</translation>
     </message>
     <message>
         <source>Remove from startup</source>
@@ -57,28 +57,28 @@
     <name>FolderContextMenu</name>
     <message>
         <source>Undock</source>
-        <translation>Remover do dock</translation>
+        <translation>Remover da dock</translation>
     </message>
 </context>
 <context>
     <name>FolderPopup</name>
     <message>
         <source>Content unavailable</source>
-        <translation type="unfinished"/>
+        <translation>Conteúdo indisponível</translation>
     </message>
 </context>
 <context>
     <name>TaskManager</name>
     <message>
         <source>Task Manager</source>
-        <translation type="unfinished"/>
+        <translation>Gerenciador de tarefas</translation>
     </message>
 </context>
 <context>
     <name>TaskOverflowButton</name>
     <message>
         <source>Show hidden icons</source>
-        <translation type="unfinished"/>
+        <translation>Exibir ícones ocultos</translation>
     </message>
 </context>
 <context>
@@ -89,11 +89,11 @@
     </message>
     <message>
         <source>Undock</source>
-        <translation>Remover do dock</translation>
+        <translation>Remover da dock</translation>
     </message>
     <message>
         <source>Dock</source>
-        <translation>Fixar no dock</translation>
+        <translation>Fixar na dock</translation>
     </message>
     <message>
         <source>Force Quit</source>
@@ -112,11 +112,11 @@
     </message>
     <message>
         <source>Undock</source>
-        <translation>Remover do dock</translation>
+        <translation>Remover da dock</translation>
     </message>
     <message>
         <source>Dock</source>
-        <translation>Fixar no dock</translation>
+        <translation>Fixar na dock</translation>
     </message>
     <message>
         <source>Force Quit</source>
@@ -132,7 +132,7 @@
     </message>
     <message>
         <source>Folder</source>
-        <translation type="unfinished"/>
+        <translation>Pasta</translation>
     </message>
 </context>
 <context>
