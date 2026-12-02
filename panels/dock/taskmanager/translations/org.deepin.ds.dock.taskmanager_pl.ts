@@ -7,11 +7,11 @@
     </message>
     <message>
         <source>Demands attention</source>
-        <translation type="unfinished"/>
+        <translation>Wymaga uwagi</translation>
     </message>
     <message>
         <source>Active</source>
-        <translation type="unfinished"/>
+        <translation>Aktywny</translation>
     </message>
 </context>
 <context>
@@ -64,21 +64,21 @@
     <name>FolderPopup</name>
     <message>
         <source>Content unavailable</source>
-        <translation type="unfinished"/>
+        <translation>Zawartość niedostępna</translation>
     </message>
 </context>
 <context>
     <name>TaskManager</name>
     <message>
         <source>Task Manager</source>
-        <translation type="unfinished"/>
+        <translation>Menedżer zadań</translation>
     </message>
 </context>
 <context>
     <name>TaskOverflowButton</name>
     <message>
         <source>Show hidden icons</source>
-        <translation type="unfinished"/>
+        <translation>Pokaż ikony ukryte</translation>
     </message>
 </context>
 <context>
@@ -132,7 +132,7 @@
     </message>
     <message>
         <source>Folder</source>
-        <translation type="unfinished"/>
+        <translation>Folder</translation>
     </message>
 </context>
 <context>
