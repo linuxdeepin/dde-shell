@@ -1,38 +1,3 @@
-dde-shell (6.2.2) unstable; urgency=medium
-
-  * chore: Sync release-line guard template
-  * fix(dock): reconcile dock windows by stable window id
-  * refactor(layershell): move treeland resize into layer shell surface
-  * fix(dock): correct window size and radius during animations
-  * fix(menu): raise menu window above panel popup
-  * fix: adjust folder popup width for small app counts
-  * fix: use focused shutdown-menu actions for right-click menu items
-    [cherry-pick]
-  * fix: add skip switcher hint for X11 layer shell [cherry-pick]
-  * fix: keep notification center visible in screenshots [cherry-pick]
-  * fix: adjust scrollbar right margin in folder popup
-  * fix(dock): keep preview frame for Treeland tooltip switch
-  * feat(dock): add smooth transition animation for dock mode switching
-  * fix(dock): adjust folder popup item layout and hover background
-  * fix(dock): keep X11 window thickness equal to dock size
-  * fix(dock): keep card surface geometry and position in sync
-  * fix(popupwindow): keep menu active during X11 keyboard grab
-  * fix(dock): anchor overflow folder popups to the taskbar
-  * fix(dock): prevent flicker during dock startup
-  * fix(dock): update tooltip position before showing
-  * feat(dock): show autostart badge on folder items
-  * fix(dock): preserve X11 event subscriptions in smart hide
-  * refactor(dock): simplify task overflow logic
-  * fix(dock): stabilize overflow icon reveal animation
-  * fix: preserve Dock behavior after display reconnection [cherry-pick]
-  * fix: keep X11 layer shell windows on their screen [cherry-pick]
-  * fix(dock): keep residence when dragging out of overflow
-  * refactor(dock): centralize tooltip timing
-  * fix(dock): update overflow label and translations
-  * fix(dock): prevent overflow popup closing on app context menu
-
- -- zhaofangxun <zhaofangxun@uniontech.com>  Tue, 01 Dec 2026 20:27:04 +0800
-
 dde-shell (6.2.1) unstable; urgency=medium
 
   * fix: keep shell notification and OSD settings private
