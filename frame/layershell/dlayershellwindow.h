@@ -115,6 +115,17 @@ public:
     void setScreenConfiguration(ScreenConfiguration screenConfiguration);
     ScreenConfiguration screenConfiguration() const;
 
+    /**
+     * Binds the layer surface to @p screen.
+     *
+     * On Wayland this forwards to QWindow::setScreen(). On X11 only background
+     * surfaces latch their output to survive screen rearrangements; use this
+     * method to explicitly move an existing background surface. Other layers
+     * continue to follow QWindow::screen(), including changes made from QML.
+     */
+    Q_INVOKABLE void setScreen(QScreen *screen);
+    QScreen *screen() const;
+
     void setPreferredWidth(int width);
     void resetPreferredWidth();
     int preferredWidth() const;
@@ -168,6 +179,7 @@ Q_SIGNALS:
     void scopeChanged();
     void geometryHintsChanged();
     void inputRegionChanged();
+    void screenChanged(QScreen *screen);
     void resizingChanged();
     // Final size in QWindow coordinates, delivered before resizing becomes false.
     void resizeFinished(const QSize &size);

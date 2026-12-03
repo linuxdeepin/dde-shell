@@ -31,6 +31,8 @@ public:
     }
 
     QWindow* parentWindow;
+    // 绑定（锁存）的 output。为空表示尚未显式绑定，此时沿用 QWindow::screen()。
+    QPointer<QScreen> screen;
     QString scope;
     DLayerShellWindow::Anchors anchors = {DLayerShellWindow::AnchorNone};
     int32_t exclusionZone = 0;
@@ -157,6 +159,32 @@ void DLayerShellWindow::setScreenConfiguration(DLayerShellWindow::ScreenConfigur
     if (screenConfiguration != d->screenConfiguration) {
         d->screenConfiguration = screenConfiguration;
     }
+}
+
+void DLayerShellWindow::setScreen(QScreen *screen)
+{
+    if (d->screen == screen && (!d->parentWindow || d->parentWindow->screen() == screen)) {
+        return;
+    }
+
+    d->screen = screen;
+
+    // 先同步背景层的锁存屏幕，避免切屏时的几何回调仍按旧屏定位。
+    Q_EMIT screenChanged(screen);
+
+    // Wayland 下由 QWindow::screen() 决定 zwlr_layer_surface 绑定的 output，
+    // X11 背景层读取锁存输出，其他层继续跟随 QWindow::screen()。
+    if (d->parentWindow && screen && d->parentWindow->screen() != screen) {
+        d->parentWindow->setScreen(screen);
+    }
+}
+
+QScreen *DLayerShellWindow::screen() const
+{
+    if (d->screen) {
+        return d->screen.data();
+    }
+    return d->parentWindow ? d->parentWindow->screen() : nullptr;
 }
 
 void DLayerShellWindow::setPreferredWidth(int width)
