@@ -22,6 +22,7 @@ public:
 
     void enterScreen(QScreen *screen);
     void leaveScreen();
+    void setPreviewShown(bool shown);
 
     virtual QObject *dockPreviewContext(QWindow *anchor) { return nullptr; }
     
@@ -55,6 +56,7 @@ private:
 
 private:
     bool m_inMultitaskView = false;
+    bool m_previewShown = false;
     QHash<QScreen *, DockWakeUpArea *> m_areas;
     QHash<QWindow *, bool> m_enters;
     QHash<QWindow *, bool> m_transientChildShows;
