@@ -254,12 +254,15 @@ QObject *WaylandDockHelper::dockPreviewContext(QWindow *anchor)
             m_dockPreview.get(), [this]() { resetDockPreview(); });
     // Late tooltip closes and frames must not replace a new preview.
     connect(m_dockPreview.get(), &TreeLandDockPreviewContext::windowPreviewShown, this, &WaylandDockHelper::closeTooltip);
+    connect(m_dockPreview.get(), &TreeLandDockPreviewContext::windowPreviewShown, this, [this]() { setPreviewShown(true); });
+    connect(m_dockPreview.get(), &TreeLandDockPreviewContext::closed, this, [this]() { setPreviewShown(false); });
     return m_dockPreview.get();
 }
 
 void WaylandDockHelper::resetDockPreview()
 {
     closeTooltip();
+    setPreviewShown(false);
     m_dockPreview.reset();
     m_previewAnchor.clear();
 }
@@ -286,6 +289,7 @@ void WaylandDockHelper::showTooltip()
     default: return;
     }
     m_dockPreview->showTooltip(native->wlSurface(), qRound(anchor.x()), qRound(anchor.y()), direction);
+    setPreviewShown(false);
     wl_display_flush(native->display()->wl_display());
 }
 
