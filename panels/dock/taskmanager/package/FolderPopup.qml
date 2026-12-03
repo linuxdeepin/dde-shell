@@ -52,10 +52,9 @@ PanelPopup {
             ? Math.max(1, Math.min(maximumHeight, contentLoader.item ? contentLoader.item.implicitHeight : 120))
             : Math.min(Math.min(3, rows) * cellHeight + 56, maximumHeight)
     contentReady: hasProviderContent ? contentLoader.status !== Loader.Loading : true
-    popupX: Math.max(screenX - Panel.rootObject.x + 10,
-                     Math.min(positionerAnchor.DockPanelPositioner.x, screenX + screenWidth - Panel.rootObject.x - width - 10))
-    popupY: Math.max(screenY - Panel.rootObject.y + 10,
-                     Math.min(positionerAnchor.DockPanelPositioner.y, screenY + screenHeight - Panel.rootObject.y - height - 10))
+    popupX: positionerAnchor.DockPanelPositioner.x
+    popupY: positionerAnchor.DockPanelPositioner.y
+            
     closeOnInactive: !interactionActive && !Panel.contextDragging
 
     function openAt(point) {
