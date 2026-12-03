@@ -218,6 +218,7 @@ void DockHelper::checkNeedHideOrNot()
     }
 
     needHide &= !parent()->contextDragging();
+    needHide &= !m_previewShown;
 
     // any enter will not make hide
     for (auto enter : m_enters) {
@@ -267,6 +268,20 @@ void DockHelper::checkNeedShowOrNot()
 
     if (needShow)
         parent()->setHideState(Show);
+}
+
+void DockHelper::setPreviewShown(bool shown)
+{
+    if (m_previewShown == shown)
+        return;
+
+    m_previewShown = shown;
+    if (shown) {
+        m_hideTimer->stop();
+        parent()->setHideState(Show);
+    } else {
+        m_hideTimer->start();
+    }
 }
 
 void DockHelper::onMultitaskStateChanged(bool inMultitask)
