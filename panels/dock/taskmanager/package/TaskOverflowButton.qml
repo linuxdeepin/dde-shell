@@ -256,6 +256,10 @@ Item {
                 DropArea {
                     anchors.fill: parent
                     keys: ["text/x-dde-dock-dnd-appid", "text/x-dde-dock-dnd-folder"]
+                    onEntered: function(drag) {
+                        if (drag.getDataAsString("text/x-dde-dock-dnd-source") === "overflow-popup")
+                            drag.accept(Qt.IgnoreAction)
+                    }
                     onDropped: function(drop) {
                         if (drop.getDataAsString("text/x-dde-dock-dnd-source") === "overflow-popup")
                             drop.accept(Qt.MoveAction)
