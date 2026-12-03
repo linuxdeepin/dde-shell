@@ -536,11 +536,12 @@ TreeLandDockWakeUpArea::TreeLandDockWakeUpArea(QScreen *screen, WaylandDockHelpe
     : QWidget()
     , DockWakeUpArea(screen, helper)
 {
+    setAttribute(Qt::WA_TranslucentBackground, true);
+
     // force create windowHandle for layershell.
     winId();
     window()->setScreen(screen);
     window()->resize(QSize(15, 15));
-    setAttribute(Qt::WA_TranslucentBackground, true);
 
     auto window = ds::DLayerShellWindow::get(windowHandle());
     window->setLayer(ds::DLayerShellWindow::LayerOverlay);
