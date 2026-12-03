@@ -6,6 +6,7 @@
 #include "constants.h"
 #include "dockadaptor.h"
 #include "docksettings.h"
+#include "layershell/dlayershellwindow.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
@@ -112,7 +113,7 @@ bool DockPanel::init()
                 if (m_dockScreen != window()->screen() && qApp->screens().contains( m_dockScreen)) {
                     qWarning() << "m_dockScreen" << m_dockScreen << m_dockScreen->name() << "window()->screen()" << window()->screen() << window()->screen()->name();
                     QTimer::singleShot(10, this, [this](){
-                        window()->setScreen(m_dockScreen);
+                        ds::DLayerShellWindow::get(window())->setScreen(m_dockScreen);
                         onWindowGeometryChanged();
                     });
                 } else {
@@ -570,7 +571,8 @@ void DockPanel::setDockScreen(QScreen *screen)
     if (m_dockScreen == screen)
         return;
     m_dockScreen = screen;
-    window()->setScreen(m_dockScreen);
+    if (window())
+        ds::DLayerShellWindow::get(window())->setScreen(m_dockScreen);
     Q_EMIT dockScreenChanged(m_dockScreen);
     Q_EMIT screenNameChanged();
 }

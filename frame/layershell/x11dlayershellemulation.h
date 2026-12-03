@@ -8,6 +8,8 @@
 #include "dlayershellwindow.h"
 
 #include <QObject>
+#include <QPointer>
+#include <QScreen>
 #include <QWindow>
 #include <QTimer>
 
@@ -32,8 +34,12 @@ private slots:
     // void onKeyboardInteractivityChanged();
 
 private:
+    // 背景层使用锁存输出，其他层兼容 QWindow::screen() 的动态选屏。
+    QScreen *targetScreen() const;
+
     QWindow* m_window;
     DLayerShellWindow* m_dlayerShellWindow;
+    QPointer<QScreen> m_screen;
     QTimer m_exclusionZoneChangedTimer;
 };
 DS_END_NAMESPACE
