@@ -71,6 +71,24 @@ TraySortOrderModel::~TraySortOrderModel()
     // dtor
 }
 
+void TraySortOrderModel::setTrayDragActive(bool active, const QString &surfaceId)
+{
+    const bool suppressStashAction = active && !surfaceId.startsWith("application-tray::");
+    const bool activeChanged = m_actionsAlwaysVisible != active;
+    const bool suppressionChanged = m_suppressStashActionDuringDrag != suppressStashAction;
+    if (!activeChanged && !suppressionChanged) {
+        return;
+    }
+
+    m_actionsAlwaysVisible = active;
+    m_suppressStashActionDuringDrag = suppressStashAction;
+    if (activeChanged) {
+        emit actionsAlwaysVisibleChanged(active);
+    } else {
+        updateVisualIndexes();
+    }
+}
+
 bool TraySortOrderModel::dropToStashTray(const QString &draggedSurfaceId, int dropVisualIndex, bool isBefore)
 {
     Q_UNUSED(dropVisualIndex)
@@ -393,7 +411,7 @@ void TraySortOrderModel::updateVisualIndexes()
     // the visual index of stashed items are also for their sort order, but the index
     // number is independently from these non-stashed items.
     int stashedVisualIndex = 0;
-    bool showStashActionVisible = m_actionsAlwaysVisible;
+    bool showStashActionVisible = m_actionsAlwaysVisible && !m_suppressStashActionDuringDrag;
     for (const QString & id : std::as_const(m_stashedIds)) {
         QList<QStandardItem *> results = findItems(id);
         if (results.isEmpty()) continue;

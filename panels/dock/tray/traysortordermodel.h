@@ -62,6 +62,7 @@ public:
     explicit TraySortOrderModel(QObject *parent = nullptr);
     ~TraySortOrderModel();
 
+    Q_INVOKABLE void setTrayDragActive(bool active, const QString &surfaceId = QString());
     Q_INVOKABLE bool dropToStashTray(const QString & draggedSurfaceId, int dropVisualIndex, bool isBefore);
     Q_INVOKABLE bool dropToDockTray(const QString & draggedSurfaceId, int dropVisualIndex, bool isBefore);
     Q_INVOKABLE void setSurfaceVisible(const QString & surfaceId, bool visible);
@@ -89,6 +90,7 @@ private:
     bool m_collapsed = false;
     bool m_isCollapsing = false;
     bool m_actionsAlwaysVisible = false;
+    bool m_suppressStashActionDuringDrag = false;
     bool m_isUpdating = false;
     std::unique_ptr<Dtk::Core::DConfig> m_dconfig;
     // this is for the plugins that currently available.
