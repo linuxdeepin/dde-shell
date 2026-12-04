@@ -677,6 +677,22 @@ void PluginManager::plugin_manager_v1_request_message(Resource *resource, const 
     }
 }
 
+PluginManager::Resource *PluginManager::plugin_manager_v1_allocate()
+{
+    // The Wayland resource disconnects from fashionModeChanged when destroyed.
+    struct ManagerResource : QObject, Resource {};
+    auto *resource = new ManagerResource;
+    connect(this, &PluginManager::fashionModeChanged, resource, [this, resource] {
+        sendEventMsg(resource, fashionModeMsg());
+    });
+    return resource;
+}
+
+void PluginManager::plugin_manager_v1_bind_resource(Resource *resource)
+{
+    sendEventMsg(resource, fashionModeMsg());
+}
+
 void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QString &pluginId, const QString &itemKey, const QString &display_name, int32_t plugin_flags, int32_t type, int32_t size_policy, struct ::wl_resource *surface, uint32_t id)
 {
     QWaylandSurface *qwaylandSurface = QWaylandSurface::fromResource(surface);
@@ -696,7 +712,6 @@ void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QS
     Q_EMIT pluginSurfaceCreated(plugin);
 
     sendEventMsg(resource, dockSizeMsg());
-    sendEventMsg(resource, fashionModeMsg());
     sendEventMsg(resource, popupMinHeightMsg());
 }
 
@@ -839,7 +854,6 @@ void PluginManager::setFashionMode(bool newFashionMode)
     if (m_fashionMode == newFashionMode)
         return;
     m_fashionMode = newFashionMode;
-    sendEventMsg(fashionModeMsg());
     emit fashionModeChanged();
 }
 
