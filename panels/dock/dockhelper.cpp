@@ -6,8 +6,9 @@
 #include "constants.h"
 #include "dockpanel.h"
 
-#include <QGuiApplication>
 #include <QDBusConnection>
+#include <QGuiApplication>
+#include <QPointer>
 
 namespace dock
 {
@@ -27,6 +28,7 @@ DockHelper::DockHelper(DockPanel *parent)
 
     connect(parent, &DockPanel::rootObjectChanged, this, &DockHelper::initAreas);
     connect(parent, &DockPanel::showInPrimaryChanged, this, &DockHelper::updateAllDockWakeArea);
+    connect(parent, &DockPanel::dockScreenChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::hideStateChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::hideModeChanged, m_hideTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(parent, &DockPanel::hideModeChanged, m_showTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
@@ -153,10 +155,14 @@ bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
 
 void DockHelper::enterScreen(QScreen *screen)
 {
+    if (!screen)
+        return;
+
     auto nowScreen = parent()->dockScreen();
 
     if (nowScreen == screen) {
         parent()->setHideState(Show);
+        parent()->restoreWindowIfNeeded();
         return;
     }
 
@@ -164,13 +170,19 @@ void DockHelper::enterScreen(QScreen *screen)
     for (auto show : m_transientChildShows) {
         if (show) {
             parent()->setHideState(Show);
+            parent()->restoreWindowIfNeeded();
             return;
         }
     }
 
-    QTimer::singleShot(200, [this, screen]() {
-        parent()->setDockScreen(screen);
+    QPointer<QScreen> targetScreen(screen);
+    QTimer::singleShot(200, this, [this, targetScreen]() {
+        if (!targetScreen || !qApp->screens().contains(targetScreen))
+            return;
+
+        parent()->setDockScreen(targetScreen);
         parent()->setHideState(Show);
+        parent()->restoreWindowIfNeeded();
         updateAllDockWakeArea();
     });
 }
@@ -335,6 +347,7 @@ void DockHelper::initAreas()
 
         destroyArea(m_areas.value(screen));
         m_areas.remove(screen);
+        updateAllDockWakeArea();
     });
 
     // init state
