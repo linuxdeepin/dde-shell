@@ -75,8 +75,20 @@ QWaylandLayerShellSurface::~QWaylandLayerShellSurface()
 
 void QWaylandLayerShellSurface::zwlr_layer_surface_v1_closed()
 {
-    if (m_dlayerShellWindow->closeOnDismissed()) {
-        window()->window()->close();
+    if (m_dlayerShellWindow && m_dlayerShellWindow->screenConfiguration() == DLayerShellWindow::ScreenFromQWindow) {
+        auto *win = windowHandle();
+        const auto output = currentOutput();
+        if (win && win->isVisible() && m_output && output && output != m_output) {
+            m_recreateScheduled = false;
+            recreateWindow();
+            return;
+        }
+    }
+
+    if (m_dlayerShellWindow && m_dlayerShellWindow->closeOnDismissed()) {
+        if (auto *win = windowHandle()) {
+            win->close();
+        }
     }
 }
 
@@ -320,7 +332,16 @@ void QWaylandLayerShellSurface::recreateWindow()
 
 void QWaylandLayerShellSurface::flushRecreate()
 {
+    if (!m_recreateScheduled) {
+        return;
+    }
+
     m_recreateScheduled = false;
+    const auto output = currentOutput();
+    if (!output || output == m_output) {
+        return;
+    }
+
     recreateWindow();
 }
 
@@ -341,7 +362,6 @@ void QWaylandLayerShellSurface::scheduleRecreate()
         return;
     }
 
-    m_output = output;
     m_recreateScheduled = true;
     QMetaObject::invokeMethod(this, &QWaylandLayerShellSurface::flushRecreate, Qt::QueuedConnection);
 }
