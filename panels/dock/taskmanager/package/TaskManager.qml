@@ -113,6 +113,12 @@ ContainmentItem {
         dataModel: taskmanager.Applet.dataModel
     }
 
+    Binding {
+        target: Panel.rootObject
+        property: "taskOverflowActive"
+        value: taskOverflow.popupCount > 0
+    }
+
     TextCalculator {
         id: textCalculator
         enabled: !fashionMode && taskmanager.Applet.windowSplit && (Panel.position == Dock.Bottom || Panel.position == Dock.Top)

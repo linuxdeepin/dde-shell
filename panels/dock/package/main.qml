@@ -54,8 +54,7 @@ Window {
         iconContainer: dockCenterPart
         expandedDockWidth: Screen.width
         fashionDockWidth: fashionDock.width
-        trailingAreaWidth: dockRightPart.visible
-            ? dockRightPart.implicitWidth + Math.ceil(gridLayout.columnSpacing) : 0
+        trailingAreaWidth: dock.dockRightPartSizeWithSpacing
         leftAlignedIconX: gridLayout.itemMargin
 
         onTransitionPreparing: {
@@ -82,19 +81,28 @@ Window {
         readonly property int width: {
             if (!enabled)
                 return 1
-            const rightWidth = dockRightPart.visible ? dockRightPart.implicitWidth
-                + (gridLayout.implicitWidth > 0 ? gridLayout.columnSpacing : 0) : 0
-            return Math.max(1, Math.round(Math.min(gridLayout.implicitWidth + rightWidth,
-                Math.max(1, Screen.width - floatingMargin * 2))))
+            const contentWidth = gridLayout.implicitWidth + dockRightPart.implicitWidth + dock.appAreaSideSpacing
+            return Math.max(1, Math.round(Math.min(contentWidth, Screen.width - floatingMargin * 2)))
         }
     }
     property int dockCenterPartCount: dockCenterPartModel.count
-    readonly property int centerAlignmentEdgeSpacing: Panel.fashionModeEnabled ? 14 : 20
+    readonly property bool centerAligned: modeTransition.effectiveAlignment === Dock.CenterAlignment
+    readonly property real appAreaSideSpacing: dockItemIconSize
+    readonly property real dockRightPartSizeWithSpacing: (useColumnLayout ? dockRightPart.implicitHeight : dockRightPart.implicitWidth)
+        + Math.ceil(appAreaSideSpacing)
+    readonly property real dockLeftPartSizeWithMargin: dockLeftPart.visible ? gridLayout.classicSpacing
+        + (useColumnLayout ? dockLeftPart.implicitHeight : dockLeftPart.implicitWidth) : 0
+    readonly property real centeredAppAreaMinOffset: dockLeftPart.visible
+        ? dockLeftPartSizeWithMargin + appAreaSideSpacing : gridLayout.classicSpacing
+    property bool taskOverflowActive: false
 
-    function centeredIconMargin(layoutExtent, iconExtent, leadingExtent, trailingExtent) {
-        const centeredSideSpace = (layoutExtent - iconExtent) / 2
-        return Math.max(0, centeredSideSpace - (leadingExtent + centerAlignmentEdgeSpacing)
-            + Math.min(centeredSideSpace - (trailingExtent + centerAlignmentEdgeSpacing), 0))
+    function centeredIconMargin(gridLayoutSize, appAreaSize) {
+        const lastPosition = gridLayoutSize - appAreaSize
+        const centeredPosition = (gridLayoutSize + dockRightPartSizeWithSpacing - appAreaSize) / 2
+        // Overflow leaves a varying amount of space after the last visible task.
+        // Keep that space on the leading side so the tray gap follows the dock size.
+        const position = taskOverflowActive ? lastPosition : Math.min(centeredPosition, lastPosition)
+        return Math.max(centeredAppAreaMinOffset, position) - dockLeftPartSizeWithMargin
     }
 
     readonly property int dockRawCenterSpace: {
@@ -104,7 +112,7 @@ Window {
             let space = Screen.width - dockLeftPart.implicitWidth - dockRightPart.implicitWidth;
             if (Panel.fashionModeEnabled)
                 space -= Math.ceil(gridLayout.columnSpacing);
-            if (fashionDock.enabled && gridLayout) {
+            if (fashionDock.enabled) {
                 // 时尚模式下，dockRightPart 在 gridLayout 右侧，之间需要扣除 dockSpacing
                 // 同时保留左右悬浮间距，避免窗口铺满屏幕后圆角边框被屏幕边缘裁剪。
                 space -= Math.ceil(gridLayout.columnSpacing) * 2 + fashionDock.floatingMargin * 2;
@@ -113,18 +121,15 @@ Window {
         }
     }
     readonly property int dockEffectiveCenterSpace: {
-        if (!Panel.fashionModeEnabled || modeTransition.effectiveAlignment !== Dock.CenterAlignment) {
+        if (!centerAligned) {
             return dockRawCenterSpace
         }
 
         const screenExtent = useColumnLayout ? Screen.height : Screen.width
-        const leftExtent = useColumnLayout ? dockLeftPart.implicitHeight : dockLeftPart.implicitWidth
-        const rightExtent = useColumnLayout ? dockRightPart.implicitHeight : dockRightPart.implicitWidth
-        return Math.max(0, screenExtent - leftExtent - rightExtent
-                        - centerAlignmentEdgeSpacing * 2)
+        return Math.max(0, Math.floor(screenExtent - centeredAppAreaMinOffset - dockRightPartSizeWithSpacing))
     }
 
-    property int dockPartSpacing: gridLayout.columnSpacing
+    property int dockPartSpacing: centerAligned ? appAreaSideSpacing : gridLayout.columnSpacing
     // TODO
     signal dockCenterPartPosChanged()
     signal pressedAndDragging(bool isDragging)
@@ -709,22 +714,21 @@ Window {
                 // Centered mode uses its final layout throughout expansion.
                 // The icon transform alone interpolates from the old position.
                 rightMargin: modeTransition.transitionActive
-                    ? parent.width - modeTransition.transitionLayoutWidth
-                    : (fashionDock.enabled && dockRightPart.visible
-                        ? dockRightPart.implicitWidth + Math.ceil(gridLayout.columnSpacing) : 0)
+                    ? parent.width - modeTransition.transitionLayoutWidth + (centerAligned ? dockRightPartSizeWithSpacing : 0)
+                    : (!useColumnLayout && (fashionDock.enabled || centerAligned) ? dockRightPartSizeWithSpacing : 0)
+                bottomMargin: useColumnLayout && centerAligned ? dockRightPartSizeWithSpacing : 0
             }
             columns: 1
             rows: 1
             flow: useColumnLayout ? GridLayout.LeftToRight : GridLayout.TopToBottom
-            property real itemMargin: Math.max((dockItemIconSize / 48 * 10))
-            columnSpacing: fashionDock.enabled
-                ? dockItemIconSize
-                : (dockLeftPartModel.count > 0 ? 10 : itemMargin)
+            readonly property real itemMargin: dockItemIconSize / 48 * 10
+            readonly property real classicSpacing: dockLeftPartModel.count > 0 ? 10 : itemMargin
+            columnSpacing: fashionDock.enabled ? appAreaSideSpacing : (centerAligned ? 0 : classicSpacing)
             rowSpacing: columnSpacing
 
             Item {
                 id: leftMargin
-                visible: !fashionDock.enabled
+                visible: !fashionDock.enabled && !centerAligned
                 implicitWidth: 0
                 implicitHeight: 0
             }
@@ -767,16 +771,14 @@ Window {
                 onXChanged: dockCenterPartPosChanged()
                 onYChanged: dockCenterPartPosChanged()
                 Layout.leftMargin: {
-                    if (!useColumnLayout && fashionDock.enabled) {
+                    if (fashionDock.enabled) {
                         return dockLeftPart.visible ? 0 : Math.max(10, Math.round(dockItemIconSize) / 3)
                     }
-                    return !useColumnLayout && modeTransition.effectiveAlignment === Dock.CenterAlignment ?
-                        dock.centeredIconMargin(gridLayout.width, dockCenterPart.implicitWidth,
-                            dockLeftPart.implicitWidth, dockRightPart.implicitWidth) : 0
+                    return !useColumnLayout && centerAligned
+                        ? dock.centeredIconMargin(gridLayout.width, Math.min(implicitWidth, dockEffectiveCenterSpace)) : 0
                 }
-                Layout.topMargin: useColumnLayout && modeTransition.effectiveAlignment === Dock.CenterAlignment ?
-                    dock.centeredIconMargin(dock.height, dockCenterPart.implicitHeight,
-                        dockLeftPart.implicitHeight, dockRightPart.implicitHeight) : 0
+                Layout.topMargin: useColumnLayout && centerAligned
+                    ? dock.centeredIconMargin(gridLayout.height, Math.min(implicitHeight, dockEffectiveCenterSpace)) : 0
 
                 Behavior on Layout.leftMargin {
                     enabled: !dock.isDragging && !Applet.isResizing && !modeTransition.transitionActive
@@ -810,8 +812,8 @@ Window {
             }
 
             Item {
-                Layout.fillWidth: !fashionDock.enabled
-                Layout.fillHeight: !fashionDock.enabled
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 visible: !fashionDock.enabled
             }
         }
