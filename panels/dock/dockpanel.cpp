@@ -39,6 +39,23 @@ Q_LOGGING_CATEGORY(dockLog, "org.deepin.dde.shell.dock")
 
 namespace dock {
 
+static bool isValidWaylandScreen(QScreen *screen)
+{
+    if (!screen || !screen->handle())
+        return false;
+    auto *waylandScreen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(screen->handle());
+    return waylandScreen && waylandScreen->output();
+}
+
+static bool isUsableScreen(QScreen *screen)
+{
+    if (!screen || !qApp->screens().contains(screen))
+        return false;
+    if (QGuiApplication::platformName() == QStringLiteral("wayland"))
+        return isValidWaylandScreen(screen);
+    return true;
+}
+
 DockPanel::DockPanel(QObject *parent)
     : DPanel(parent)
     , m_theme(ColorTheme::Dark)
@@ -105,21 +122,26 @@ bool DockPanel::init()
     DockDaemonAdaptor* dockDaemonAdaptor = new DockDaemonAdaptor(proxy);
     QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
     QDBusConnection::sessionBus().registerObject("/org/deepin/dde/daemon/Dock1", "org.deepin.dde.daemon.Dock1", proxy);
-    connect(this, &DockPanel::rootObjectChanged, this, [this](){
-        connect(window(), &QWindow::screenChanged, this, [ = ] {
+    connect(this, &DockPanel::rootObjectChanged, this, [this]() {
+        connect(window(), &QWindow::screenChanged, this, [=] {
+            if (!window())
+                return;
             // FIXME: find why window screen changed and fix it
             if (m_dockScreen) {
-                if (m_dockScreen != window()->screen() && qApp->screens().contains( m_dockScreen)) {
-                    qWarning() << "m_dockScreen" << m_dockScreen << m_dockScreen->name() << "window()->screen()" << window()->screen() << window()->screen()->name();
-                    QTimer::singleShot(10, this, [this](){
-                        window()->setScreen(m_dockScreen);
-                        onWindowGeometryChanged();
+                if (m_dockScreen != window()->screen() && isUsableScreen(m_dockScreen)) {
+                    qWarning() << "m_dockScreen" << m_dockScreen << m_dockScreen->name() << "window()->screen()" << window()->screen()
+                               << (window()->screen() ? window()->screen()->name() : QString());
+                    QTimer::singleShot(10, this, [this]() {
+                        if (window() && isUsableScreen(m_dockScreen)) {
+                            window()->setScreen(m_dockScreen);
+                            onWindowGeometryChanged();
+                        }
                     });
                 } else {
                     onWindowGeometryChanged();
                 }
             }else {
-                m_dockScreen = window()->screen();
+                setDockScreen(window()->screen());
             }
         });
     });
@@ -137,8 +159,9 @@ bool DockPanel::init()
             Q_EMIT onWindowGeometryChanged();
         });
     });
-    connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, [this, dockDaemonAdaptor](){
-        updateDockScreen();
+    connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, [this, dockDaemonAdaptor]() {
+        if (showInPrimary())
+            updateDockScreen();
         Q_EMIT dockDaemonAdaptor->FrontendWindowRectChanged(frontendWindowRect());
         Q_EMIT showInPrimaryChanged(showInPrimary());
     });
@@ -245,8 +268,8 @@ bool DockPanel::init()
 
     // TODO: get launchpad status from applet not dbus
     QDBusConnection::sessionBus().connect("org.deepin.dde.Launcher1", "/org/deepin/dde/Launcher1", "org.deepin.dde.Launcher1", "VisibleChanged", this, SLOT(launcherVisibleChanged(bool)));
-    if (showInPrimary())
-        connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::updateDockScreen, Qt::UniqueConnection);
+    connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::onPrimaryScreenChanged, Qt::UniqueConnection);
+    connect(qApp, &QGuiApplication::screenRemoved, this, &DockPanel::onScreenRemoved, Qt::UniqueConnection);
 
     return true;
 }
@@ -275,7 +298,8 @@ QRect DockPanel::frontendWindowRect()
 
 void DockPanel::setFrontendWindowRect(int transformOffsetX, int transformOffsetY)
 {
-    if(!window()) return;
+    if (!window() || !window()->screen())
+        return;
 
     auto ratio = window()->devicePixelRatio();
     auto screenGeometry = window()->screen()->geometry();
@@ -497,21 +521,67 @@ void DockPanel::launcherVisibleChanged(bool visible)
     }
 }
 
+void DockPanel::restoreWindowIfNeeded()
+{
+    auto *win = window();
+    if (!win || win->isVisible() || hideState() != Show)
+        return;
+
+    const QVariant initialized = win->property("initialized");
+    if (initialized.isValid() && !initialized.toBool())
+        return;
+
+    if (!m_dockScreen || win->screen() != m_dockScreen)
+        return;
+
+    if (!isValidWaylandScreen(m_dockScreen))
+        return;
+
+    win->show();
+}
+
 void DockPanel::updateDockScreen()
 {
     auto *win = window();
     if (!win)
         return;
 
-    auto *primary = qApp->primaryScreen();
-    setDockScreen(primary);
-    if (sender() != qApp || !primary || win->screen() != primary || win->isVisible() || hideState() != Show)
+    setDockScreen(qApp->primaryScreen());
+    restoreWindowIfNeeded();
+}
+
+void DockPanel::onPrimaryScreenChanged()
+{
+    if (!window())
         return;
 
-    auto *waylandScreen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(primary->handle());
-    if (!waylandScreen || !waylandScreen->output())
+    if (showInPrimary() || !isUsableScreen(m_dockScreen)) {
+        setDockScreen(qApp->primaryScreen());
+        restoreWindowIfNeeded();
+    }
+}
+
+void DockPanel::onScreenRemoved(QScreen *screen)
+{
+    if (!window())
         return;
-    win->show();
+
+    if (m_dockScreen && m_dockScreen != screen && isUsableScreen(m_dockScreen))
+        return;
+
+    QScreen *fallback = qApp->primaryScreen();
+    if (!fallback || fallback == screen) {
+        fallback = nullptr;
+        for (QScreen *candidate : qApp->screens()) {
+            if (candidate && candidate != screen) {
+                fallback = candidate;
+                break;
+            }
+        }
+    }
+
+    setDockScreen(fallback);
+    restoreWindowIfNeeded();
 }
 
 bool DockPanel::showInPrimary() const
@@ -524,10 +594,6 @@ void DockPanel::setShowInPrimary(bool newShowInPrimary)
     if (SETTINGS->showInPrimary() == newShowInPrimary)
         return;
     SETTINGS->setShowInPrimary(newShowInPrimary);
-    if (newShowInPrimary)
-        connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::updateDockScreen, Qt::UniqueConnection);
-    else
-        disconnect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::updateDockScreen);
 }
 
 bool DockPanel::locked() const
@@ -570,7 +636,8 @@ void DockPanel::setDockScreen(QScreen *screen)
     if (m_dockScreen == screen)
         return;
     m_dockScreen = screen;
-    window()->setScreen(m_dockScreen);
+    if (auto *win = window(); win && m_dockScreen && win->screen() != m_dockScreen)
+        win->setScreen(m_dockScreen);
     Q_EMIT dockScreenChanged(m_dockScreen);
     Q_EMIT screenNameChanged();
 }
