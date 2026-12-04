@@ -121,6 +121,7 @@ public:
     void setHideState(HideState newHideState);
     QScreen* dockScreen();
     void setDockScreen(QScreen *screen);
+    void restoreWindowIfNeeded();
     QString screenName() const;
 
     qreal devicePixelRatio() const;
@@ -141,6 +142,8 @@ private Q_SLOTS:
     void onWindowGeometryChanged();
     void launcherVisibleChanged(bool visible);
     void updateDockScreen();
+    void onPrimaryScreenChanged();
+    void onScreenRemoved(QScreen *screen);
     void syncSpotlightTracking();
 
 Q_SIGNALS:
