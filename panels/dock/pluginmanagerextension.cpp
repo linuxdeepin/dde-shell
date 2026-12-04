@@ -677,6 +677,11 @@ void PluginManager::plugin_manager_v1_request_message(Resource *resource, const 
     }
 }
 
+void PluginManager::plugin_manager_v1_bind_resource(Resource *resource)
+{
+    sendEventMsg(resource, fashionModeMsg());
+}
+
 void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QString &pluginId, const QString &itemKey, const QString &display_name, int32_t plugin_flags, int32_t type, int32_t size_policy, struct ::wl_resource *surface, uint32_t id)
 {
     QWaylandSurface *qwaylandSurface = QWaylandSurface::fromResource(surface);
@@ -696,7 +701,6 @@ void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QS
     Q_EMIT pluginSurfaceCreated(plugin);
 
     sendEventMsg(resource, dockSizeMsg());
-    sendEventMsg(resource, fashionModeMsg());
     sendEventMsg(resource, popupMinHeightMsg());
 }
 
@@ -787,9 +791,9 @@ QString PluginManager::toJson(const QJsonObject &jsonObj)
 
 void PluginManager::sendEventMsg(const QString &msg)
 {
-    foreach (PluginSurface *plugin, m_pluginSurfaces) {
-        Resource *target = resourceMap().value(plugin->surface()->waylandClient());
-        sendEventMsg(target, msg);
+    const auto resources = resourceMap();
+    for (Resource *resource : resources) {
+        sendEventMsg(resource, msg);
     }
 }
 
