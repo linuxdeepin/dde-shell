@@ -301,8 +301,11 @@ void WaylandDockHelper::updateRegionWatchPos()
     if (!m_panel->rootObject())
         return;
 
+    if (!m_panel->window() || !m_panel->window()->screen() || !m_panel->window()->screen()->handle())
+        return;
+
     auto waylandScreen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(m_panel->window()->screen()->handle());
-    if (!waylandScreen)
+    if (!waylandScreen || !waylandScreen->output())
         return;
 
     uint32_t anchor = 0;
