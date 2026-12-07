@@ -21,9 +21,6 @@ AppletDockItem {
     readonly property real taskbarRadius: Panel.rootObject.fashionDock.backgroundRadius
     readonly property real hoverBackgroundRadius: taskbarRadius - hoverInset
     readonly property int adaptiveCardLeftWidth: 150 + Math.max(0, dockSize / 4)
-    readonly property int rightContentPadding: Math.max(10, Math.round(adaptiveCardLeftWidth * 0.07))
-    readonly property int verticalInset: Math.max(5, Math.round(dockSize * 0.16))
-    readonly property int pageContentHeight: Math.max(24, dockSize - verticalInset * 2)
 
     dockOrder: 5
     shouldVisible: fashionMode && pageCount > 0
@@ -219,6 +216,7 @@ AppletDockItem {
     }
 
     AppletItemBackground {
+        id: hoverBackground
         Accessible.id: "CardLeftDockArea_Pane_2"
         x: root.hoverInset
         y: root.hoverInset
@@ -272,12 +270,7 @@ AppletDockItem {
         id: swipeView
         Accessible.id: "CardLeftDockArea_SwipeView"
 
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: 8
-        anchors.rightMargin: root.rightContentPadding
-        height: root.pageContentHeight
+        anchors.fill: hoverBackground
         orientation: Qt.Vertical
         interactive: count > 1
         clip: true
@@ -350,6 +343,8 @@ AppletDockItem {
                     root.updateContentHovered()
                 }
                 onWindowPositionChanged: Qt.callLater(surfaceHost.updateSurfaceGeometry)
+                onWidthChanged: Qt.callLater(surfaceHost.updateSurfaceGeometry)
+                onHeightChanged: Qt.callLater(surfaceHost.updateSurfaceGeometry)
                 onSurfaceHoveredChanged: {
                     if (surfaceHovered) {
                         updateSurfaceGeometry()
