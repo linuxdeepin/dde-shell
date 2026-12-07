@@ -614,6 +614,7 @@ Window {
                 cursorPosition: dockContainer.mapFromItem(null, Panel.cursorPosition)
                 itemSize: dock.dockItemMaxSize
                 darkTheme: Panel.colorTheme === Dock.Dark
+                cornerRadius: fashionDock.animatedBackgroundRadius
             }
         }
 
