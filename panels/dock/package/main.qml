@@ -1081,9 +1081,8 @@ Window {
             } else if (Panel.hideState === Dock.Show) {
                 hideTimer.stop()
 
-                // Reverse an in-flight hide animation, but do not restart an
-                // animation that is already moving towards the shown state.
-                if (!hideShowAnimation.running || hideShowAnimation.targetIsHidden || !dock.visible) {
+                // A wake-up can cancel a pending hide while the dock is still visible.
+                if (!dock.visible || (hideShowAnimation.running && hideShowAnimation.targetIsHidden)) {
                     hideShowAnimation.restart()
                 }
                 dock.visible = true
