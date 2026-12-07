@@ -233,7 +233,7 @@ public:
 
         QPen pen;
         if (!TaskManagerSettings::instance()->showAppWindowList()
-            && WM_HELPER->hasComposite() && WM_HELPER->hasBlurWindow()) {
+            && WM_HELPER->hasComposite()) {
             uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
             auto pixmap = fetchWindowPreview(winId);
             auto size = calSize(pixmap.size());
@@ -310,7 +310,7 @@ public:
     {
         Q_UNUSED(option)
         if (TaskManagerSettings::instance()->showAppWindowList()
-            || !WM_HELPER->hasComposite() || !WM_HELPER->hasBlurWindow()) {
+            || !WM_HELPER->hasComposite()) {
             return QSize(PREVIEW_CONTENT_MAX_WIDTH + PREVIEW_HOVER_BORDER * 2, PREVIEW_TITLE_HEIGHT + PREVIEW_HOVER_BORDER * 2);
         }
 
@@ -538,7 +538,7 @@ void X11WindowPreviewContainer::updateOrientation()
 {
 
     if (m_direction % 2 == 0 && !TaskManagerSettings::instance()->showAppWindowList()
-        && WM_HELPER->hasComposite() && WM_HELPER->hasBlurWindow()) {
+        && WM_HELPER->hasComposite()) {
         m_view->setFlow(QListView::LeftToRight);
     } else {
         m_view->setFlow(QListView::TopToBottom);
