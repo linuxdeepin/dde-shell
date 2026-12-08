@@ -88,6 +88,7 @@ Item {
     property size containerSize: DDT.TrayItemPositionManager.visualSize
     property bool isDragging: DDT.TraySortOrderModel.actionsAlwaysVisible
     property bool animationEnable: true
+    readonly property bool sizeAnimationRunning: widthAnimation.running || heightAnimation.running
     // visiualIndex default value is -1
     property int dropHoverIndex: -1
     required property var surfaceAcceptor
@@ -116,12 +117,20 @@ Item {
 
     Behavior on width {
         enabled: animationEnable
-        NumberAnimation { duration: 200; easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad }
+        NumberAnimation {
+            id: widthAnimation
+            duration: 200
+            easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad
+        }
     }
 
     Behavior on height {
         enabled: animationEnable
-        NumberAnimation { duration: 200; easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad }
+        NumberAnimation {
+            id: heightAnimation
+            duration: 200
+            easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad
+        }
     }
 
     // Delegates
