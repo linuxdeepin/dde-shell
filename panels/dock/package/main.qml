@@ -78,12 +78,23 @@ Window {
             const verticalPadding = Math.max(6, Math.round(dock.dockSize * 0.16))
             return Math.round((dock.dockSize + verticalPadding * 2) / 4)
         }
-        readonly property int width: {
+        readonly property bool widthLockedForTrayAnimation: enabled && dock.taskOverflowActive && dock.traySizeAnimationRunning
+            && dock.initialized && !dock.isDragging && !Applet.isResizing && !modeTransition.transitionActive
+        property int width: targetWidth
+        readonly property int targetWidth: {
             if (!enabled)
                 return 1
             const contentWidth = gridLayout.implicitWidth + dockRightPart.implicitWidth + dock.appAreaSideSpacing
             return Math.max(1, Math.round(Math.min(contentWidth, Screen.width - floatingMargin * 2)))
         }
+    }
+    Binding {
+        target: fashionDockState
+        property: "width"
+        value: fashionDockState.targetWidth
+        when: !fashionDockState.widthLockedForTrayAnimation
+        delayed: true
+        restoreMode: Binding.RestoreNone
     }
     property int dockCenterPartCount: dockCenterPartModel.count
     readonly property bool centerAligned: modeTransition.effectiveAlignment === Dock.CenterAlignment
@@ -95,6 +106,7 @@ Window {
     readonly property real centeredAppAreaMinOffset: dockLeftPart.visible
         ? dockLeftPartSizeWithMargin + appAreaSideSpacing : gridLayout.classicSpacing
     property bool taskOverflowActive: false
+    property bool traySizeAnimationRunning: false
 
     function centeredIconMargin(gridLayoutSize, appAreaSize) {
         const lastPosition = gridLayoutSize - appAreaSize
@@ -116,6 +128,11 @@ Window {
                 // 时尚模式下，dockRightPart 在 gridLayout 右侧，之间需要扣除 dockSpacing
                 // 同时保留左右悬浮间距，避免窗口铺满屏幕后圆角边框被屏幕边缘裁剪。
                 space -= Math.ceil(gridLayout.columnSpacing) * 2 + fashionDock.floatingMargin * 2;
+                if (fashionDock.widthLockedForTrayAnimation) {
+                    const leadingAreaWidth = dockLeftPart.visible
+                        ? dockLeftPart.implicitWidth + gridLayout.columnSpacing : dockCenterPart.Layout.leftMargin
+                    space = Math.min(space, fashionDock.width - leadingAreaWidth - dockRightPartSizeWithSpacing)
+                }
             }
             return Math.max(0, space);
         }
