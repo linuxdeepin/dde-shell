@@ -104,6 +104,7 @@ AppletDockItem {
     // inserted, removed and moved one by one instead of being rebuilt, so the
     // delegates - and with them the wayland surface items - are kept alive.
     function syncSortedCards() {
+        modelChanging = true
         const desired = desiredSurfaces()
 
         for (let i = sortedCards.count - 1; i >= 0; --i) {
@@ -135,21 +136,15 @@ AppletDockItem {
     // Restores the card persisted by the previous session, and keeps that card
     // visible while cards are added to, removed from or reordered in the model.
     function syncCurrentCard() {
-        modelChanging = false
-
         const savedIndex = cardIndexOf(Panel.cardCurrent)
         if (savedIndex >= 0) {
+            swipeView.setCurrentIndex(savedIndex)
+            swipeView.contentItem.positionViewAtIndex(savedIndex, ListView.Beginning)
             currentRestored = true
-            if (swipeView.currentIndex !== savedIndex) {
-                swipeView.setCurrentIndex(savedIndex)
-            }
-            return
         }
+        modelChanging = false
 
-        // Either nothing has been persisted yet, or the persisted card is not
-        // available.  During startup its plugin process may still be coming up,
-        // so only fall back to the current card once the deadline has passed.
-        if (!Panel.cardCurrent || currentRestored) {
+        if (savedIndex < 0 && (!Panel.cardCurrent || currentRestored)) {
             currentRestored = true
             saveCurrentCard()
         }
@@ -293,6 +288,10 @@ AppletDockItem {
 
             delegate: Item {
                 id: surfaceHost
+
+                // A plugin can still have a buffer larger than its page, especially
+                // before it is shown for the first time. Keep it within that page.
+                clip: true
 
                 property var plugin: model.shellSurface
                 readonly property bool surfaceHovered: SwipeView.isCurrentItem && surfaceItem.hovered
