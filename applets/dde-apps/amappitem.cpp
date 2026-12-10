@@ -47,6 +47,7 @@ AMAppItem::AMAppItem(const QDBusObjectPath &path, const ObjectInterfaceMap &sour
     auto xDeepinVendor = appInfo.value(u8"X_Deepin_Vendor").toString();
     // Keep the default generic name for launchpad's English search while NameRole remains localized.
     AppItem::setGenericName(genericNameMap.value(DEFAULT_KEY));
+    AppItem::setData(nameMap.value(DEFAULT_KEY), AppItemModel::DefaultNameRole);
     AppItem::setKeywords(getLocaleOrDefaultValue(qdbus_cast<QStringListMap>(appInfo.value(u8"Keywords")), locale, DEFAULT_KEY));
     AppItem::setVendor(xDeepinVendor);
 
@@ -174,6 +175,7 @@ void AMAppItem::onPropertyChanged(const QDBusMessage &msg)
                 : Application::x_Deepin_Vendor();
         // Keep the default generic name for launchpad's English search while NameRole remains localized.
         AppItem::setGenericName(genericNameMap.value(DEFAULT_KEY));
+        AppItem::setData(nameMap.value(DEFAULT_KEY), AppItemModel::DefaultNameRole);
         AppItem::setVendor(vendor);
         AppItem::setAppName(vendor == QLatin1String("deepin") && !localizedGenericName.isEmpty()
                                      ? localizedGenericName
