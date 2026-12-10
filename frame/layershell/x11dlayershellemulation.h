@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QScreen>
+#include <QString>
 #include <QWindow>
 #include <QTimer>
 
@@ -39,7 +40,11 @@ private:
 
     QWindow* m_window;
     DLayerShellWindow* m_dlayerShellWindow;
+    // 背景层的期望绑定；QScreen 删除后通过名称识别重新加入的同一输出。
     QPointer<QScreen> m_screen;
+    QString m_screenName;
+    // 期望输出暂时不可用时使用，不覆盖期望绑定。
+    QPointer<QScreen> m_fallbackScreen;
     QTimer m_exclusionZoneChangedTimer;
 };
 DS_END_NAMESPACE
