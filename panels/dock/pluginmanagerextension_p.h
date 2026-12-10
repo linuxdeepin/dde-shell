@@ -140,7 +140,21 @@ protected:
     virtual void plugin_manager_v1_create_plugin(Resource *resource, const QString &plugin_id, const QString &item_key, const QString &display_name, int32_t plugin_flags, int32_t type, int32_t size_policy, struct ::wl_resource *surface, uint32_t id) override;
     virtual void plugin_manager_v1_move_xembed_window(Resource *resource, uint32_t xembed_winid, const QString &plugin_id, const QString &item_key, uint32_t callback) override;
 
+#ifdef PLUGIN_MANAGER_V1_CREATE_SUB_POPUP_SINCE_VERSION
+    void plugin_manager_v1_create_sub_popup(Resource *resource, struct ::wl_resource *parent, int32_t x, int32_t y, struct ::wl_resource *surface, uint32_t id)
+        override;
+#endif
+
 private:
+    void createPopup(Resource *resource,
+                     const QString &pluginId,
+                     const QString &itemKey,
+                     int32_t type,
+                     int32_t x,
+                     int32_t y,
+                     struct ::wl_resource *surface,
+                     uint32_t id,
+                     PluginPopup *parentPopup);
     static QJsonObject getRootObj(const QString &jsonStr);
     static QString toJson(const QJsonObject &jsonObj);
     void sendEventMsg(const QString &msg);
@@ -290,14 +304,22 @@ class PluginPopup : public QWaylandShellSurface, public QtWaylandServer::plugin_
     Q_PROPERTY(QString pluginId READ pluginId)
     Q_PROPERTY(QString itemKey READ itemKey)
     Q_PROPERTY(int32_t popupType READ popupType)
+    Q_PROPERTY(PluginPopup *parentPopup READ parentPopup CONSTANT)
     Q_PROPERTY(int height READ height NOTIFY heightChanged)
     Q_PROPERTY(int width READ width NOTIFY widthChanged)
     QML_ELEMENT
     QML_UNCREATABLE("PluginPopup is not creatable in QML.")
 
 public:
-    PluginPopup(PluginManager* shell, const QString &pluginId, const QString &itemKey, int x, int y, int popupType,
-                QWaylandSurface *surface, const QWaylandResource &resource);
+    PluginPopup(PluginManager *shell,
+                const QString &pluginId,
+                const QString &itemKey,
+                int x,
+                int y,
+                int popupType,
+                QWaylandSurface *surface,
+                const QWaylandResource &resource,
+                PluginPopup *parentPopup);
     const struct wl_interface *extensionInterface() const override
     {
         return QtWaylandServer::plugin_popup::interface();
@@ -320,6 +342,10 @@ public:
     void setY(int32_t y);
 
     int32_t popupType() const;
+    PluginPopup *parentPopup() const
+    {
+        return m_parentPopup.data();
+    }
 
     int height() const;
     int width() const;
@@ -348,6 +374,7 @@ private:
     QString m_itemKey;
     QString m_pluginId;
     int32_t m_popupType;
+    QPointer<PluginPopup> m_parentPopup;
 
     int32_t m_x;
     int32_t m_y;

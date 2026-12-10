@@ -370,13 +370,15 @@ PluginPopup::PluginPopup(PluginManager *manager,
                          int y,
                          int popupType,
                          QWaylandSurface *surface,
-                         const QWaylandResource &resource)
+                         const QWaylandResource &resource,
+                         PluginPopup *parentPopup)
     : QWaylandShellSurface(nullptr)
     , m_manager(manager)
     , m_surface(surface)
     , m_itemKey(itemKey)
     , m_pluginId(pluginId)
     , m_popupType(popupType)
+    , m_parentPopup(parentPopup)
     , m_height(1)
     , m_width(1)
 {
@@ -534,7 +536,7 @@ void PluginManager::initialize()
     qtTouch->setParent(compositor);
 #endif
 
-    init(compositor->display(), 1);
+    init(compositor->display(), QtWaylandServer::plugin_manager_v1::interface()->version);
 
     // We ONLY register QtTextInputMethodManager.
     // If we register v2 or v3, they will intercept `inputMethodEvent` inside `QWaylandInputMethodControl::inputMethodEvent`
@@ -697,8 +699,7 @@ void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QS
 {
     QWaylandSurface *qwaylandSurface = QWaylandSurface::fromResource(surface);
 
-    QWaylandResource shellSurfaceResource(wl_resource_create(resource->client(), &::plugin_interface,
-                                                           wl_resource_get_version(resource->handle), id));
+    QWaylandResource shellSurfaceResource(wl_resource_create(resource->client(), &::plugin_interface, ::plugin_interface.version, id));
 
     send_position_changed(resource->handle, m_dockPosition);
     send_color_theme_changed(resource->handle, m_dockColorTheme);
@@ -717,11 +718,42 @@ void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QS
 
 void PluginManager::plugin_manager_v1_create_popup_at(Resource *resource, const QString &pluginId, const QString &itemKey, int32_t type, int32_t x, int32_t y, struct ::wl_resource *surface, uint32_t id)
 {
-    QWaylandSurface *qwaylandSurface = QWaylandSurface::fromResource(surface);
-    QWaylandResource shellSurfaceResource(wl_resource_create(resource->client(), &::plugin_popup_interface,
-                                                           wl_resource_get_version(resource->handle), id));
+    createPopup(resource, pluginId, itemKey, type, x, y, surface, id, nullptr);
+}
 
-    auto plugin = new PluginPopup(this, pluginId, itemKey, x, y, type, qwaylandSurface, shellSurfaceResource);
+#ifdef PLUGIN_MANAGER_V1_CREATE_SUB_POPUP_SINCE_VERSION
+void PluginManager::plugin_manager_v1_create_sub_popup(Resource *resource,
+                                                       struct ::wl_resource *parent,
+                                                       int32_t x,
+                                                       int32_t y,
+                                                       struct ::wl_resource *surface,
+                                                       uint32_t id)
+{
+    auto *parentResource = PluginPopup::Resource::fromResource(parent);
+    if (!parentResource) {
+        wl_resource_post_error(resource->handle, error_role, "Invalid parent popup");
+        return;
+    }
+
+    auto *popup = static_cast<PluginPopup *>(parentResource->object());
+    createPopup(resource, popup->pluginId(), popup->itemKey(), dock::TrayPopupTypeSubPopup, x, y, surface, id, popup);
+}
+#endif
+
+void PluginManager::createPopup(Resource *resource,
+                                const QString &pluginId,
+                                const QString &itemKey,
+                                int32_t type,
+                                int32_t x,
+                                int32_t y,
+                                struct ::wl_resource *surface,
+                                uint32_t id,
+                                PluginPopup *parentPopup)
+{
+    QWaylandSurface *qwaylandSurface = QWaylandSurface::fromResource(surface);
+    QWaylandResource shellSurfaceResource(wl_resource_create(resource->client(), &::plugin_popup_interface, ::plugin_popup_interface.version, id));
+
+    auto plugin = new PluginPopup(this, pluginId, itemKey, x, y, type, qwaylandSurface, shellSurfaceResource, parentPopup);
     plugin->setX(x), plugin->setY(y);
     Q_EMIT pluginPopupCreated(plugin);
 }

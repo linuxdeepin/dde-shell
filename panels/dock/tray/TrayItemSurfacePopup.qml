@@ -103,6 +103,8 @@ Item {
                     Accessible.role: Accessible.Dialog
                     objectName: "tray's subPopup"
                     transientParent: popupMenu.menuWindow
+                    parentSurface: popupMenu.shellSurface
+                    popupFactory: subMenuLoader.sourceComponent
                     surfaceAcceptor: function (surfaceId) {
                         if (root.surfaceAcceptor && !root.surfaceAcceptor(surfaceId))
                             return false
