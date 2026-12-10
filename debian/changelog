@@ -1,3 +1,9 @@
+dde-shell (2.0.61.3) unstable; urgency=medium
+
+  * fix: restore background layer surface on screen re-add
+
+ -- chenyuanbo <chenyuanbo@uniontech.com>  Wed, 10 Dec 2026 12:10:00 +0800
+
 dde-shell (2.0.61.2) unstable; urgency=medium
 
   * fix(osd): speed up Super+P display-mode checkmarks
