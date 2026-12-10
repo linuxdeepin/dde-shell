@@ -28,6 +28,7 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
     , m_window(window)
     , m_dlayerShellWindow(DLayerShellWindow::get(m_window))
     , m_screen(m_dlayerShellWindow->screen())
+    , m_screenName(m_screen ? m_screen->name() : QString())
 {
     // 背景窗口锁存创建时的 output，避免屏幕重排时随几何漂移。
     // 其他层仍使用 QWindow::screen()，保留现有客户端主动换屏的语义。
@@ -60,9 +61,22 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
         connect(screen, &QScreen::geometryChanged, this, &LayerShellEmulation::onPositionChanged);
         connect(screen, &QScreen::geometryChanged, &m_exclusionZoneChangedTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     }
-    connect(qApp, &QGuiApplication::screenAdded, this, [this] (const QScreen *newScreen) {
+    connect(qApp, &QGuiApplication::screenAdded, this, [this] (QScreen *newScreen) {
         connect(newScreen, &QScreen::geometryChanged, this, &LayerShellEmulation::onPositionChanged);
         connect(newScreen, &QScreen::geometryChanged, &m_exclusionZoneChangedTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
+
+        // 原输出短暂消失后，Qt 会创建一个同名的新 QScreen。仅在原绑定仍失效时
+        // 自动恢复；显式 setScreen 选择的新输出不受此逻辑影响。
+        if (m_dlayerShellWindow->layer() == DLayerShellWindow::LayerBackground
+            && !m_screenName.isEmpty()
+            && newScreen->name() == m_screenName
+            && (!m_screen || !qApp->screens().contains(m_screen.data()))) {
+            m_screen = newScreen;
+            m_fallbackScreen = nullptr;
+            qCInfo(layershell) << "layer surface restored to screen:" << m_screen->name()
+                               << "winId:" << m_window->winId();
+            onPositionChanged();
+        }
         m_exclusionZoneChangedTimer.start();
     });
     connect(qApp, &QGuiApplication::primaryScreenChanged, &m_exclusionZoneChangedTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
@@ -75,14 +89,16 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
     // 显式重绑允许背景窗口迁移到另一块输出，其他层仍跟随窗口屏幕。
     connect(m_dlayerShellWindow, &DLayerShellWindow::screenChanged, this, [this](QScreen *newScreen) {
         m_screen = newScreen ? newScreen : m_window->screen();
+        m_screenName = m_screen ? m_screen->name() : QString();
+        m_fallbackScreen = nullptr;
         qCInfo(layershell) << "layer surface rebound to screen:" << (m_screen ? m_screen->name() : QStringLiteral("<null>"));
         onPositionChanged();
         m_exclusionZoneChangedTimer.start();
     });
 
-    // 锁存的 output 被拔掉时退回窗口当前所在屏，避免用空指针算几何。
+    // 原输出被移除时只设置临时回退，保留原绑定名称以便输出恢复时重绑。
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *removed) {
-        if (!m_screen || m_screen == removed) {
+        if (!m_screen || m_screen == removed || m_fallbackScreen == removed) {
             // Qt 可能尚未迁走窗口，只从仍然存在的输出中选择回退屏幕。
             const auto screens = qApp->screens();
             QScreen *fallback = nullptr;
@@ -95,7 +111,7 @@ LayerShellEmulation::LayerShellEmulation(QWindow* window, QObject *parent)
                 if (screen == primaryScreen)
                     break;
             }
-            m_screen = fallback;
+            m_fallbackScreen = fallback;
             onPositionChanged();
         }
     });
@@ -153,9 +169,14 @@ void LayerShellEmulation::onLayerChanged()
 
 QScreen *LayerShellEmulation::targetScreen() const
 {
-    if (m_dlayerShellWindow->layer() == DLayerShellWindow::LayerBackground
-        && m_screen && qApp->screens().contains(m_screen.data())) {
-        return m_screen.data();
+    if (m_dlayerShellWindow->layer() == DLayerShellWindow::LayerBackground) {
+        const auto screens = qApp->screens();
+        if (m_screen && screens.contains(m_screen.data())) {
+            return m_screen.data();
+        }
+        if (m_fallbackScreen && screens.contains(m_fallbackScreen.data())) {
+            return m_fallbackScreen.data();
+        }
     }
     auto *windowScreen = m_window ? m_window->screen() : nullptr;
     return windowScreen && qApp->screens().contains(windowScreen) ? windowScreen : nullptr;
