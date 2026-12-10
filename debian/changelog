@@ -1,3 +1,91 @@
+dde-shell (6.3.0) unstable; urgency=medium
+
+  * feat(dock): migrate to treeland foreign toplevel manager v3
+  * feat: add dock spotlight cursor tracking
+  * feat: add folder content provider registry
+  * fix: add sidecar .license for SpotlightGradient.png to comply with
+    REUSE spec
+  * feat: add folder menu registry for plugin menu extensions
+  * feat: add popup close policy and dock screen tracking
+  * refactor: fix app group management and folder IDs
+  * feat: dock folder pins for launcher and file manager
+  * refactor: remove folder content test suites
+  * test: remove QML panel popup lifecycle smoke tests
+  * fix: replace deprecated invalidateFilter with begin/endFilterChange
+    on Qt 6.12
+  * fix: possible proxy model desync bug on model reset
+  * Revert "fix(a11y): fix Accessible.id crash and compile warning"
+  * fix(dock): sync the work area after Wayland resize
+  * fix: restore the Dock after display reconnection
+  * refactor: stop invoking legacy dconfig migration
+  * fix: add AT-SPI accessible properties for QML controls
+  * fix(a11y): remove duplicate accessible IDs
+  * fix(a11y): drop more duplicate accessible IDs
+  * feat: add DConfig switches for dock list and OSD modes
+  * fix(taskmanager): sync inserted app rows
+  * feat: add taskbar overflow with cross-window positioning
+  * chore: Sync by
+    https://github.com/linuxdeepin/.github/commit/88d36aea6c90c8d1de4d42
+    c68aebbf72bcb80b1c
+  * fix: adjust shadow offset for non-xcb platforms
+  * fix: prevent dock rendering stall on Wayland resize
+  * feat(dock): gate fashion mode, folder residence and overflow by one
+  * fix: keep shell notification and OSD settings private
+  * fix: add skip switcher hint for X11 layer shell
+  * fix(dock): restore Wayland edge reveal
+  * feat(dock): enable fashion mode by default
+  * feat(dock): route dock tooltip and preview through shared context
+  * fix(dock): enable smooth icon scaling only when scaled
+  * chore: Sync release-line guard template
+  * fix: keep notification center visible in screenshots
+  * fix(dock): reconcile dock windows by stable window id
+  * refactor(layershell): move treeland resize into layer shell surface
+  * fix: use focused shutdown-menu actions for right-click menu items
+  * feat(taskmanager): add AT-SPI accessibility for TaskOverflowButton
+    QML controls
+  * fix(dock): correct window size and radius during animations
+  * fix(menu): raise menu window above panel popup
+  * fix: adjust folder popup width for small app counts
+  * fix(dock): keep preview frame for Treeland tooltip switch
+  * fix: adjust scrollbar right margin in folder popup
+  * feat(dock): add smooth transition animation for dock mode switching
+  * fix(dock): adjust folder popup item layout and hover background
+  * fix(dock): keep card surface geometry and position in sync
+  * fix(dock): keep X11 window thickness equal to dock size
+  * fix(dock): anchor overflow folder popups to the taskbar
+  * fix(popupwindow): keep menu active during X11 keyboard grab
+  * fix(dock): update tooltip position before showing
+  * fix(dock): prevent flicker during dock startup
+  * feat(dock): show autostart badge on folder items
+  * refactor(dock): simplify task overflow logic
+  * fix(dock): preserve X11 event subscriptions in smart hide
+  * fix(dock): stabilize overflow icon reveal animation
+  * fix: preserve Dock behavior after display reconnection
+  * fix: keep X11 layer shell windows on their screen
+  * fix(dock): keep residence when dragging out of overflow
+  * refactor(dock): centralize tooltip timing
+  * i18n: Updates for project Deepin Desktop Environment (#1795)
+  * fix(dock): rename overflow button accessible text
+  * fix(osd): speed up Super+P display-mode checkmarks
+  * fix(dock): prevent overflow popup closing on app context menu
+  * fix: upgrade treeland output protocol from v1 to v2 with UUID
+    support
+  * fix(dock): keep dock up while preview is shown
+  * fix(dock): use positioner coordinates for folder popup position
+  * fix(dock): sync fashion mode on Wayland bind
+  * fix: recover dock across wayland screen changes
+  * fix(dock): correct center-aligned task area positioning
+  * fix(dock): align card-left content layout with hover background
+  * fix(dock): restore popup focus after menu closes
+  * fix(dock): correct hide-show animation restart condition
+  * fix: make dock wake-up strip translucent
+  * fix(dock): apply rounded mask to dock spotlight
+  * fix(dock): prevent width jitter during tray size animation
+  * refactor(dock): make card sync keep current card stable
+  * feat(dde-apps): expose default app name role in app model
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 10 Dec 2026 17:31:11 +0800
+
 dde-shell (2.0.61) unstable; urgency=medium
 
   * feat: expose localized Keywords in the app model
