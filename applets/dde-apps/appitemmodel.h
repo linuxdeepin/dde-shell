@@ -37,6 +37,7 @@ public:
         VendorRole,
         GenericNameRole,
         KeywordsRole,     // Expose parsed, locale-selected Keywords through the shared app model.
+        DefaultNameRole,
     };
     Q_ENUM(Roles)
 
