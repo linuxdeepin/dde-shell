@@ -35,6 +35,7 @@ QHash<int, QByteArray> AppItemModel::roleNames() const
             {AppItemModel::DesktopSourcePathRole, QByteArrayLiteral("desktopSourcePath")},
             {AppItemModel::VendorRole, QByteArrayLiteral("vendor")},
             {AppItemModel::GenericNameRole, QByteArrayLiteral("genericName")},
-            {AppItemModel::KeywordsRole, QByteArrayLiteral("keywords")}};
+            {AppItemModel::KeywordsRole, QByteArrayLiteral("keywords")},
+            {AppItemModel::DefaultNameRole, QByteArrayLiteral("defaultName")}};
 }
 }
