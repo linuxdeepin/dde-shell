@@ -35,9 +35,13 @@ Item {
 
                 let bounding = Qt.rect(menuWindow.screen.virtualX + margins, menuWindow.screen.virtualY + margins,
                                        menuWindow.screen.width - margins * 2, menuWindow.screen.height - margins * 2)
-                let pos = Qt.point(xOffset, yOffset)
-                let newX = selectValue(pos.x, bounding.left, bounding.right - menuWindow.requestedWidth)
-                let newY = selectValue(pos.y, bounding.top, bounding.bottom - menuWindow.requestedHeight)
+                let leftOfParent = xOffset - menuWindow.transientParent.width - menuWindow.requestedWidth
+                let preferredX = xOffset
+                if (xOffset + menuWindow.requestedWidth > bounding.right && leftOfParent >= bounding.left)
+                    preferredX = leftOfParent
+
+                let newX = selectValue(preferredX, bounding.left, bounding.right - menuWindow.requestedWidth)
+                let newY = selectValue(yOffset, bounding.top, bounding.bottom - menuWindow.requestedHeight)
                 menuWindow.setWindowGeometry(newX, newY, menuWindow.requestedWidth, menuWindow.requestedHeight)
             }
             onUpdateGeometryFinished: function () {
