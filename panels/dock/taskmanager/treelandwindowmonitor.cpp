@@ -29,6 +29,7 @@ void ForeignToplevelManager::treeland_foreign_toplevel_manager_v3_toplevel(struc
 {
     ForeignToplevelHandle* handle = new ForeignToplevelHandle(toplevel);
     connect(handle, &ForeignToplevelHandle::handlerIsReady, m_monitor, &TreeLandWindowMonitor::handleForeignToplevelHandleAdded, Qt::UniqueConnection);
+    connect(handle, &ForeignToplevelHandle::handlerIsDeleted, m_monitor, &TreeLandWindowMonitor::handleForeignToplevelHandleRemoved, Qt::UniqueConnection);
 }
 
 TreeLandWindowMonitor::TreeLandWindowMonitor(QObject *panel, QObject *parent)
@@ -190,6 +191,9 @@ void TreeLandWindowMonitor::handleForeignToplevelHandleRemoved()
         destroyWindow(window.get());
         m_windows.remove(id);
         updateFullscreenState();
+    } else {
+        // Handle was closed before done event (never added to m_windows)
+        handle->deleteLater();
     }
 }
 
