@@ -6,9 +6,10 @@
 #include "constants.h"
 #include "trayitempositionmanager.h"
 
-#include <QDebug>
-#include <QDBusMessage>
 #include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDebug>
+#include <QTimer>
 
 #include <DConfig>
 
@@ -592,13 +593,45 @@ void TraySortOrderModel::onAvailableSurfacesChanged()
         availableSurfaceIds << surfaceId;
     }
 
-    // check if there are tray items no longer availabled, and remove them.
+    // Check if there are tray items no longer available.  Tell the QML
+    // delegates first so they can close their popup/menu windows, then
+    // remove the rows after the current event loop turn.  Deleting a
+    // delegate synchronously here while its menu content is parented into
+    // the shared menu window can destroy QQuickItems from another window
+    // while the scene graph is still rendering.
+    QStringList removedSurfaceIds;
     for (int i = rowCount() - 1; i >= 0; i--) {
         const QString surfaceId(data(index(i, 0), TraySortOrderModel::SurfaceIdRole).toString());
-        if (availableSurfaceIds.contains(surfaceId)) continue;
-        if (surfaceId.startsWith("internal/")) continue;
-        removeRow(i);
+        if (availableSurfaceIds.contains(surfaceId))
+            continue;
+        if (surfaceId.startsWith("internal/"))
+            continue;
+        removedSurfaceIds << surfaceId;
     }
+
+    if (!removedSurfaceIds.isEmpty()) {
+        Q_EMIT surfacesRemoved(removedSurfaceIds);
+        QTimer::singleShot(0, this, [this, removedSurfaceIds, availableSurfaceIds]() {
+            for (const QString &surfaceId : removedSurfaceIds) {
+                // The surface may have reappeared before this deferred removal;
+                // keep its row in that case.
+                if (availableSurfaceIds.contains(surfaceId))
+                    continue;
+                const QList<QStandardItem *> items = findItems(surfaceId);
+                if (!items.isEmpty())
+                    removeRow(items.first()->row());
+            }
+            updateVisualIndexes();
+            // Save only the data that onAvailableSurfacesChanged may have modified:
+            // - section lists (via registerSurfaceId → findSection → registerToSection)
+            // - hiddenIds (via findSection's default-hide logic)
+            // Do NOT save dockHiddenSurfaceIds here to avoid race conditions with other processes.
+            saveSortOrderToDConfig();
+            saveHiddenIdsToDConfig();
+        });
+        return;
+    }
+
     // finally, update visual index
     updateVisualIndexes();
     // Save only the data that onAvailableSurfacesChanged may have modified:

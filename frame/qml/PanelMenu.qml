@@ -135,6 +135,12 @@ Item {
         parent: menuWindow ? menuWindow.contentItem : undefined
     }
     Component.onDestruction: {
+        // The menu content is parented into the shared menu window while it
+        // is open.  Move it back to this item before the QML tree is torn
+        // down, otherwise destroying the owning tray delegate would delete
+        // an item that still belongs to another QQuickWindow's scene graph.
+        if (menu.parent !== control)
+            menu.parent = control
         if (menu.visible)
             control.close()
     }

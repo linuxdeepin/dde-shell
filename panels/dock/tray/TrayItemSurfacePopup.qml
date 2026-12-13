@@ -20,6 +20,13 @@ Item {
         return false
     }
     readonly property bool isOpened: popup.popupVisible
+
+    function close() {
+        popup.close()
+        popupMenu.close()
+        toolTip.close()
+    }
+
     function closeTooltip() {
         if (toolTip.toolTipVisible) {
             toolTip.close()
@@ -186,4 +193,6 @@ Item {
             }
         }
     }
+
+    Component.onDestruction: close()
 }
