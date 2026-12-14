@@ -14,7 +14,7 @@ import org.deepin.dtk 1.0
 
 Control {
     id: root
-    Accessible.id: "PanelTrayItem_Control"
+    Accessible.id: shellSurface && shellSurface.displayName ? shellSurface.displayName : "PanelTrayItem_Control"
     property bool useColumnLayout: false
     required property var shellSurface
     property int itemMargins

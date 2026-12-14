@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -40,7 +40,7 @@ LQM.DelegateChooser {
             id: stashItemPositioner
             contentItem: ActionLegacyTrayPluginDelegate {
                 Accessible.role: Accessible.Button
-                Accessible.id: "TrayDelegate"
+                Accessible.id: pluginDisplayName ? pluginDisplayName : "TrayDelegate"
                 id: trayDelegate
                 objectName: "stash"
                 itemVisible: stashItemPositioner.itemVisible
