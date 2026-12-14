@@ -42,6 +42,7 @@ Build-Depends:
  systemd,
  treeland-protocols (>= 0.9.0),
  wayland-protocols,
+ wlr-protocols,
 Standards-Version: 4.6.2
 Homepage: https://github.com/linuxdeepin/dde-shell
 
