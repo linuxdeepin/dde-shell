@@ -19,6 +19,8 @@
 
 DWIDGET_USE_NAMESPACE
 
+class QVariantAnimation;
+
 namespace dock {
 class X11WindowMonitor;
 class DockItemWindowModel;
@@ -77,12 +79,14 @@ protected:
     void leaveEvent(QEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     inline void updatePreviewTitle(const QString& title);
     inline void initUI();
     inline void updateSize(int windowCount = -1);
+    void setPreviewFrame(const QRect &frame);
+    void setUseFixedSurface(bool enabled);
     void updatePreviewIconFromString(const QString &stringData);
 
 public Q_SLOTS:
@@ -99,7 +103,14 @@ private:
     QPointer<X11WindowMonitor> m_monitor;
     QAbstractItemModel *m_sourceModel;
     PreviewsListView* m_view;
+    QWidget *m_contentWidget;
     QWidget *m_titleWidget;
+    QVariantAnimation *m_geometryAnimation;
+    QSize m_targetSize;
+    QRect m_previewFrame;
+    QRect m_startFrame;
+    QRect m_targetFrame;
+    bool m_useFixedSurface = false;
 
     QLabel* m_previewIcon;
     DLabel* m_previewTitle;
