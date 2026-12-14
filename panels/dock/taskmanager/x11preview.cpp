@@ -10,10 +10,12 @@
 #include "x11utils.h"
 #include "x11windowmonitor.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <unistd.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <xcb/shape.h>
 
 #include <DIconButton>
 #include <QByteArray>
@@ -23,6 +25,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QHash>
+#include <QIcon>
 #include <QLayout>
 #include <QLoggingCategory>
 #include <QMouseEvent>
@@ -31,11 +34,13 @@
 #include <QPixmap>
 #include <QScreen>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QWindow>
 #include <QtConcurrent>
 
 #include <DStyle>
 #include <DPlatformHandle>
+#include <DPlatformTheme>
 
 #include <DWindowManagerHelper>
 #include <DGuiApplicationHelper>
@@ -52,6 +57,8 @@ Q_LOGGING_CATEGORY(x11WindowPreview, "org.deepin.dde.shell.dock.taskmanager.x11W
 #define PREVIEW_HOVER_BORDER 4
 #define PREVIEW_MINI_WIDTH 140
 #define PREVIEW_WINDOW_DELAY 300
+#define PREVIEW_SHADOW_RADIUS 12
+#define PREVIEW_SHADOW_OFFSET 4
 #define PREVIEW_HOVER_BORDER_COLOR QColor(0, 0, 0, 255 * 0.2)
 #define PREVIEW_HOVER_BORDER_COLOR_DARK_MODE QColor(255, 255, 255, 255 * 0.3)
 #define PREVIEW_BACKGROUND_COLOR QColor(0, 0, 0, 255 * 0.05)
@@ -171,10 +178,232 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
     return pixmap;
 }
 
+static QSize calSize(const QSize &imageSize)
+{
+    qreal factor = 1.0f;
+    if (imageSize.height() > PREVIEW_CONTENT_HEIGHT) {
+        factor = qreal(PREVIEW_CONTENT_HEIGHT) / imageSize.height();
+    }
+    if (imageSize.width() * factor > PREVIEW_CONTENT_MAX_WIDTH) {
+        factor = qreal(PREVIEW_CONTENT_MAX_WIDTH) / imageSize.width();
+    }
+
+    return imageSize.scaled(imageSize * factor, Qt::KeepAspectRatio);
+}
+
+static QPixmap previewPlaceholderPixmap(const QModelIndex &index)
+{
+    QVariant iconData = index.data(TaskManager::WinIconRole);
+    if (iconData.toString().isEmpty())
+        iconData = index.data(TaskManager::IconNameRole);
+    const QString iconString = iconData.toString();
+    if (iconString.isEmpty())
+        return {};
+
+    const QSize placeholderSize(PREVIEW_CONTENT_HEIGHT / 2, PREVIEW_CONTENT_HEIGHT / 2);
+    const QStringList parts = iconString.split("base64,");
+    if (parts.size() == 2) {
+        QPixmap pixmap;
+        if (!pixmap.loadFromData(QByteArray::fromBase64(parts.at(1).toLatin1())))
+            return {};
+        return pixmap.scaled(placeholderSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    return QIcon::fromTheme(iconString).pixmap(placeholderSize);
+}
+
+static void paintThumbnail(QPainter *painter, const QRect &rect, const QPixmap &pixmap, int radius, bool dark)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(dark ? PREVIEW_BACKGROUND_COLOR_DARK_MODE : PREVIEW_BACKGROUND_COLOR);
+    painter->drawRoundedRect(rect.adjusted(PREVIEW_HOVER_BORDER, PREVIEW_HOVER_BORDER,
+                                           -PREVIEW_HOVER_BORDER, -PREVIEW_HOVER_BORDER), radius, radius);
+
+    if (!pixmap.isNull()) {
+        const QSize size = calSize(pixmap.size());
+        const QRect imageRect(rect.topLeft() + QPoint((rect.width() - size.width()) / 2,
+                                                      (rect.height() - size.height()) / 2), size);
+        QPainterPath clip;
+        clip.addRoundedRect(imageRect, radius, radius);
+        painter->save();
+        painter->setClipPath(clip, Qt::IntersectClip);
+        painter->drawPixmap(imageRect, pixmap);
+        painter->restore();
+        painter->setPen(dark ? QColor(255, 255, 255, 255 * 0.1) : QColor(0, 0, 0, 255 * 0.1));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRoundedRect(imageRect, radius, radius);
+    }
+    painter->restore();
+}
+
 class PreviewsListView : public QListView
 {
 public:
     using QListView::QListView;
+
+    struct Thumbnail {
+        uint32_t id;
+        QRect rect;
+        QPixmap picture;
+        qreal opacity = 1;
+    };
+
+    QList<Thumbnail> thumbnails() const
+    {
+        QList<Thumbnail> thumbnails;
+        if (!model())
+            return thumbnails;
+        const QPoint offset = viewport()->mapTo(parentWidget(), QPoint());
+        for (int row = 0; row < model()->rowCount(); ++row) {
+            const auto index = model()->index(row, 0);
+            const QRect rect = visualRect(index);
+            if (!rect.intersects(viewport()->rect()))
+                continue;
+            const auto id = index.data(TaskManager::WinIdRole).toUInt();
+            QPixmap picture = s_windowPreviewCache.value(id);
+            if (picture.isNull()) {
+                for (const auto &thumbnail : m_thumbnails) {
+                    if (thumbnail.id == id && !thumbnail.picture.isNull()) {
+                        picture = thumbnail.picture;
+                        break;
+                    }
+                }
+            }
+            if (picture.isNull())
+                picture = previewPlaceholderPixmap(index);
+            thumbnails.append({ id, rect.translated(offset), picture });
+        }
+        return thumbnails;
+    }
+
+    bool matches(const QList<Thumbnail> &next) const
+    {
+        return std::equal(m_thumbnails.cbegin(), m_thumbnails.cend(), next.cbegin(), next.cend(),
+                          [](const auto &a, const auto &b) { return a.id == b.id && a.rect == b.rect; });
+    }
+
+    bool isTransitioning() const { return !m_motions.isEmpty(); }
+    bool shouldMoveThumbnails(const QList<Thumbnail> &next) const
+    {
+        if (m_thumbnails.isEmpty() || next.isEmpty())
+            return false;
+        if (isTransitioning() || m_thumbnails.size() != next.size())
+            return true;
+        for (int i = 0; i < next.size(); ++i) {
+            if (m_thumbnails[i].id != next[i].id)
+                return true;
+        }
+        return false;
+    }
+
+    void setThumbnails(QList<Thumbnail> next, bool animate, qreal progress, const QSize &frameSize)
+    {
+        auto previous = animate ? m_thumbnails : QList<Thumbnail>();
+        if (animate && isTransitioning()) {
+            previous.clear();
+            const QRect clip = thumbnailClip(frameSize);
+            for (const auto &motion : m_motions) {
+                auto thumbnail = motion.at(progress, clip);
+                if (thumbnail.opacity > 0)
+                    previous.append(std::move(thumbnail));
+            }
+        }
+        m_thumbnails = std::move(next);
+        if (previous.isEmpty() || m_thumbnails.isEmpty()) {
+            finishTransition();
+            return;
+        }
+
+        // Preserve windows by identity before reusing slots for a different app.
+        QList<int> assigned(m_thumbnails.size(), -1);
+        QList<QRect> destinations(previous.size());
+        for (int i = 0; i < m_thumbnails.size(); ++i) {
+            for (int j = 0; j < previous.size(); ++j) {
+                if (previous[j].id != m_thumbnails[i].id)
+                    continue;
+                assigned[i] = j;
+                destinations[j] = m_thumbnails[i].rect;
+                break;
+            }
+        }
+
+        m_motions.clear();
+        int spare = 0;
+        for (int i = 0; i < m_thumbnails.size(); ++i) {
+            const auto &target = m_thumbnails[i];
+            int slot = assigned[i];
+            if (slot < 0) {
+                while (spare < destinations.size() && destinations[spare].isValid())
+                    ++spare;
+                if (spare < destinations.size())
+                    slot = spare;
+            }
+            if (slot >= 0) {
+                destinations[slot] = target.rect;
+                m_motions.append({ previous[slot], target });
+            } else {
+                auto entering = target;
+                entering.rect.moveTopLeft(previous.last().rect.topLeft());
+                entering.opacity = 0;
+                m_motions.append({ entering, target });
+            }
+        }
+
+        // Align the right edges so different slot widths don't leave a gap
+        // between the last departing thumbnail and the shrinking frame.
+        QRect collapseTo = m_thumbnails.first().rect;
+        for (int i = 0; i < previous.size(); ++i) {
+            if (destinations[i].isValid()) {
+                collapseTo = destinations[i];
+            } else {
+                auto leaving = previous[i];
+                if (flow() == LeftToRight)
+                    leaving.rect.moveTopRight(collapseTo.topRight());
+                else
+                    leaving.rect.moveTopLeft(collapseTo.topLeft());
+                leaving.opacity = 0;
+                m_motions.append({ previous[i], leaving });
+            }
+        }
+        setVisible(false);
+    }
+
+    void finishTransition()
+    {
+        if (!isTransitioning())
+            return;
+        m_motions.clear();
+        setVisible(true);
+    }
+
+    void clearThumbnails()
+    {
+        finishTransition();
+        m_thumbnails.clear();
+    }
+
+    void paintTransition(QPainter *painter, const QRect &frame, qreal progress) const
+    {
+        const auto clip = thumbnailClip(frame.size());
+        QRegion uncovered(clip);
+        const bool dark = DGuiApplicationHelper::instance()->themeType() == DGuiApplicationHelper::DarkType;
+        const int radius = DStyleHelper(style()).pixelMetric(DStyle::PM_FrameRadius);
+        painter->save();
+        painter->translate(frame.topLeft());
+        for (const auto &motion : m_motions) {
+            const auto thumbnail = motion.at(progress, clip);
+            if (thumbnail.opacity <= 0 || !uncovered.intersects(thumbnail.rect))
+                continue;
+            painter->save();
+            painter->setClipRegion(uncovered, Qt::IntersectClip);
+            painter->setOpacity(thumbnail.opacity);
+            paintThumbnail(painter, thumbnail.rect, thumbnail.picture, radius, dark);
+            painter->restore();
+            uncovered -= thumbnail.rect;
+        }
+        painter->restore();
+    }
 
     QSize viewportSizeHint() const override
     {
@@ -207,6 +436,32 @@ public:
 
         return size;
     }
+
+private:
+    struct Motion {
+        Thumbnail from;
+        Thumbnail to;
+
+        Thumbnail at(qreal progress, const QRect &clip) const
+        {
+            const QPoint pos = from.rect.topLeft() + (to.rect.topLeft() - from.rect.topLeft()) * progress;
+            // A reused slot keeps one picture until its wider replacement fits.
+            const auto &picture = from.id != to.id && !clip.contains(QRect(pos, to.rect.size())) ? from : to;
+            // Keep departing thumbnails visible while the frame shrinks.
+            const qreal opacityProgress = to.opacity == 0 ? progress * progress : progress;
+            const qreal opacity = from.opacity + (to.opacity - from.opacity) * opacityProgress;
+            return { picture.id, QRect(pos, picture.rect.size()), picture.picture, opacity };
+        }
+    };
+
+    QRect thumbnailClip(const QSize &size) const
+    {
+        const int top = viewport()->mapTo(parentWidget(), QPoint()).y();
+        return QRect(QPoint(), size).adjusted(0, top, 0, PREVIEW_HOVER_BORDER - PREVIEW_CONTENT_MARGIN);
+    }
+
+    QList<Thumbnail> m_thumbnails;
+    QList<Motion> m_motions;
 };
 
 // DockItemWindowModel 已移除，现在直接使用 HoverPreviewProxyModel
@@ -235,48 +490,23 @@ public:
         if (!TaskManagerSettings::instance()->showAppWindowList()
             && WM_HELPER->hasComposite() && WM_HELPER->hasBlurWindow()) {
             uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
-            auto pixmap = fetchWindowPreview(winId);
-            auto size = calSize(pixmap.size());
-
-            DStyleHelper dstyle(m_listView->style());
-            const int radius = dstyle.pixelMetric(DStyle::PM_FrameRadius);
-            painter->setRenderHint(QPainter::Antialiasing);
-
-            painter->save();
-            painter->setPen(Qt::NoPen);
-            if (themeType == DGuiApplicationHelper::DarkType) {
-                painter->setBrush(QColor(255, 255, 255, 0.05 * 255));
-            } else {
-                painter->setBrush(QColor(0, 0, 0, 0.05 * 255));
-            }
-            painter->drawRoundedRect(option.rect.marginsRemoved(QMargins(PREVIEW_HOVER_BORDER, PREVIEW_HOVER_BORDER, PREVIEW_HOVER_BORDER, PREVIEW_HOVER_BORDER)), radius, radius);
-            painter->restore();
-
-
-            painter->save();
-            pen.setWidth(1);
-            pen.setColor(themeType == DGuiApplicationHelper::DarkType ? QColor(255, 255, 255, 255 * 0.1) : QColor(0, 0, 0, 255 * 0.1));
-            painter->setPen(pen);
-            QRect imageRect(
-                (option.rect.left() + ((option.rect.width() - size.width()) / 2)),
-                (option.rect.top() + ((option.rect.height() - size.height()) / 2)),
-                size.width(),
-                size.height());
-            QPainterPath clipPath;
-            clipPath.addRoundedRect(imageRect, radius, radius);
-            painter->setClipPath(clipPath);
-            painter->drawPixmap(imageRect, pixmap);
-            painter->setClipping(false);
-            painter->drawRoundedRect(imageRect, radius, radius);
+            const int radius = DStyleHelper(m_listView->style()).pixelMetric(DStyle::PM_FrameRadius);
+            QPixmap pixmap = fetchWindowPreview(winId);
+            if (pixmap.isNull())
+                pixmap = previewPlaceholderPixmap(index);
+            paintThumbnail(painter, option.rect, pixmap, radius,
+                           themeType == DGuiApplicationHelper::DarkType);
             if (option.state.testFlag(QStyle::State_MouseOver)) {
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing);
                 QPainterPath path;
                 path.addRoundedRect(option.rect.marginsRemoved(QMargins(2, 2, 2, 2)), radius + 2, radius + 2);
                 pen.setWidth(PREVIEW_HOVER_BORDER);
                 pen.setColor(themeType == DGuiApplicationHelper::DarkType ? PREVIEW_HOVER_BORDER_COLOR_DARK_MODE : PREVIEW_HOVER_BORDER_COLOR);
                 painter->setPen(pen);
                 painter->drawPath(path);
+                painter->restore();
             }
-            painter->restore();
         } else {
             auto rect = QRect((option.rect.left()),
                                     (option.rect.top()),
@@ -360,21 +590,6 @@ public:
 
         return closeButton;
     }
-
-private:
-    QSize calSize(const QSize &imageSize) const
-    {
-        qreal factor = 1.0f;
-        if (imageSize.height() > PREVIEW_CONTENT_HEIGHT) {
-            factor = qreal(PREVIEW_CONTENT_HEIGHT) / imageSize.height();
-        }
-        if (imageSize.width() * factor > PREVIEW_CONTENT_MAX_WIDTH) {
-            factor = qreal(PREVIEW_CONTENT_MAX_WIDTH) / imageSize.width();
-        }
-
-        return imageSize.scaled(imageSize * factor, Qt::KeepAspectRatio);
-    }
-
 };
 
 X11WindowPreviewContainer::X11WindowPreviewContainer(X11WindowMonitor *monitor, QWidget *parent)
@@ -383,11 +598,36 @@ X11WindowPreviewContainer::X11WindowPreviewContainer(X11WindowMonitor *monitor, 
     , m_isDockPreviewCount(0)
     , m_monitor(monitor)
     , m_sourceModel(nullptr)
-    , m_titleWidget(new QWidget())
+    , m_contentWidget(new QWidget(this))
+    , m_titleWidget(new QWidget(m_contentWidget))
+    , m_geometryAnimation(new QVariantAnimation(this))
     , m_previewDelayTimer(nullptr)
     , m_pendingPreviewWinId(0)
     , m_direction(0)
 {
+    m_geometryAnimation->setDuration(350);
+    m_geometryAnimation->setEasingCurve(QEasingCurve::OutCubic);
+    m_geometryAnimation->setStartValue(0.0);
+    m_geometryAnimation->setEndValue(1.0);
+    connect(m_geometryAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        if (m_geometryAnimation->state() != QAbstractAnimation::Running)
+            return;
+        const qreal progress = value.toReal();
+        const QPoint pos = m_startFrame.topLeft() + (m_targetFrame.topLeft() - m_startFrame.topLeft()) * progress;
+        const QSize size = m_startFrame.size() + (m_targetFrame.size() - m_startFrame.size()) * progress;
+        const QRect frame(pos, size);
+        if (frame != m_previewFrame)
+            setPreviewFrame(frame);
+        else if (m_view->isTransitioning())
+            update(frame.translated(-geometry().topLeft()));
+    });
+    connect(m_geometryAnimation, &QVariantAnimation::finished, this, [this]() {
+        const bool wasTransitioning = m_view->isTransitioning();
+        m_view->finishTransition();
+        if (wasTransitioning || m_previewFrame != m_targetFrame)
+            setPreviewFrame(m_targetFrame);
+    });
+
     m_hideTimer = new QTimer(this);
     m_hideTimer->setSingleShot(true);
     m_hideTimer->setInterval(500);
@@ -482,36 +722,52 @@ void X11WindowPreviewContainer::showPreviewWithModel(QAbstractItemModel *sourceM
 
         // 建立模型变化监听（只在模型真正变化时建立）
         if (sourceModel) {
-            connect(sourceModel, &QAbstractItemModel::rowsRemoved, this, [this]() {
-                // 当窗口被移除时，清理相关缓存
-                s_windowPreviewCache.clear();
+            auto refreshLayout = [this]() {
                 // 延迟调用，确保视图完全更新后再计算大小
                 QTimer::singleShot(0, this, [this]() {
-                    if (m_sourceModel) {
-                        if (m_sourceModel->rowCount() > 0) {
-                            // 强制视图立即更新几何信息
-                            m_view->updateGeometry();
-                            m_view->adjustSize();
-                            updateSize(m_sourceModel->rowCount());
-                        } else {
-                            // 如果没有窗口了，隐藏预览容器
-                            hide();
-                        }
-                    }
+                    if (!m_sourceModel)
+                        return;
+                    // 强制视图立即更新几何信息
+                    m_view->updateGeometry();
+                    m_view->adjustSize();
+                    updateSize(m_sourceModel->rowCount());
                 });
+            };
+
+            connect(sourceModel, &QAbstractItemModel::rowsAboutToBeRemoved, this,
+                    [this](const QModelIndex &, int first, int last) {
+                if (!m_sourceModel)
+                    return;
+                for (int row = first; row <= last; ++row) {
+                    const auto index = m_sourceModel->index(row, 0);
+                    if (!index.isValid())
+                        continue;
+                    const uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
+                    if (winId != 0)
+                        s_windowPreviewCache.remove(winId);
+                }
             });
 
-            connect(sourceModel, &QAbstractItemModel::rowsInserted, this, [this]() {
+            connect(sourceModel, &QAbstractItemModel::rowsRemoved, this, [this]() {
                 // 延迟调用，确保视图完全更新后再计算大小
                 QTimer::singleShot(0, this, [this]() {
-                    if (m_sourceModel) {
+                    if (!m_sourceModel)
+                        return;
+                    if (m_sourceModel->rowCount() > 0) {
                         // 强制视图立即更新几何信息
                         m_view->updateGeometry();
                         m_view->adjustSize();
                         updateSize(m_sourceModel->rowCount());
+                    } else {
+                        // 如果没有窗口了，隐藏预览容器
+                        hide();
                     }
                 });
             });
+
+            connect(sourceModel, &QAbstractItemModel::rowsInserted, this, refreshLayout);
+            connect(sourceModel, &QAbstractItemModel::rowsMoved, this, refreshLayout);
+            connect(sourceModel, &QAbstractItemModel::layoutChanged, this, refreshLayout);
         }
     }
 
@@ -566,6 +822,9 @@ void X11WindowPreviewContainer::hidePreView()
 void X11WindowPreviewContainer::enterEvent(QEnterEvent* event)
 {
     m_isPreviewEntered = true;
+    // Hand input back to the live view before a thumbnail can be clicked.
+    if (m_view->isTransitioning())
+        m_geometryAnimation->setCurrentTime(m_geometryAnimation->duration());
     return DBlurEffectWidget::enterEvent(event);
 }
 
@@ -586,6 +845,9 @@ void X11WindowPreviewContainer::showEvent(QShowEvent *event)
 
 void X11WindowPreviewContainer::hideEvent(QHideEvent*)
 {
+    m_geometryAnimation->stop();
+    m_view->clearThumbnails();
+    m_isPreviewEntered = false;
     m_previewDelayTimer->stop();
     m_pendingPreviewWinId = 0;
 
@@ -597,35 +859,34 @@ void X11WindowPreviewContainer::hideEvent(QHideEvent*)
     }
 }
 
-void X11WindowPreviewContainer::resizeEvent(QResizeEvent *event)
-{
-    Q_UNUSED(event)
-    updatePosition();
-}
-
 void X11WindowPreviewContainer::updatePosition()
 {
+    if (!m_baseWindow || !m_baseWindow->screen() || !m_targetSize.isValid())
+        return;
+
     auto screenRect = m_baseWindow->screen()->geometry();
     auto dockWindowPosition = m_baseWindow->position();
     int xPosition = dockWindowPosition.x() + m_previewXoffset;
     int yPosition = dockWindowPosition.y() + m_previewYoffset;
+    const int width = m_targetSize.width();
+    const int height = m_targetSize.height();
     switch(m_direction) {
         case 0: {
-            xPosition -= width() / 2;
+            xPosition -= width / 2;
             break;
         }
         case 1: {
-            xPosition -= width();
-            yPosition -= height() / 2;
+            xPosition -= width;
+            yPosition -= height / 2;
             break;
         }
         case 2: {
-            xPosition -= width() / 2;
-            yPosition -= height();
+            xPosition -= width / 2;
+            yPosition -= height;
             break;
         }
         case 3: {
-            yPosition -= height() / 2;
+            yPosition -= height / 2;
             break;
         }
         default: {
@@ -635,12 +896,123 @@ void X11WindowPreviewContainer::updatePosition()
     }
 
     xPosition = std::max(xPosition, screenRect.x() + 10);
-    xPosition = std::min(xPosition, screenRect.x() + screenRect.width() - width() - 10);
+    xPosition = std::min(xPosition, screenRect.x() + screenRect.width() - width - 10);
 
     yPosition = std::max(yPosition, screenRect.y() + 10);
-    yPosition = std::min(yPosition, screenRect.y() + screenRect.height() - height() - 10);
+    yPosition = std::min(yPosition, screenRect.y() + screenRect.height() - height - 10);
 
-    move(xPosition, yPosition);
+    const QRect target(QPoint(xPosition, yPosition), m_targetSize);
+    auto *connection = X11Utils::instance()->getXcbConnection();
+    const auto *shape = connection ? xcb_get_extension_data(connection, &xcb_shape_id) : nullptr;
+    const bool fixedSurface = shape && shape->present && WM_HELPER->hasComposite() && WM_HELPER->hasBlurWindow();
+    const bool wasFixedSurface = m_useFixedSurface;
+    setUseFixedSurface(fixedSurface);
+    if (!fixedSurface) {
+        m_geometryAnimation->stop();
+        m_view->clearThumbnails();
+        setGeometry(target);
+        setPreviewFrame(target);
+        return;
+    }
+
+    auto thumbnails = TaskManagerSettings::instance()->showAppWindowList()
+        ? QList<PreviewsListView::Thumbnail>() : m_view->thumbnails();
+    const bool moveThumbnails = !m_isPreviewEntered && m_view->shouldMoveThumbnails(thumbnails);
+    // Only the animated strip can draw inside a frame smaller than its layout.
+    const QSize startSize = moveThumbnails ? m_previewFrame.size() : m_previewFrame.size().expandedTo(m_targetSize);
+    const QSize delta = m_previewFrame.size() - startSize;
+    const int dx = m_direction % 2 == 0 ? delta.width() / 2 : (m_direction == 1 ? delta.width() : 0);
+    const int dy = m_direction % 2 != 0 ? delta.height() / 2 : (m_direction == 2 ? delta.height() : 0);
+    const QRect start(m_previewFrame.topLeft() + QPoint(dx, dy), startSize);
+    const bool exposed = isVisible() && windowHandle()->isExposed();
+    const bool animate = wasFixedSurface && exposed
+        && screenRect.contains(start) && (start != target || moveThumbnails);
+
+    if (animate && m_geometryAnimation->state() == QAbstractAnimation::Running
+        && m_targetFrame == target && m_view->matches(thumbnails))
+        return;
+
+    const qreal progress = m_geometryAnimation->currentValue().toReal();
+    m_geometryAnimation->stop();
+    m_view->setThumbnails(std::move(thumbnails), animate && moveThumbnails, progress, m_previewFrame.size());
+    // Keep one X11 backing store while the visible frame changes. KWin can
+    // briefly crop the previous pixmap if the native window is resized per frame.
+    const int shadow = PREVIEW_SHADOW_RADIUS + PREVIEW_SHADOW_OFFSET;
+    const QRect bounds = (animate ? start.united(target) : target).adjusted(-shadow, -shadow, shadow, shadow);
+    const QRect surface = m_direction % 2 == 0
+        ? QRect(screenRect.x(), bounds.y(), screenRect.width(), bounds.height())
+        : QRect(bounds.x(), screenRect.y(), bounds.width(), screenRect.height());
+    if (!exposed || !geometry().contains(surface))
+        setGeometry(surface);
+
+    if (!animate) {
+        setPreviewFrame(target);
+        return;
+    }
+    m_startFrame = start;
+    m_targetFrame = target;
+    setPreviewFrame(start);
+    m_geometryAnimation->start();
+}
+
+void X11WindowPreviewContainer::setPreviewFrame(const QRect &frame)
+{
+    m_previewFrame = frame;
+    const QRect visible = frame.translated(-geometry().topLeft());
+    const bool transitioning = m_view->isTransitioning();
+    m_contentWidget->move(transitioning ? visible.topLeft() : visible.center() - m_contentWidget->rect().center());
+    const QRect clipRect(QPoint(), visible.size());
+    if (transitioning && !clipRect.contains(m_contentWidget->rect()))
+        m_contentWidget->setMask(QRegion(clipRect));
+    else if (!m_contentWidget->mask().isEmpty())
+        m_contentWidget->clearMask();
+
+    if (m_useFixedSurface) {
+        const int radius = DGuiApplicationHelper::instance()->applicationTheme()->windowRadius(PREVIEW_SHADOW_RADIUS);
+        QPainterPath clip;
+        clip.addRoundedRect(visible, radius, radius);
+        setMaskPath(clip);
+        DPlatformHandle::setWindowBlurAreaByWM(windowHandle(), QList<QPainterPath>{clip});
+
+        const qreal dpr = windowHandle()->devicePixelRatio();
+        const xcb_rectangle_t input{qint16(qRound(visible.x() * dpr)), qint16(qRound(visible.y() * dpr)),
+                                    quint16(qRound(visible.width() * dpr)), quint16(qRound(visible.height() * dpr))};
+        auto *connection = X11Utils::instance()->getXcbConnection();
+        xcb_shape_rectangles(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT,
+                             XCB_CLIP_ORDERING_UNSORTED, winId(), 0, 0, 1, &input);
+        xcb_flush(connection);
+    }
+    update();
+}
+
+void X11WindowPreviewContainer::setUseFixedSurface(bool enabled)
+{
+    if (m_useFixedSurface == enabled)
+        return;
+
+    m_useFixedSurface = enabled;
+    DPlatformHandle handle(windowHandle());
+    const int radius = DGuiApplicationHelper::instance()->applicationTheme()->windowRadius(PREVIEW_SHADOW_RADIUS);
+    handle.setWindowRadius(enabled ? 0 : radius);
+    handle.setShadowColor(QColor(0, 0, 0, enabled ? 0 : 153));
+    handle.setBorderWidth(enabled ? 0 : 1);
+    handle.setEnableBlurWindow(!enabled && WM_HELPER->hasBlurWindow());
+    if (!enabled) {
+        auto *connection = X11Utils::instance()->getXcbConnection();
+        xcb_shape_mask(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, winId(), 0, 0, XCB_NONE);
+        xcb_flush(connection);
+        setMaskPath(QPainterPath());
+    }
+}
+
+void X11WindowPreviewContainer::paintEvent(QPaintEvent *event)
+{
+    const QRect frame = m_previewFrame.translated(-geometry().topLeft());
+    DBlurEffectWidget::paintEvent(event);
+    if (m_view->isTransitioning()) {
+        QPainter painter(this);
+        m_view->paintTransition(&painter, frame, m_geometryAnimation->currentValue().toReal());
+    }
 }
 
 void X11WindowPreviewContainer::updatePreviewTitle(const QString& title)
@@ -651,7 +1023,7 @@ void X11WindowPreviewContainer::updatePreviewTitle(const QString& title)
 
 void X11WindowPreviewContainer::initUI()
 {
-    m_view = new PreviewsListView(this);
+    m_view = new PreviewsListView(m_contentWidget);
     m_view->setObjectName("windowpreviewlist");
     QVBoxLayout* mainLayout = new QVBoxLayout;
     QHBoxLayout* titleLayout = new QHBoxLayout;
@@ -708,6 +1080,9 @@ void X11WindowPreviewContainer::initUI()
     m_view->setVerticalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOff);
     m_view->setHorizontalScrollBarPolicy(Qt::ScrollBarPolicy::ScrollBarAlwaysOff);
     m_view->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
+    auto policy = m_view->sizePolicy();
+    policy.setRetainSizeWhenHidden(true);
+    m_view->setSizePolicy(policy);
 
     QPalette pal = m_view->palette();
     pal.setColor(QPalette::Base, Qt::transparent);
@@ -723,7 +1098,7 @@ void X11WindowPreviewContainer::initUI()
     mainLayout->setContentsMargins(PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER, PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER / 2,
                                     PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER, PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER);
 
-    setLayout(mainLayout);
+    m_contentWidget->setLayout(mainLayout);
 
     setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
     winId();
@@ -731,9 +1106,9 @@ void X11WindowPreviewContainer::initUI()
         handle->setProperty("isDockPreview", true);
     }
     DPlatformHandle handler(this->windowHandle());
-    handler.setShadowRadius(12 * qApp->devicePixelRatio());
+    handler.setShadowRadius(PREVIEW_SHADOW_RADIUS * qApp->devicePixelRatio());
     handler.setShadowColor(QColor(0, 0, 0, 0.6 * 255));
-    handler.setShadowOffset(QPoint(0, 4 * qApp->devicePixelRatio()));
+    handler.setShadowOffset(QPoint(0, PREVIEW_SHADOW_OFFSET * qApp->devicePixelRatio()));
 }
 
 void X11WindowPreviewContainer::updateSize(int windowCount)
@@ -782,14 +1157,14 @@ void X11WindowPreviewContainer::updateSize(int windowCount)
         return resWidth;
     };
 
-    setFixedSize(calFixWidth(), calFixHeight());
-
-    if (m_view->width() + this->contentsMargins().left() * 2 <= PREVIEW_MINI_WIDTH) {
-        setMaximumWidth(PREVIEW_MINI_WIDTH);
-    }
-
+    m_targetSize = QSize(calFixWidth(), calFixHeight());
     m_titleWidget->setFixedWidth(m_view->width());
-    QTimer::singleShot(0, this, &X11WindowPreviewContainer::adjustSize);
+    if (m_targetSize.width() < PREVIEW_MINI_WIDTH && m_view->width() + m_contentWidget->contentsMargins().left() * 2 <= PREVIEW_MINI_WIDTH)
+        m_targetSize.setWidth(qBound(m_targetSize.width(), m_contentWidget->sizeHint().width(), PREVIEW_MINI_WIDTH));
+    m_contentWidget->setFixedSize(m_targetSize);
+    m_contentWidget->layout()->activate();
+    m_view->doItemsLayout();
+    updatePosition();
 }
 
 bool X11WindowPreviewContainer::eventFilter(QObject *watched, QEvent *event)
