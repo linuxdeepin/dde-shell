@@ -231,12 +231,14 @@ AppletDockItem {
     }
 
     Item {
-        anchors.right: parent.right
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
+        id: indicatorArea
+
+        anchors.top: hoverBackground.top
+        anchors.bottom: hoverBackground.bottom
+        anchors.right: hoverBackground.right
+        anchors.rightMargin: 4
+        width: 10
         visible: root.effectiveHovered && root.pageCount > 1
-        width: pageIndicator.implicitHeight
-        height: pageIndicator.implicitWidth
 
         PageIndicator {
             id: pageIndicator
@@ -265,7 +267,11 @@ AppletDockItem {
         id: swipeView
         Accessible.id: "CardLeftDockArea_SwipeView"
 
-        anchors.fill: hoverBackground
+        // Reserve the indicator area even when hidden so hovering never resizes the card.
+        anchors.left: hoverBackground.left
+        anchors.right: indicatorArea.left
+        anchors.top: hoverBackground.top
+        anchors.bottom: hoverBackground.bottom
         orientation: Qt.Vertical
         interactive: count > 1
         clip: true
