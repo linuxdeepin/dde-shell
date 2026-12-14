@@ -13,6 +13,8 @@
 
 namespace osd {
 
+class DisplayModeController;
+
 class DPItem : public QObject
 {
     Q_OBJECT
@@ -86,6 +88,7 @@ private:
     int m_state;
     QTimer *m_actionTimer = nullptr;
     Dtk::Core::DConfig *m_osdConfig = nullptr;
+    DisplayModeController *m_displayModeController = nullptr;
 };
 
 }
