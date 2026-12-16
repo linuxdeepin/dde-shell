@@ -137,6 +137,12 @@ public:
 int main(int argc, char *argv[])
 {
     setenv("DSG_APP_ID", "org.deepin.dde.shell", 0);
+    // Limit the dock's EGL workaround to Glenfly and Phytium GPUs.
+    if (qgetenv("XDG_SESSION_TYPE") == "x11" && qEnvironmentVariableIsEmpty("QT_XCB_GL_INTEGRATION")
+        && Shell::hasGlenflyOrPhytiumGpu()) {
+        qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
+    }
+
     DGuiApplicationHelper::setAttribute(DGuiApplicationHelper::UseInactiveColorGroup, false);
     DApplication a(argc, argv);
     a.setQuitOnLastWindowClosed(false);
