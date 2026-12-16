@@ -16,7 +16,19 @@ Item {
     property string text: ""
     property color textColor: D.DTK.themeType === D.ApplicationHelper.DarkType ? "#FFFFFF" : "#000000"
 
-    implicitWidth: titleLoader.width
+    // An elided title must keep the calculator's fixed width: following the
+    // visible prefix would reflow the whole taskbar whenever a long title
+    // changes.
+    implicitWidth: {
+        if (!titleLoader.active)
+            return 0
+
+        const calculator = root.TextCalculator.calculator
+        if (calculator && root.TextCalculator.ellipsisWidth > 0)
+            return calculator.optimalSingleTextWidth
+
+        return titleLoader.width
+    }
     implicitHeight: titleLoader.height
 
     TextCalculator.text: root.enabled ? root.text : ""
