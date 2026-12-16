@@ -1,3 +1,13 @@
+dde-shell (6.2.3.1) unstable; urgency=medium
+
+  * feat(dde-apps): expose default app name role in app model
+  * fix: keep tray submenus within screen edges [cherry-pick]
+  * fix(osd): switch display modes over Wayland protocols
+  * fix(dock): prevent card resize when hovering
+  * fix(shell): scope EGL workaround to Glenfly and Phytium GPUs
+
+ -- WuJiangyu <wujiangyu@uniontech.com>  Wed, 16 Dec 2026 15:26:26 +0800
+
 dde-shell (6.2.3) unstable; urgency=medium
 
   * fix(osd): speed up Super+P display-mode checkmarks
