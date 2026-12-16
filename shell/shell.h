@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -15,6 +15,7 @@ class Shell : public QObject
     Q_OBJECT
 public:
     explicit Shell(QObject *parent = nullptr);
+    static bool hasGlenflyOrPhytiumGpu();
     void installDtkInterceptor();
     void disableQmlCache();
     void setFlickableWheelDeceleration(const int &value);

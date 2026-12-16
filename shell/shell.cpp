@@ -8,6 +8,8 @@
 #include <DConfig>
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QQmlAbstractUrlInterceptor>
@@ -48,6 +50,28 @@ Shell::Shell(QObject *parent)
     if (QStringLiteral("wayland") == platformName) {
         new TreelandOutputWatcher(this);
     }
+}
+
+bool Shell::hasGlenflyOrPhytiumGpu()
+{
+    const QDir devices(QStringLiteral("/sys/bus/pci/devices"));
+    const auto entries = devices.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Unsorted);
+    for (const auto &entry : entries) {
+        const QDir device(devices.filePath(entry));
+        QFile vendor(device.filePath(QStringLiteral("vendor")));
+        if (!vendor.open(QIODevice::ReadOnly))
+            continue;
+
+        const auto vendorId = vendor.readAll().trimmed();
+        if (vendorId != "0x6766" && vendorId != "0x1db7") // Glenfly and Phytium
+            continue;
+
+        // Only match display controllers, excluding audio functions and PCI bridges.
+        QFile deviceClass(device.filePath(QStringLiteral("class")));
+        if (deviceClass.open(QIODevice::ReadOnly) && deviceClass.readAll().startsWith("0x03"))
+            return true;
+    }
+    return false;
 }
 
 void Shell::installDtkInterceptor()
