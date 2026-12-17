@@ -1174,7 +1174,9 @@ Window {
         })
 
         DockCompositor.dockSize = Qt.binding(function(){
-            return Qt.size(Panel.frontendWindowRect.width, Panel.frontendWindowRect.height)
+            // The Wayland window shrinks during animations, but applets keep their full layout size.
+            const scale = Panel.devicePixelRatio
+            return Qt.size(Math.round(dockContainer.width * scale), Math.round(dockContainer.height * scale))
         })
 
         // 插件需要知道任务栏是否处于时尚模式，例如时间日期插件在时尚模式下
