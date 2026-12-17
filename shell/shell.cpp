@@ -6,6 +6,7 @@
 #include "treelandoutputwatcher.h"
 
 #include <DConfig>
+#include <DSysInfo>
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDir>
@@ -52,22 +53,40 @@ Shell::Shell(QObject *parent)
     }
 }
 
-bool Shell::hasGlenflyOrPhytiumGpu()
+bool Shell::hasGlenflyGpu()
 {
     const QDir devices(QStringLiteral("/sys/bus/pci/devices"));
     const auto entries = devices.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Unsorted);
     for (const auto &entry : entries) {
         const QDir device(devices.filePath(entry));
         QFile vendor(device.filePath(QStringLiteral("vendor")));
-        if (!vendor.open(QIODevice::ReadOnly))
-            continue;
-
-        const auto vendorId = vendor.readAll().trimmed();
-        if (vendorId != "0x6766" && vendorId != "0x1db7") // Glenfly and Phytium
+        if (!vendor.open(QIODevice::ReadOnly) || vendor.readAll().trimmed() != "0x6766")
             continue;
 
         // Only match display controllers, excluding audio functions and PCI bridges.
         QFile deviceClass(device.filePath(QStringLiteral("class")));
+        if (deviceClass.open(QIODevice::ReadOnly) && deviceClass.readAll().startsWith("0x03"))
+            return true;
+    }
+    return false;
+}
+
+bool Shell::hasPhytiumD3000MGpu()
+{
+    if (!Dtk::Core::DSysInfo::cpuModelName().contains(QStringLiteral("D3000M"), Qt::CaseInsensitive))
+        return false;
+
+    const QDir devices(QStringLiteral("/sys/bus/pci/devices"));
+    const auto entries = devices.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Unsorted);
+    for (const auto &entry : entries) {
+        const QDir device(devices.filePath(entry));
+        QFile vendor(device.filePath(QStringLiteral("vendor")));
+        QFile deviceId(device.filePath(QStringLiteral("device")));
+        QFile deviceClass(device.filePath(QStringLiteral("class")));
+        if (!vendor.open(QIODevice::ReadOnly) || vendor.readAll().trimmed() != "0x1db7")
+            continue;
+        if (!deviceId.open(QIODevice::ReadOnly) || deviceId.readAll().trimmed() != "0xdc01")
+            continue;
         if (deviceClass.open(QIODevice::ReadOnly) && deviceClass.readAll().startsWith("0x03"))
             return true;
     }
