@@ -51,7 +51,7 @@ TreeLandDockPreviewContext::TreeLandDockPreviewContext(struct ::treeland_dock_pr
 {
     init(context);
     m_hideTimer.setSingleShot(true);
-    m_hideTimer.setInterval(800);
+    m_hideTimer.setInterval(350);
     connect(&m_hideTimer, &QTimer::timeout, this, [this]() {
         if (!m_isDockMouseAreaEnter && !m_isPreviewEntered) {
             m_tooltipActive = false;
@@ -90,7 +90,7 @@ void TreeLandDockPreviewContext::hideWindowsPreview()
     if (m_tooltipActive)
         return;
     m_isDockMouseAreaEnter = false;
-    m_hideTimer.start(800);
+    m_hideTimer.start(350);
 }
 
 void TreeLandDockPreviewContext::hideTooltip()
@@ -112,7 +112,7 @@ void TreeLandDockPreviewContext::treeland_dock_preview_context_v3_enter()
 void TreeLandDockPreviewContext::treeland_dock_preview_context_v3_leave()
 {
     m_isPreviewEntered = false;
-    m_hideTimer.start(m_tooltipActive ? 350 : 800);
+    m_hideTimer.start(350);
 }
 
 WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
