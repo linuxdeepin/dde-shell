@@ -1,3 +1,16 @@
+dde-shell (6.3.1) unstable; urgency=medium
+
+  * fix: keep tray submenus within screen edges
+  * fix(dock): prevent card resize when hovering
+  * fix(osd): switch display modes over Wayland protocols
+  * fix(shell): scope EGL workaround to Glenfly and Phytium GPUs
+  * fix(dock): activate app from the hover background edges
+  * fix(frame): avoid UI destruction on XIO exit
+  * fix(dock): avoid zero overflow icon source size
+  * fix(dock): use container size for dockSize binding
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 17 Dec 2026 18:56:09 +0800
+
 dde-shell (6.3.0) unstable; urgency=medium
 
   * feat(dock): migrate to treeland foreign toplevel manager v3
