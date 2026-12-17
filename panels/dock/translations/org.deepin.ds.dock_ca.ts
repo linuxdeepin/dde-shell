@@ -71,15 +71,15 @@
     </message>
     <message>
         <source>Dock Left Area</source>
-        <translation type="unfinished"/>
+        <translation>Àrea de l&apos;esquerra de l&apos;acoblador</translation>
     </message>
     <message>
         <source>Dock Center Area</source>
-        <translation type="unfinished"/>
+        <translation>Àrea del mig de l&apos;acoblador</translation>
     </message>
     <message>
         <source>Dock Right Area</source>
-        <translation type="unfinished"/>
+        <translation>Àrea de la dreta de l&apos;acoblador</translation>
     </message>
 </context>
 </TS>
