@@ -24,7 +24,11 @@ Item {
     readonly property real popupItemWidth: overflow.fallbackItemExtent
     readonly property real popupItemHeight: overflow.fallbackItemExtent
     readonly property real buttonOffset: overflow.buttonOffset
-    readonly property real overflowIconSize: Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.rootObject.dockItemIconSize)))
+    // A zero source size loads the original image, which retainWhileLoading
+    // can expose for a frame when the overflow button reappears.
+    readonly property real overflowIconSize: overflow.buttonExtent > 0
+        ? Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.rootObject.dockItemIconSize)))
+        : overflow.fallbackItemExtent
     readonly property int hoverVerticalSpacing: Math.round(overflowIconSize / 8) + 1
     readonly property int hoverHorizontalSpacing: Math.round(overflowIconSize / 8)
     readonly property int hoverBackgroundWidth: Math.round(overflowIconSize + hoverHorizontalSpacing * 2)
@@ -164,7 +168,7 @@ Item {
         D.DciIcon {
             anchors.fill: parent
             name: root.overflowIconName
-            sourceSize: Qt.size(width, height)
+            sourceSize: Qt.size(root.overflowIconSize, root.overflowIconSize)
             retainWhileLoading: true
             smooth: false
             opacity: 0.4
