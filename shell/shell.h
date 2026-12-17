@@ -15,7 +15,8 @@ class Shell : public QObject
     Q_OBJECT
 public:
     explicit Shell(QObject *parent = nullptr);
-    static bool hasGlenflyOrPhytiumGpu();
+    static bool hasGlenflyGpu();
+    static bool hasPhytiumD3000MGpu();
     void installDtkInterceptor();
     void disableQmlCache();
     void setFlickableWheelDeceleration(const int &value);
