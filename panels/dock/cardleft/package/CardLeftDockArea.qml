@@ -253,12 +253,12 @@ AppletDockItem {
             delegate: Rectangle {
                 required property int index
 
-                implicitWidth: 2
-                implicitHeight: 2
+                implicitWidth: 3
+                implicitHeight: 3
                 radius: width / 2
                 color: Panel.colorTheme === Dock.Dark
-                    ? Qt.rgba(0, 0, 0, index === pageIndicator.currentIndex ? 0.6 : 0.2)
-                    : Qt.rgba(1, 1, 1, index === pageIndicator.currentIndex ? 0.6 : 0.2)
+                    ? Qt.rgba(1, 1, 1, index === pageIndicator.currentIndex ? 0.6 : 0.2)
+                    : Qt.rgba(0, 0, 0, index === pageIndicator.currentIndex ? 0.6 : 0.2)
             }
         }
     }
