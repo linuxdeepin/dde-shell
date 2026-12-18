@@ -23,6 +23,8 @@ AppletItemButton {
     property size visualSize: isHorizontal ? Qt.size(pluginItem.implicitWidth, Math.min(itemHeight, pluginItem.implicitHeight))
                                            : Qt.size(Math.min(itemWidth, pluginItem.implicitWidth), pluginItem.implicitHeight)
 
+    // 托盘插件按钮的可访问名来自插件显示名，供实例处写入 Accessible.id
+    readonly property string pluginDisplayName: pluginItem.plugin ? (pluginItem.plugin.displayName || "") : ""
     readonly property int itemWidth: isHorizontal ? 0 : DDT.TrayItemPositionManager.dockHeight
     readonly property int itemHeight: isHorizontal ? DDT.TrayItemPositionManager.dockHeight : 0
 
