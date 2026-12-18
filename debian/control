@@ -37,7 +37,7 @@ Build-Depends:
  qt6-tools-dev,
  qt6-wayland (>= 6.8.0-0deepin6),
  qt6-wayland-dev (>= 6.8.0-0deepin6),
- qt6-wayland-dev-tools,
+ qt6-base-dev-tools (>= 6.10.2~) | qt6-wayland-dev-tools,
  qt6-wayland-private-dev,
  systemd,
  treeland-protocols (>= 0.9.0),
