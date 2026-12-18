@@ -179,8 +179,11 @@ AppletItemButton {
             DDT.TraySortOrderModel.actionsAlwaysVisible = Drag.active
         }
 
-        if (Qt.platform.pluginName !== "xcb") {
+        if (Qt.platform.pluginName !== "xcb" && Drag.active
+                && width > 1 && height > 1 && visible) {
             root.grabToImage(function(result) {
+                if (!result || !result.url)
+                    return
                 root.Drag.imageSource = result.url;
             })
         }
@@ -195,12 +198,34 @@ AppletItemButton {
     }
 
     onWidthChanged: {
-        if (Qt.platform.pluginName !== "xcb") {
+        if (Qt.platform.pluginName !== "xcb" && Drag.active
+                && width > 1 && height > 1 && visible) {
             root.grabToImage(function(result) {
+                if (!result || !result.url)
+                    return
                 root.Drag.imageSource = result.url;
             })
         }
     }
+
+    Connections {
+        target: surfaceItem
+        function onSurfaceDestroyed() {
+            // The tray client is gone (for example after "Quit"). Close the
+            // popup before the delegate itself is removed from the model.
+            surfacePopup.close()
+        }
+    }
+
+    Connections {
+        target: DDT.TraySortOrderModel
+        function onSurfacesRemoved(surfaceIds) {
+            if (surfaceIds.indexOf(model.surfaceId) >= 0)
+                surfacePopup.close()
+        }
+    }
+
+    Component.onDestruction: surfacePopup.close()
 
     DragHandler {
         id: dragHandler
