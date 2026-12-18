@@ -23,6 +23,8 @@ PanelPopup {
     readonly property int itemCount: contents.length
     readonly property int columns: itemCount < 4 ? Math.max(1, itemCount) : (itemCount <= 8 ? 4 : 5)
     readonly property int rows: Math.max(1, Math.ceil(itemCount / columns))
+    readonly property int visibleRows: Math.min(3, rows)
+    readonly property bool hasExtraRows: rows > visibleRows
     readonly property real itemWidth: 70
     readonly property real itemHeight: 86
     readonly property real hoverWidth: 90
@@ -50,7 +52,7 @@ PanelPopup {
             : Math.min(Math.max(minimumWidth, columns * cellWidth + 24), maximumWidth)
     height: hasProviderContent
             ? Math.max(1, Math.min(maximumHeight, contentLoader.item ? contentLoader.item.implicitHeight : 120))
-            : Math.min(Math.min(3, rows) * cellHeight + 56, maximumHeight)
+            : Math.min(visibleRows * cellHeight + 56 + (hasExtraRows ? 12 : 0), maximumHeight)
     contentReady: hasProviderContent ? contentLoader.status !== Loader.Loading : true
     popupX: positionerAnchor.DockPanelPositioner.x
     popupY: positionerAnchor.DockPanelPositioner.y
@@ -96,6 +98,18 @@ PanelPopup {
         Item {
             anchors.fill: parent
             visible: !root.hasProviderContent
+            layer.enabled: visible && root.hasExtraRows && !flick.atYEnd
+            layer.effect: D.OpacityMask {
+                maskSource: Rectangle {
+                    width: root.width
+                    height: root.height
+                    gradient: Gradient {
+                        GradientStop { position: 0.95; color: "white" }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
+            }
+
             Text {
                 anchors.top: parent.top
                 anchors.topMargin: 12
@@ -115,7 +129,9 @@ PanelPopup {
                 id: flick
                 anchors.fill: parent
                 anchors.topMargin: 44
-                anchors.bottomMargin: 12
+                // Let the next row show through the fade, keeping padding after the last row.
+                anchors.bottomMargin: root.hasExtraRows ? 0 : 12
+                bottomMargin: root.hasExtraRows ? 12 : 0
                 anchors.leftMargin: 12
                 anchors.rightMargin: 2
                 contentWidth: width
