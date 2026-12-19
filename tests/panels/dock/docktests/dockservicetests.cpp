@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: 2026 UnionTech Software Technology Co., Ltd.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "containment.h"
+#include "pluginloader.h"
+
+#include <QDBusConnection>
+#include <QDBusReply>
+#include <QGuiApplication>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QtTest>
+
+class DockServiceTest : public QObject
+{
+    Q_OBJECT
+private Q_SLOTS:
+    void scopeChanges()
+    {
+        QCOMPARE(qGuiApp->screens().size(), 2);
+        auto loader = ds::DPluginLoader::instance();
+        auto root = qobject_cast<ds::DContainment *>(loader->rootApplet());
+        QVERIFY(root);
+        const ds::DAppletData dock(QStringLiteral("org.deepin.ds.dock"));
+        auto cleanup = qScopeGuard([&] { loader->destroy(); });
+        QCOMPARE(loader->reconcile(root, dock).size(), 1);
+        auto service = loader->service(dock.pluginId());
+        QVERIFY(service);
+        auto bus = QDBusConnection::sessionBus();
+        auto request = QDBusMessage::createMethodCall("org.deepin.ds.Dock", "/org/deepin/ds/Dock",
+                                                      "org.freedesktop.DBus.Introspectable", "Introspect");
+        QDBusReply<QString> reply = bus.call(request);
+        QVERIFY(reply.isValid());
+        QVERIFY(reply.value().contains("interface name=\"org.deepin.ds.Dock\""));
+        QVERIFY(reply.value().contains("interface name=\"org.deepin.dde.Dock1\""));
+        QCOMPARE(service->targets().size(), 1);
+        QCOMPARE(service->targets().first().id(), QStringLiteral("single"));
+        QSignalSpy changes(service, &ds::DAppletService::targetsChanged);
+        QVERIFY(service->setProperty("dockDisplayScope", 2));
+        QTRY_COMPARE(service->targets().size(), 2);
+        QCOMPARE(loader->reconcile(root, dock).size(), 2);
+        QCOMPARE(root->applets().size(), 2);
+        QVERIFY(!root->applet("single"));
+        const auto targets = service->targets();
+        QVERIFY(targets[0].id() != targets[1].id());
+        QVERIFY(targets[0].value("Primary").toBool() != targets[1].value("Primary").toBool());
+        QCOMPARE(changes.size(), 1);
+        QVERIFY(!service->property("showInPrimary").toBool());
+        service->setProperty("dockDisplayScope", 9);
+        QCOMPARE(service->property("dockDisplayScope").toInt(), 2);
+        // A legacy write of false must exit all-screens mode even though
+        // the old boolean already reads false.
+        service->setProperty("showInPrimary", false);
+        QTRY_COMPARE(service->targets().size(), 1);
+        QCOMPARE(loader->reconcile(root, dock).size(), 1);
+        auto single = root->applet("single");
+        QVERIFY(single);
+        QCOMPARE(service->property("dockDisplayScope").toInt(), 1);
+        QCOMPARE(service->targets().first().id(), QStringLiteral("single"));
+        service->setProperty("showInPrimary", true);
+        QTRY_COMPARE(service->property("dockDisplayScope").toInt(), 0);
+        QTRY_VERIFY(service->targets().first().value("Primary").toBool());
+        QVERIFY(loader->reconcile(root, dock).isEmpty());
+        QCOMPARE(root->applet("single"), single);
+    }
+};
+
+int main(int argc, char **argv)
+{
+    QTemporaryDir dir;
+    const auto configs = dir.filePath("configs/org.deepin.dde.shell");
+    QFile screens(dir.filePath("screens.json"));
+    if (!dir.isValid() || !QDir().mkpath(configs)
+        || !QFile::copy(DOCK_CONFIG, configs + "/org.deepin.ds.dock.json")
+        || !screens.open(QIODevice::WriteOnly))
+        return 1;
+    screens.write(R"({"screens":[{"name":"A","x":0,"y":0,"width":1920,"height":1080},
+                                {"name":"B","x":1920,"y":0,"width":1280,"height":720}]})");
+    screens.close();
+    QFile metadata(dir.filePath("metadata.json"));
+    if (!metadata.open(QIODevice::WriteOnly))
+        return 1;
+    metadata.write(R"({"Plugin":{"Id":"org.deepin.ds.dock","Version":"1.0","ContainmentType":"Panel"}})");
+    metadata.close();
+    qputenv("DDE_SHELL_PACKAGE_PATH", dir.path().toUtf8());
+    qputenv("DDE_SHELL_PLUGIN_PATH", QFileInfo(DOCK_PLUGIN).absolutePath().toUtf8());
+    for (auto key : {"HOME", "DSG_DATA_DIRS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"})
+        qputenv(key, dir.path().toUtf8());
+    qputenv("QT_QPA_PLATFORM", "offscreen:configfile=" + screens.fileName().toUtf8());
+    QGuiApplication app(argc, argv);
+    DockServiceTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "dockservicetests.moc"

@@ -160,6 +160,7 @@ frame_add_test(utility_tests          utilitytests.cpp)
 # Use the actual plugin loader and a private fixture directory. The plugin
 # never enters the production plugin path or the install set.
 add_library(multitarget_fixture MODULE multitargetfixture.cpp)
+set_property(TARGET multitarget_fixture APPEND PROPERTY AUTOMOC_MACRO_NAMES "D_APPLET_SERVICE")
 target_link_libraries(multitarget_fixture PRIVATE dde-shell-frame)
 set_target_properties(multitarget_fixture PROPERTIES PREFIX "" OUTPUT_NAME "org.deepin.ds.test.targets")
 add_executable(multitarget_tests multitargettests.cpp)

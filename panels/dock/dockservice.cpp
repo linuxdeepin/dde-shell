@@ -7,6 +7,7 @@
 #include "dockdaemonadaptor.h"
 #include "dockdbusproxy.h"
 #include "dockfrontadaptor.h"
+#include "legacydockadaptor.h"
 #include "pluginloader.h"
 #include "qmlengine.h"
 
@@ -37,6 +38,7 @@ bool DockService::init()
     refresh();
 
     new DockAdaptor(this);
+    new LegacyDockAdaptor(this);
     m_proxy = new DockDBusProxy(this);
     new DockFrontAdaptor(m_proxy);
     auto daemon = new DockDaemonAdaptor(m_proxy);
@@ -218,6 +220,11 @@ void DockService::notifyPolicy()
     auto signal = QDBusMessage::createSignal("/org/deepin/ds/Dock", "org.freedesktop.DBus.Properties", "PropertiesChanged");
     signal << QStringLiteral("org.deepin.ds.Dock") << changed << QStringList();
     QDBusConnection::sessionBus().send(signal);
+    if (changed.contains("showInPrimary")) {
+        auto legacy = QDBusMessage::createSignal("/org/deepin/ds/Dock", "org.freedesktop.DBus.Properties", "PropertiesChanged");
+        legacy << QStringLiteral("org.deepin.dde.Dock1") << QVariantMap{{"showInPrimary", showInPrimary()}} << QStringList();
+        QDBusConnection::sessionBus().send(legacy);
+    }
 }
 
 }
