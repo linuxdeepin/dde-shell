@@ -259,3 +259,21 @@ if(DBUS_RUN_SESSION AND TARGET trayitem AND TARGET dock-tray)
     )
     add_test(NAME dock_multiscreen_tray COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:trayservice_tests>)
 endif()
+
+if(DBUS_RUN_SESSION AND TARGET dock-plugin)
+    find_package(DdeTrayLoader REQUIRED)
+    find_package(Qt6 REQUIRED COMPONENTS WaylandCompositor Widgets)
+    find_program(DOCK_WAYLAND_SCANNER wayland-scanner REQUIRED)
+    set(client_header "${CMAKE_CURRENT_BINARY_DIR}/dock-client.h")
+    add_custom_command(OUTPUT "${client_header}"
+        COMMAND ${DOCK_WAYLAND_SCANNER} client-header "${DDE_TRAY_LOADER_PROTOCOL}" "${client_header}"
+        DEPENDS "${DDE_TRAY_LOADER_PROTOCOL}" VERBATIM)
+    add_executable(dockprotocol_tests dockprotocoltests.cpp "${client_header}")
+    target_include_directories(dockprotocol_tests PRIVATE
+        "${CMAKE_SOURCE_DIR}/panels/dock" "${CMAKE_BINARY_DIR}/panels/dock" "${CMAKE_CURRENT_BINARY_DIR}")
+    add_dependencies(dockprotocol_tests dock-plugin)
+    target_link_libraries(dockprotocol_tests PRIVATE "$<TARGET_FILE:dock-plugin>"
+        Qt6::Test Qt6::WaylandCompositor Qt6::Widgets dde-shell-frame dde-shell-dock wayland-client wayland-server)
+    add_test(NAME dock_multiscreen_protocol COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:dockprotocol_tests>)
+    set_tests_properties(dock_multiscreen_protocol PROPERTIES TIMEOUT 20)
+endif()

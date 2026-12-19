@@ -114,7 +114,7 @@ Control {
                 if (!shellSurface || !(shellSurface.updatePluginGeometry))
                     return
                 shellSurface.margins = root.itemMargins
-                shellSurface.updatePluginGeometry(Qt.rect(itemGlobalPoint.x, itemGlobalPoint.y, 0, 0))
+                shellSurface.updatePluginGeometry(Qt.rect(itemGlobalPoint.x, itemGlobalPoint.y, 0, 0), Panel.rootObject)
             }
         }
     }

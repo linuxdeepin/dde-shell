@@ -35,6 +35,7 @@ Item {
 
     ShellSurfaceItem {
         id: impl
+        readonly property Window sourcePanelWindow: Panel.rootObject
         width: parent.width
         Accessible.id: "ShellSurfaceItemProxy"
         height: parent.height
@@ -52,18 +53,10 @@ Item {
 
         HoverHandler {
             id: hoverHandler
-            onHoveredChanged: {
-                if (hovered && root.inputEventsEnabled)
-                    DockCompositor.inputWindow = Panel.rootObject
-            }
             cursorShape: root.cursorShape
         }
         TapHandler {
             id: tapHandler
-            onPressedChanged: {
-                if (pressed && root.inputEventsEnabled)
-                    DockCompositor.inputWindow = Panel.rootObject
-            }
             onLongPressed: {
                 if (tapHandler.point.device.type === PointerDevice.TouchScreen) {
                     DockCompositor.sendRightClickForSurface()
@@ -129,7 +122,10 @@ Item {
         // TODO it's maybe a bug for qt, we force shellSurface's value to update
         function onAboutToDestroy()
         {
+            const previous = root.shellSurface
             Qt.callLater(function() {
+                if (root.shellSurface && root.shellSurface !== previous)
+                    return
                 impl.shellSurface = null
                 impl.shellSurface = Qt.binding(function () {
                     return root.shellSurface

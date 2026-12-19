@@ -97,7 +97,7 @@ AppletItemButton {
                 return
             updatePluginMargins()
             pluginItem.plugin.setAnchorWindow(pluginItem.Window.window)
-            pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0))
+            pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), Panel.rootObject)
             pluginItem.plugin.setGlobalPos(pluginItem.itemGlobalPos)
         }
 
@@ -112,7 +112,7 @@ AppletItemButton {
                 updatePluginMargins()
                 pluginItem.plugin.setAnchorWindow(pluginItem.Window.window)
                 if (pluginItem.itemGlobalPoint.x >= 0 && pluginItem.itemGlobalPoint.y >= 0) {
-                    pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0))
+                    pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), Panel.rootObject)
                 }
             }
         }

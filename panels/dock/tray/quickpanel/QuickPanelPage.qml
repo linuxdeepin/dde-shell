@@ -18,9 +18,19 @@ Item {
     required property var model
     property int popupMinHeight: Math.max(360, panelPage.height)
 
+    function resetPage() {
+        if (panelView.depth > 1) {
+            panelView.currentItem.shellSurface = null
+            panelView.pop(null, StackView.Immediate)
+        }
+    }
+
     Connections {
         target: model
         function onRequestShowSubPlugin(pluginId, surface) {
+            if (panelView.depth > 1 && panelView.currentItem.shellSurface === surface)
+                return
+            root.resetPage()
             console.log("show subplugin, plugin", pluginId)
             panelView.push(subPluginPageLoader,
                            {
@@ -56,15 +66,16 @@ Item {
     Component {
         id: subPluginPageLoader
         SubPluginPage {
+            id: subPage
             Accessible.id: "QuickPanelPage_Pane_3"
             Accessible.role: Accessible.Pane
             width: panelPage.width
-            onRequestBack: function () {
-                panelView.pop()
-            }
-            onVisibleChanged: function () {
-                if (!visible)
-                    panelView.pop()
+            onRequestBack: {
+                if (panelView.currentItem !== subPage)
+                    return
+                const embed = shellSurface
+                root.resetPage()
+                DockCompositor.returnToQuickHome(Panel.rootObject, embed)
             }
             StackView.onActivating: function () {
                 panelView.contentHeight = Qt.binding(function() { return contentHeight})

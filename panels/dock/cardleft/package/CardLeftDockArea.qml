@@ -335,7 +335,7 @@ AppletDockItem {
                     plugin.updatePluginGeometry(Qt.rect(Math.round(windowPosition.x),
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
-                                                        Math.round(height)))
+                                                        Math.round(height)), Panel.rootObject)
                     const globalPosition = surfaceHost.mapToGlobal(0, 0)
                     plugin.setGlobalPos(Qt.point(Math.round(globalPosition.x),
                                                  Math.round(globalPosition.y)))

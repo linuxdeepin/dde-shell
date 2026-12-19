@@ -66,8 +66,10 @@ Item {
         isOpened: popup.popupVisible
         itemMargins: root.trayItemMargins
         onClicked: function () {
-            DockCompositor.inputWindow = Panel.rootObject
-            DockCompositor.quickPanelOwner = Panel.rootObject
+            if (!Panel.showTray) return
+            DockCompositor.switchQuickPanel(Panel.rootObject)
+            if (!popup.popupVisible && DockCompositor.quickEmbed)
+                quickpanelModel.requestShowSubPlugin(DockCompositor.quickEmbed.pluginId, DockCompositor.quickEmbed)
             console.log("show quickpanel")
             popup.DockPanelPositioner.bounding = Qt.binding(function () {
                 var point = panelTrayItem.mapToItem(null, panelTrayItem.width / 2, panelTrayItem.height / 2)
@@ -81,6 +83,14 @@ Item {
         Accessible.id: "QuickPanel_Dialog"
         Accessible.role: Accessible.Dialog
         id: popup
+        onPopupVisibleChanged: {
+            if (!popupVisible) {
+                popupContent.resetPage()
+                DockCompositor.releaseQuickPanel(Panel.rootObject)
+            } else if (DockCompositor.quickPanelOwner === Panel.rootObject) {
+                root.updatePopupMinHeight(popupContent.popupMinHeight)
+            }
+        }
         width: popupContent.width
         height: popupContent.height
         popupX: DockPanelPositioner.x
@@ -104,7 +114,8 @@ Item {
             }
 
             onPopupMinHeightChanged: function () {
-                root.updatePopupMinHeight(popupContent.popupMinHeight)
+                if (popup.popupVisible && DockCompositor.quickPanelOwner === Panel.rootObject)
+                    root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
         }
     }
@@ -125,6 +136,8 @@ Item {
         }
     }
 
+    Component.onDestruction: DockCompositor.releaseQuickPanel(Panel.rootObject)
+
     QuickPanelModel {
         id: quickpanelModel
         sourceModel: DockCompositor.quickPluginSurfaces
@@ -135,8 +148,10 @@ Item {
     Connections {
         target: DockCompositor
         function onQuickPanelOwnerChanged() {
-            if (popup.popupVisible && DockCompositor.quickPanelOwner !== Panel.rootObject)
+            if (DockCompositor.quickPanelOwner !== Panel.rootObject) {
+                popupContent.resetPage()
                 popup.close()
+            }
         }
         function onPopupCreated(popupSurface)
         {
@@ -144,15 +159,21 @@ Item {
                 return
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {
                 console.log("popup created", popupSurface.popupType, popupSurface.pluginId)
-                if (!popup.popupVisible) {
-                    panelTrayItem.clicked()
+                if (!Panel.showTray || (popupSurface.panelWindow && DockCompositor.quickPanelOwner !== Panel.rootObject)) {
+                    popupSurface.close()
+                    return
                 }
+                if (!popup.popupVisible && !popup.openPending)
+                    panelTrayItem.clicked()
+                if (DockCompositor.quickEmbed && DockCompositor.quickEmbed !== popupSurface)
+                    DockCompositor.quickEmbed.close()
+                DockCompositor.quickEmbed = popupSurface
                 quickpanelModel.requestShowSubPlugin(popupSurface.pluginId, popupSurface)
             }
         }
 
         function onPopupClosed() {
-            popup.close()
+            if (DockCompositor.quickPanelOwner === Panel.rootObject) popup.close()
         }
     }
 }

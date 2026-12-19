@@ -21,15 +21,43 @@ Item {
     property alias fashionMode: pluginManager.fashionMode
     property var moveXEmbedWindowHandler: null
 
-    // Legacy popup events have no output field. Capture the originating
-    // view before dispatch so only one panel can accept a surface.
-    property QtObject inputWindow: null
     property QtObject popupWindowOwner: null
     property QtObject quickPanelOwner: null
+    property QtObject quickEmbed: null
+
+    function switchQuickPanel(panel) {
+        if (quickPanelOwner === panel)
+            return
+        if (quickPanelOwner)
+            pluginManager.cancelQuickInput(quickPanelOwner)
+        if (quickEmbed && !quickEmbed.moveToPanel(panel)) {
+            quickEmbed.close()
+            quickEmbed = null
+        }
+        quickPanelOwner = panel
+    }
+
+    function returnToQuickHome(panel, embed) {
+        if (panel !== quickPanelOwner || embed !== quickEmbed)
+            return
+        pluginManager.cancelQuickInput(panel)
+        quickEmbed = null
+        if (embed)
+            embed.close()
+    }
+
     function acceptsPopup(window, compatibility) {
         return popupWindowOwner ? popupWindowOwner === window : compatibility
     }
 
+
+    function releaseQuickPanel(panel) {
+        pluginManager.cancelQuickInput(panel)
+        if (quickPanelOwner === panel) {
+            returnToQuickHome(panel, quickEmbed)
+            quickPanelOwner = null
+        }
+    }
 
     function notifyXEmbedWindowMoveResult(wid, success) {
         pluginManager.notifyXEmbedWindowMoveResult(wid, success)
@@ -50,6 +78,17 @@ Item {
     signal popupCreated(var popup)
     signal requestShutdown(var type)
     signal popupClosed()
+
+    function registerDockPluginSurface(model, source) {
+        for (let i = 0; i < model.count; ++i) {
+            const old = model.get(i).shellSurface
+            if (old && old.pluginId === source.pluginId && old.itemKey === source.itemKey) {
+                model.setProperty(i, "shellSurface", source)
+                return
+            }
+        }
+        model.append({shellSurface: source})
+    }
 
     function removeDockPluginSurface(model, object) {
         for (var i = 0; i < model.count; ++i) {
@@ -92,7 +131,7 @@ Item {
 
     WaylandCompositor {
         id: waylandCompositor
-        socketName: "dockplugin"
+        socketName: "dockplugin-v2"
 
         PluginManager {
             id: pluginManager
@@ -100,13 +139,13 @@ Item {
             onPluginSurfaceCreated: (dockPluginSurface) => {
                 console.log("plugin surface created", dockPluginSurface.pluginId, dockPluginSurface.itemKey, dockPluginSurface.pluginType)
                 if (dockPluginSurface.pluginType === Dock.Tray) {
-                    trayPluginSurfaces.append({shellSurface: dockPluginSurface})
+                    registerDockPluginSurface(trayPluginSurfaces, dockPluginSurface)
                 } else if (dockPluginSurface.pluginType === Dock.Quick) {
-                    quickPluginSurfaces.append({shellSurface: dockPluginSurface})
+                    registerDockPluginSurface(quickPluginSurfaces, dockPluginSurface)
                 } else if (dockPluginSurface.pluginType === Dock.Fixed) {
-                    fixedPluginSurfaces.append({shellSurface: dockPluginSurface})
+                    registerDockPluginSurface(fixedPluginSurfaces, dockPluginSurface)
                 } else if (dockPluginSurface.pluginType === Dock.Card) {
-                    cardPluginSurfaces.append({shellSurface: dockPluginSurface})
+                    registerDockPluginSurface(cardPluginSurfaces, dockPluginSurface)
                 }
                 dockCompositor.pluginSurfacesUpdated()
             }
@@ -127,7 +166,7 @@ Item {
 
             onPluginPopupCreated: (popup) => {
                 console.log("plugin popup created", popup.pluginId, popup.itemKey, popup.popupType)
-                dockCompositor.popupWindowOwner = dockCompositor.inputWindow
+                dockCompositor.popupWindowOwner = popup.panelWindow
                 dockCompositor.popupCreated(popup)
             }
 
@@ -135,9 +174,9 @@ Item {
                 dockCompositor.requestShutdown(type)
             }
 
-            onPluginCloseQuickPanelPopup: {
-                console.log("quick panel closed")
-                dockCompositor.popupClosed()
+            onPluginCloseQuickPanelPopup: panel => {
+                if (panel && panel === dockCompositor.quickPanelOwner)
+                    dockCompositor.popupClosed()
             }
             
             onMoveXEmbedWindowRequested: (wid, pluginId, itemKey, dx, dy, anchorWindow) => {

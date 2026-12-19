@@ -9,6 +9,11 @@ configure_file(environments.h.in environments.h @ONLY)
 find_package(PkgConfig REQUIRED)
 find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} COMPONENTS Core DBus Gui Qml WaylandCompositor Widgets WaylandClient)
 find_package(DdeTrayLoader REQUIRED)
+file(READ "${DDE_TRAY_LOADER_PROTOCOL}" dock_plugin_protocol)
+if(NOT dock_plugin_protocol MATCHES "parent_popup")
+    message(FATAL_ERROR "Install the matching dde-tray-loader multiscreen protocol before building dde-shell")
+endif()
+unset(dock_plugin_protocol)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 
 file(
