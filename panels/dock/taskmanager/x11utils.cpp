@@ -291,7 +291,8 @@ QRect X11Utils::getWindowGeometry(const xcb_window_t &window)
 
         xcb_window_t dwin = getDecorativeWindow(window);
         if (dwin == 0) {
-            return QRect();
+            free(geom);
+            return geometry;
         }
         xcb_get_geometry_reply_t *dgeom = xcb_get_geometry_reply(m_connection, xcb_get_geometry(m_connection, dwin), nullptr);
         if (dgeom) {

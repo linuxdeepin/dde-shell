@@ -39,7 +39,7 @@ protected:
     [[nodiscard]] virtual DockWakeUpArea *createArea(QScreen *screen) = 0;
     virtual void destroyArea(DockWakeUpArea *area) = 0;
 
-    virtual bool currentActiveWindowFullscreened() = 0;
+    bool currentActiveWindowFullscreened() const { return m_fullscreen; }
     virtual bool isWindowOverlap() = 0;
 
 private:
@@ -51,11 +51,13 @@ public Q_SLOTS:
     void checkNeedHideOrNot();
     void checkNeedShowOrNot();
     void onMultitaskStateChanged(bool inMultitask);
+    void setFullscreen(bool fullscreen);
 
 private:
     void initAreas();
 
 private:
+    bool m_fullscreen = false;
     bool m_retiring = false;
     quint64 m_edgeGeneration = 0;
     bool m_inMultitaskView = false;

@@ -37,6 +37,7 @@ public:
     virtual bool isActive() = 0;
     virtual bool allowClose() = 0;
     virtual bool shouldSkip() = 0;
+    virtual bool isFullscreen() { return false; }
     virtual bool isMinimized() = 0;
     virtual bool isAttention() =0;
 
@@ -50,6 +51,9 @@ public:
     QScreen *ownerScreen()
     {
         const auto screens = qGuiApp->screens();
+        if (!m_ownerDirty && m_owner && screens.contains(m_owner))
+            return m_owner;
+        m_ownerDirty = false;
         const auto candidates = isMinimized() ? QList<QScreen *>() : visibleOutputs();
         if (screens.contains(m_owner) && (candidates.isEmpty() || candidates.contains(m_owner)))
             return m_owner;
@@ -72,9 +76,15 @@ protected:
       * 1. window monitor as a list (own it)
       * 2. appitem as launched window (but not owned, can not destructor)
       */
-    AbstractWindow(QObject *parent = nullptr) : QObject(parent) {}
+    AbstractWindow(QObject *parent = nullptr) : QObject(parent)
+    {
+        auto invalidate = [this] { m_ownerDirty = true; };
+        connect(this, &AbstractWindow::outputsChanged, this, invalidate);
+        connect(this, &AbstractWindow::stateChanged, this, invalidate);
+    }
 
 private:
+    bool m_ownerDirty = true;
     QPointer<QScreen> m_owner;
     QPointer<AppItem> m_appitem;
 

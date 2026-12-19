@@ -546,11 +546,6 @@ void X11DockHelper::updateDockArea()
     }
 }
 
-bool X11DockHelper::currentActiveWindowFullscreened()
-{
-    return false;
-}
-
 bool X11DockHelper::isWindowOverlap()
 {
     // 如果当前处于显示桌面状态，则认为没有窗口重叠

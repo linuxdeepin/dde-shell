@@ -107,6 +107,11 @@ bool X11Window::shouldSkip()
     return false;
 }
 
+bool X11Window::isFullscreen()
+{
+    return m_windowStates.contains(X11->getAtomByName("_NET_WM_STATE_FULLSCREEN"));
+}
+
 bool X11Window::isMinimized()
 {
     checkWindowState();

@@ -212,7 +212,12 @@ public Q_SLOTS:
     void refresh()
     {
         m_pending = false;
-        invalidate();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+        beginFilterChange();
+        endFilterChange(Direction::Rows);
+#else
+        invalidateRowsFilter();
+#endif
         if (rowCount())
             Q_EMIT dataChanged(index(0, 0), index(rowCount() - 1, 0));
     }
@@ -423,10 +428,13 @@ bool TaskManager::init()
     m_hoverPreviewModel->setSourceModel(m_projection);
     connect(shared, &TaskManagerService::outputsChanged, static_cast<ScreenFilterModel *>(m_projection), &ScreenFilterModel::scheduleRefresh);
     connect(this, &DApplet::aboutToRemove, this, &TaskManager::hideItemPreview);
-    connect(m_windowMonitor, &AbstractWindowMonitor::windowFullscreenChanged, this, [this] (bool isFullscreen) {
-        m_windowFullscreen = isFullscreen;
-        emit windowFullscreenChanged(isFullscreen);
-    });
+    connect(parentApplet(), SIGNAL(policyChanged()), this, SLOT(refreshFullscreen()));
+    connect(shared, &TaskManagerService::outputsChanged, this, &TaskManager::refreshFullscreen);
+    connect(m_windowMonitor, &QAbstractItemModel::dataChanged, this, &TaskManager::refreshFullscreen);
+    connect(m_windowMonitor, &QAbstractItemModel::rowsInserted, this, &TaskManager::refreshFullscreen);
+    connect(m_windowMonitor, &QAbstractItemModel::rowsRemoved, this, &TaskManager::refreshFullscreen);
+    connect(m_windowMonitor, &QAbstractItemModel::modelReset, this, &TaskManager::refreshFullscreen);
+    refreshFullscreen();
 
     connect(m_windowMonitor, &AbstractWindowMonitor::previewShouldClear, this, [this]() {
         // 当预览窗口真正隐藏时，清空过滤条件
@@ -721,6 +729,25 @@ bool TaskManager::fashionMode()
     return Settings->fashionMode();
 }
 
+void TaskManager::refreshFullscreen()
+{
+    auto screen = parentApplet()->property("dockScreen").value<QScreen *>();
+    bool fullscreen = false;
+    for (int row = 0; screen && row < m_windowMonitor->rowCount(); ++row) {
+        auto id = m_windowMonitor->index(row, 0).data(WinIdRole).toUInt();
+        auto window = m_windowMonitor->getWindowByWindowId(id);
+        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen()
+            && window->ownerScreen() == screen) {
+            fullscreen = true;
+            break;
+        }
+    }
+    if (m_windowFullscreen != fullscreen) {
+        m_windowFullscreen = fullscreen;
+        Q_EMIT windowFullscreenChanged(fullscreen);
+    }
+}
+
 bool TaskManager::windowFullscreen()
 {
     return m_windowFullscreen;
@@ -734,6 +761,23 @@ void TaskManager::activateWindow(uint32_t windowID)
     qCWarning(taskManagerLog) << "activateWindow not supported on this platform";
     Q_UNUSED(windowID)
 #endif
+}
+
+QString TaskManager::sessionOrderKey() const
+{
+    auto output = parentApplet()->appletData().value("OutputId").toString();
+    return output + (Settings->isWindowSplit() ? "/split" : "/group");
+}
+
+QStringList TaskManager::sessionOrder() const
+{
+    return static_cast<TaskManagerService *>(service())->m_sessionOrders.value(sessionOrderKey());
+}
+
+void TaskManager::saveSessionOrder(const QStringList &keys)
+{
+    if (parentApplet()->property("appDisplayScope").toInt() == 2)
+        static_cast<TaskManagerService *>(service())->m_sessionOrders.insert(sessionOrderKey(), keys);
 }
 
 void TaskManager::saveDockElementsOrder(const QStringList &appIds)

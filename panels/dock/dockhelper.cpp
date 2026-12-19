@@ -23,6 +23,15 @@ DockHelper::DockHelper(DockPanel *parent)
     m_hideTimer->setSingleShot(true);
     m_showTimer->setSingleShot(true);
 
+    // The task manager is a child of this panel. A global bridge would
+    // subscribe every helper to the first panel.
+    for (auto applet : parent->applets()) {
+        if (applet->pluginId() == "org.deepin.ds.dock.taskmanager") {
+            connect(applet, SIGNAL(windowFullscreenChanged(bool)), this, SLOT(setFullscreen(bool)));
+            connect(applet, &QObject::destroyed, this, [this] { setFullscreen(false); });
+            break;
+        }
+    }
     qApp->installEventFilter(this);
     QMetaObject::invokeMethod(this, &DockHelper::initAreas, Qt::QueuedConnection);
     QMetaObject::invokeMethod(this, &DockHelper::checkNeedShowOrNot, Qt::QueuedConnection);
@@ -72,6 +81,14 @@ DockHelper::DockHelper(DockPanel *parent)
             checkNeedShowOrNot();
         }
     });
+}
+
+void DockHelper::setFullscreen(bool fullscreen)
+{
+    if (m_retiring || m_fullscreen == fullscreen)
+        return;
+    m_fullscreen = fullscreen;
+    Q_EMIT currentActiveWindowFullscreenChanged(fullscreen);
 }
 
 bool DockHelper::eventFilter(QObject *watched, QEvent *event)

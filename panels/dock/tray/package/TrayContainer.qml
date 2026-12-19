@@ -75,7 +75,7 @@ Item {
     id: root
     Accessible.id: "TrayContainer_Item"
 
-    required property DDT.TraySortOrderModel model
+    required property var model
 
     property string color: "red"
     property bool collapsed: false

@@ -90,7 +90,7 @@ public:
     bool shouldSkip() override;
     bool isMinimized() override;
     QList<QScreen *> visibleOutputs() const override;
-    bool isFullscreen();
+    bool isFullscreen() override;
     bool allowClose() override;
     bool isAttention() override;
 

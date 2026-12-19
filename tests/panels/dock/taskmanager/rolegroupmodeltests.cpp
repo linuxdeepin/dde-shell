@@ -9,10 +9,32 @@
 
 #include <QAbstractItemModelTester>
 #include <QSignalSpy>
+#include <QSortFilterProxyModel>
 #include <QStandardItemModel>
 #include <qhash.h>
 
 #include "rolegroupmodel.h"
+
+TEST(RoleGroupModel, RebuildGroupsAfterProjectionLayoutChange)
+{
+    QStandardItemModel windows;
+    const int appId = Qt::UserRole + 1;
+    for (const auto &name : {"A", "B", "A"}) {
+        auto item = new QStandardItem(QString::fromLatin1(name));
+        item->setData(item->text(), appId);
+        windows.appendRow(item);
+    }
+    QSortFilterProxyModel projection;
+    projection.setSourceModel(&windows);
+    RoleGroupModel groups(&projection, appId);
+    ASSERT_EQ(groups.rowCount(), 2);
+    EXPECT_EQ(groups.rowCount(groups.index(0, 0)), 2);
+    projection.sort(0, Qt::DescendingOrder);
+    ASSERT_EQ(groups.rowCount(), 2);
+    EXPECT_EQ(groups.index(0, 0).data(appId).toString(), QStringLiteral("B"));
+    EXPECT_EQ(groups.rowCount(groups.index(0, 0)), 1);
+    EXPECT_EQ(groups.rowCount(groups.index(1, 0)), 2);
+}
 
 TEST(RoleGroupModel, RowCountTest)
 {

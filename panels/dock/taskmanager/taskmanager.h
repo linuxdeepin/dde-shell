@@ -50,6 +50,7 @@ private:
     DockCombineModel *m_activeAppModel = nullptr;
     DockGlobalElementModel *m_dockGlobalElementModel = nullptr;
     QPointer<TaskManager> m_previewOwner;
+    QHash<QString, QStringList> m_sessionOrders;
     bool m_registered = false;
 };
 
@@ -145,6 +146,8 @@ public:
     Q_INVOKABLE void hideItemPreview();
 
     Q_INVOKABLE void activateWindow(uint32_t windowID);
+    Q_INVOKABLE QStringList sessionOrder() const;
+    Q_INVOKABLE void saveSessionOrder(const QStringList &keys);
     Q_INVOKABLE void saveDockElementsOrder(const QStringList &appIds);
     Q_INVOKABLE void moveItem(int from, int to);
     Q_INVOKABLE QString getTrashTipText();
@@ -166,6 +169,8 @@ Q_SIGNALS:
     void fashionModeChanged();
 
 private:
+    QString sessionOrderKey() const;
+    Q_SLOT void refreshFullscreen();
     FolderMenuRegistry m_folderMenuRegistry;
     AbstractWindowMonitor *m_windowMonitor = nullptr;
     QSortFilterProxyModel *m_projection = nullptr;

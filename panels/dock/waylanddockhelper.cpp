@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "waylanddockhelper.h"
-#include "appletbridge.h"
 #include "constants.h"
 #include "dockhelper.h"
 #include "dockpanel.h"
@@ -118,7 +117,6 @@ void TreeLandDockPreviewContext::treeland_dock_preview_context_v3_leave()
 WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
     : DockHelper(panel)
     , m_isWindowOverlap(false)
-    , m_isCurrentActiveWindowFullscreened(false)
     , m_panel(panel)
 {
     m_previewManager.reset(new TreeLandDockPreviewManager());
@@ -131,11 +129,6 @@ WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
     setupTooltipWindow();
     m_xwindowControl.reset(new TreeLandXWindowControl());
     m_regionWatchManager.reset(new TreeLandRegionWatchManager());
-    DS_NAMESPACE::DAppletBridge bridge("org.deepin.ds.dock.taskmanager");
-    if (auto applet = bridge.applet()) {
-        connect(applet, SIGNAL(windowFullscreenChanged(bool)), this, SLOT(setCurrentActiveWindowFullscreened(bool)));
-    }
-    
     // Store dock window's wl_surface for XEmbed window positioning
     if (m_panel->window()) {
         auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(m_panel->window()->handle());
@@ -348,17 +341,6 @@ QString WaylandDockHelper::dockScreenName()
         return m_panel->dockScreen()->name();
 
     return {};
-}
-
-bool WaylandDockHelper::currentActiveWindowFullscreened()
-{
-    return m_isCurrentActiveWindowFullscreened;
-}
-
-void WaylandDockHelper::setCurrentActiveWindowFullscreened(bool isFullscreen)
-{
-    m_isCurrentActiveWindowFullscreened = isFullscreen;
-    emit currentActiveWindowFullscreenChanged(isFullscreen);
 }
 
 bool WaylandDockHelper::isWindowOverlap()

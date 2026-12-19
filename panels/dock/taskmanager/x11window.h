@@ -26,6 +26,7 @@ public:
     virtual QString title() override;
     virtual bool isActive() override;
     virtual bool shouldSkip() override;
+    bool isFullscreen() override;
     virtual bool isMinimized() override;
     virtual bool allowClose() override;
     virtual bool isAttention() override;
