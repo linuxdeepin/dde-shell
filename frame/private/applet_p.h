@@ -25,6 +25,7 @@ public:
 
     DPluginMetaData m_metaData;
     DAppletData m_data;
+    QPointer<DAppletService> m_service;
     QPointer<QObject> m_rootObject;
     DAppletProxy *m_proxy = nullptr;
 

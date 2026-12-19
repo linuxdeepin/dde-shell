@@ -22,9 +22,7 @@ public:
     explicit DAppletLoader(DApplet *applet, AppletConfigManager *configManager, QObject *parent = nullptr);
     virtual ~DAppletLoader() override;
 
-    void setPluginId(const QString &pluginId);
-    void exec();
-    void remove(const QString &pluginId);
+    void exec(const QStringList &pluginIds);
     DApplet *applet() const;
 
 Q_SIGNALS:

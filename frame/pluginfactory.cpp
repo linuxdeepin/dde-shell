@@ -11,6 +11,22 @@ DS_BEGIN_NAMESPACE
 
 Q_DECLARE_LOGGING_CATEGORY(dsLog)
 
+class DAppletFactoryPrivate
+{
+public:
+    DAppletFactory::CreateServiceFunction createService;
+};
+
+void DAppletFactory::registerService(CreateServiceFunction func)
+{
+    d->createService = std::move(func);
+}
+
+DAppletService *DAppletFactory::createService(QObject *parent) const
+{
+    return d->createService ? d->createService(parent) : new DAppletService(parent);
+}
+
 static QMap<QString, DAppletFactory::CreateAppletFunction> g_appletFactory;
 
 void DAppletFactory::registerInstance(CreateAppletFunction func)
@@ -26,13 +42,14 @@ void DAppletFactory::registerInstance(CreateAppletFunction func)
 
 DAppletFactory::DAppletFactory(QObject *parent)
     : QObject(parent)
+    , d(new DAppletFactoryPrivate)
 {
 
 }
 
 DAppletFactory::~DAppletFactory()
 {
-
+    delete d;
 }
 
 DApplet *DAppletFactory::create(QObject *parent)

@@ -15,6 +15,7 @@ DS_BEGIN_NAMESPACE
  * @brief Interacting with other applets
  */
 class DAppletBridgePrivate;
+class DAppletService;
 class DS_SHARE DAppletBridge : public QObject, public DTK_CORE_NAMESPACE::DObject
 {
     Q_OBJECT
@@ -28,6 +29,7 @@ public:
 
     QList<DAppletProxy *> applets() const;
     DAppletProxy *applet() const;
+    DAppletService *service() const;
 
 protected:
     explicit DAppletBridge(DAppletBridgePrivate &dd, QObject *parent = nullptr);

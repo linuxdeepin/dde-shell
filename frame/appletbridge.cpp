@@ -26,6 +26,8 @@ QList<DApplet *> DAppletBridgePrivate::applets() const
     QList<DApplet *> applets;
     auto rootApplet = DPluginLoader::instance()->rootApplet();
     auto root = qobject_cast<DContainment *>(rootApplet);
+    if (!root)
+        return {};
 
     QQueue<DContainment *> containments;
     containments.enqueue(root);
@@ -96,6 +98,12 @@ DAppletProxy *DAppletBridge::applet() const
         }
     }
     return nullptr;
+}
+
+DAppletService *DAppletBridge::service() const
+{
+    auto loader = DPluginLoader::instance();
+    return loader->isEnabled(pluginId()) ? loader->service(pluginId()) : nullptr;
 }
 
 DS_END_NAMESPACE

@@ -46,6 +46,8 @@ add_library(frame_test_objects OBJECT
     ${CMAKE_SOURCE_DIR}/frame/pluginmetadata.cpp
     ${CMAKE_SOURCE_DIR}/frame/appletdata.h
     ${CMAKE_SOURCE_DIR}/frame/appletdata.cpp
+    ${CMAKE_SOURCE_DIR}/frame/appletservice.h
+    ${CMAKE_SOURCE_DIR}/frame/appletservice.cpp
     ${CMAKE_SOURCE_DIR}/frame/appletitemmodel.h
     ${CMAKE_SOURCE_DIR}/frame/appletitemmodel.cpp
     ${CMAKE_SOURCE_DIR}/frame/models/kextracolumnsproxymodel.h
@@ -154,6 +156,17 @@ frame_add_test(types_tests            typestests.cpp)
 frame_add_test(applet_tests           applettests.cpp)
 frame_add_test(appletproxy_tests      appletproxytests.cpp)
 frame_add_test(utility_tests          utilitytests.cpp)
+
+# Use the actual plugin loader and a private fixture directory. The plugin
+# never enters the production plugin path or the install set.
+add_library(multitarget_fixture MODULE multitargetfixture.cpp)
+target_link_libraries(multitarget_fixture PRIVATE dde-shell-frame)
+set_target_properties(multitarget_fixture PROPERTIES PREFIX "" OUTPUT_NAME "org.deepin.ds.test.targets")
+add_executable(multitarget_tests multitargettests.cpp)
+target_link_libraries(multitarget_tests PRIVATE dde-shell-frame Qt${QT_VERSION_MAJOR}::Test)
+add_dependencies(multitarget_tests multitarget_fixture)
+add_test(NAME frame_multitarget COMMAND multitarget_tests)
+list(APPEND FRAME_TEST_TARGETS multitarget_tests)
 
 # Visibility: private-member access for ListToTableProxyModel::m_roles /
 # m_sourceColumn is done via a scoped `#define private public` block in

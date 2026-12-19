@@ -52,86 +52,27 @@ class AppletManager
 {
 public:
     explicit AppletManager(const QStringList &pluginIds, AppletConfigManager *configManager)
+        : m_loader(DPluginLoader::instance()->rootApplet(), configManager)
+        , m_pluginIds(pluginIds)
     {
-        qCDebug(dsLog) << "Preloading plugins:" << pluginIds;
-        Q_ASSERT(configManager);
-
-        auto rootApplet = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
-        Q_ASSERT(rootApplet);
-
-        for (const auto &pluginId : pluginIds) {
-            auto applet = rootApplet->createApplet(DAppletData{pluginId});
-            if (!applet) {
-                qCWarning(dsLog) << "Loading plugin failed:" << pluginId;
-                continue;
-            }
-
-            auto loader = new DAppletLoader(applet, configManager);
-            m_loaders << loader;
-            QObject::connect(loader, &DAppletLoader::failed, qApp, [this, loader, pluginIds](const QString &pluginId) {
-                if (pluginIds.contains(pluginId)) {
-                    m_loaders.removeOne(loader);
-                    loader->deleteLater();
-                }
-            });
-        }
-
-        QObject::connect(configManager,
-                         &AppletConfigManager::appletEnabledChanged,
-                         qApp,
-                         [this](const QString &pluginId, bool enabled) {
-                             auto loader = loaderForPlugin(pluginId);
-                             if (!loader) {
-                                 qCWarning(dsLog) << "Unable to find the loader for applet:" << pluginId;
-                                 return;
-                             }
-
-                             if (enabled) {
-                                 loader->setPluginId(pluginId);
-                                 loader->exec();
-                             } else {
-                                 loader->remove(pluginId);
-                             }
-                         });
+        auto plugins = DPluginLoader::instance();
+        const auto disabled = configManager->disabledPlugins();
+        for (const auto &id : disabled)
+            plugins->setEnabled(id, false);
+        QObject::connect(configManager, &AppletConfigManager::appletEnabledChanged,
+                         plugins, &DPluginLoader::setEnabled);
     }
+
     void enableSceneview()
     {
-        auto rootApplet = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
-        rootApplet->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
-    }
-    void exec()
-    {
-        for (auto loader : std::as_const(m_loaders)) {
-            loader->exec();
-        }
-    }
-    void quit()
-    {
-        for (auto item : std::as_const(m_loaders)) {
-            item->deleteLater();
-        }
+        m_loader.applet()->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
     }
 
-    DAppletLoader *loaderForPlugin(const QString &pluginId) const
-    {
-        QString rootPluginId = pluginId;
-        QSet<QString> visitedPluginIds;
-        while (!visitedPluginIds.contains(rootPluginId)) {
-            visitedPluginIds.insert(rootPluginId);
-            const auto parent = DPluginLoader::instance()->parentPlugin(rootPluginId);
-            if (!parent.isValid())
-                break;
-            rootPluginId = parent.pluginId();
-        }
+    void exec() { m_loader.exec(m_pluginIds); }
 
-        for (auto loader : m_loaders) {
-            if (loader->applet() && loader->applet()->pluginId() == rootPluginId)
-                return loader;
-        }
-        return nullptr;
-    }
-
-    QList<DAppletLoader *> m_loaders;
+private:
+    DAppletLoader m_loader;
+    QStringList m_pluginIds;
 };
 
 int main(int argc, char *argv[])
@@ -264,7 +205,6 @@ int main(int argc, char *argv[])
     QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [&manager]() {
         qCInfo(dsLog) << "Exit dde-shell.";
         DPluginLoader::instance()->destroy();
-        manager.quit();
     });
 
     return a.exec();

@@ -36,6 +36,13 @@ DPanel::DPanel(QObject *parent)
 
 DPanel::~DPanel()
 {
+    D_D(DPanel);
+    for (auto window : {d->m_popupWindow, d->m_menuWindow, d->m_toolTipWindow}) {
+        if (window) {
+            window->hide();
+            window->deleteLater();
+        }
+    }
 
 }
 
@@ -102,6 +109,7 @@ void DPanelPrivate::initDciSearchPaths()
             dciPaths.push_back(root.absoluteFilePath("icons"));
         }
     }
+    dciPaths.removeDuplicates();
     DIconTheme::setDciThemeSearchPaths(dciPaths);
 }
 
@@ -167,7 +175,7 @@ void DPanelPrivate::ensureMenuWindow() const
         qCDebug(dsLog) << "Create MenuWindow successfully.";
         m_menuWindow->setObjectName("PanelMenuWidow");
         m_menuWindow->setTransientParent(q->window());
-        QObject::connect(m_menuWindow, &QWindow::visibleChanged, m_popupWindow, [this] (bool arg) {
+        QObject::connect(m_menuWindow, &QWindow::visibleChanged, q, [this] (bool arg) {
             if (arg) {
                 if (m_popupWindow && m_popupWindow->isVisible())
                     m_popupWindow->close();

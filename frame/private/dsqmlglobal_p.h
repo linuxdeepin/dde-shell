@@ -5,6 +5,7 @@
 #pragma once
 
 #include "dsglobal.h"
+#include "appletservice.h"
 
 #include <QObject>
 #include <DObject>
@@ -28,6 +29,7 @@ public:
     explicit DQmlGlobal(QObject *parent = nullptr);
     ~DQmlGlobal() override;
 
+    Q_INVOKABLE DAppletService *service(const QString &pluginId) const;
     Q_INVOKABLE DAppletProxy *applet(const QString &pluginId) const;
     Q_INVOKABLE QList<DAppletProxy *> appletList(const QString &pluginId) const;
     Q_INVOKABLE static void closeChildrenWindows(QWindow *target);
@@ -42,6 +44,7 @@ public:
 
 signals:
     void rootAppletChanged();
+    void serviceChanged(const QString &pluginId);
 };
 
 DS_END_NAMESPACE
