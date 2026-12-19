@@ -21,6 +21,16 @@ Item {
     property alias fashionMode: pluginManager.fashionMode
     property var moveXEmbedWindowHandler: null
 
+    // Legacy popup events have no output field. Capture the originating
+    // view before dispatch so only one panel can accept a surface.
+    property QtObject inputWindow: null
+    property QtObject popupWindowOwner: null
+    property QtObject quickPanelOwner: null
+    function acceptsPopup(window, compatibility) {
+        return popupWindowOwner ? popupWindowOwner === window : compatibility
+    }
+
+
     function notifyXEmbedWindowMoveResult(wid, success) {
         pluginManager.notifyXEmbedWindowMoveResult(wid, success)
     }
@@ -117,6 +127,7 @@ Item {
 
             onPluginPopupCreated: (popup) => {
                 console.log("plugin popup created", popup.pluginId, popup.itemKey, popup.popupType)
+                dockCompositor.popupWindowOwner = dockCompositor.inputWindow
                 dockCompositor.popupCreated(popup)
             }
 

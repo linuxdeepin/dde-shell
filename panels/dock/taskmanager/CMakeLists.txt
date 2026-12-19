@@ -42,7 +42,7 @@ qt_add_dbus_adaptor(DBUS_INTERFACES
 qt_add_dbus_adaptor(DBUS_INTERFACES
     ${CMAKE_CURRENT_SOURCE_DIR}/api/dbus/org.deepin.ds.dock.taskmanager.xml
     taskmanager.h
-    dock::TaskManager
+    dock::TaskManagerService
     taskmanageradaptor
     TaskManagerAdaptor
 )

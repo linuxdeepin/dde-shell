@@ -42,10 +42,16 @@ DQmlGlobal::DQmlGlobal(QObject *parent)
     : QObject(parent)
     , DObject(*new DQmlGlobalPrivate(this))
 {
+    connect(DPluginLoader::instance(), &DPluginLoader::serviceChanged, this, &DQmlGlobal::serviceChanged);
 }
 
 DQmlGlobal::~DQmlGlobal()
 {
+}
+
+DAppletService *DQmlGlobal::service(const QString &pluginId) const
+{
+    return DAppletBridge(pluginId).service();
 }
 
 DAppletProxy *DQmlGlobal::applet(const QString &pluginId) const

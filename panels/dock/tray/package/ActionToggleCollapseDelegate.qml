@@ -27,7 +27,7 @@ AppletItemButton {
     padding: itemPadding
 
     onClicked: {
-        DDT.TraySortOrderModel.isCollapsing = true
+        tray.isCollapsing = true
         DDT.TraySortOrderModel.collapsed = !DDT.TraySortOrderModel.collapsed
         toolTip.close()
     }

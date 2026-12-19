@@ -115,6 +115,9 @@ void RoleGroupModel::setSourceModel(QAbstractItemModel *model)
         }
     });
 
+    // A filter proxy reports source moves as layout changes. Rebuild the
+    // row map before resolving actions against the new source order.
+    connect(sourceModel(), &QAbstractItemModel::layoutChanged, this, &RoleGroupModel::rebuildTreeSource);
     connect(sourceModel(), &QAbstractItemModel::modelReset, this, [this]() {
         rebuildTreeSource();
     });

@@ -70,6 +70,7 @@ void TreelandOutputWatcher::requestUuid(QScreen *screen)
     connect(uuidObj, &TreelandOutputUuid::uuidReceived, this, [this, screen](const QString &uuid) {
         if (auto obj = m_uuidRequests.take(screen))
             obj->deleteLater();
+        screen->setProperty("_ds_outputUuid", uuid);
         if (!uuid.isEmpty())
             m_uuidToScreen.insert(uuid, screen);
 

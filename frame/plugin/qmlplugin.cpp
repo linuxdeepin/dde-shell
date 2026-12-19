@@ -36,6 +36,7 @@ void QmlpluginPlugin::registerTypes(const char *uri)
     qmlRegisterUncreatableType<Types>(uri, 1, 0, "Types", "Types");
 
     qmlRegisterAnonymousType<DApplet>(uri, 1);
+    qmlRegisterAnonymousType<DAppletService>(uri, 1);
     qmlRegisterType<DAppletItem>(uri, 1, 0, "AppletItem");
     qmlRegisterUncreatableType<DAppletItem>(uri, 1, 0, "Applet", "Applet Attached");
     qmlRegisterType<DContainmentItem>(uri, 1, 0, "ContainmentItem");

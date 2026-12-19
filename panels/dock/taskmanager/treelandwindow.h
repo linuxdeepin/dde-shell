@@ -26,10 +26,12 @@ public:
     pid_t pid() const;
     QString appid() const;
     QString title() const;
+    QList<QScreen *> outputs() const;
     QList<uint32_t> state() const;
 
 Q_SIGNALS:
     // those signals only used for windowmonitor
+    void outputsChanged();
     void handlerIsReady();
     void handlerIsDeleted();
 
@@ -45,6 +47,8 @@ protected:
     void treeland_foreign_toplevel_handle_v3_app_id(const QString &app_id) override;
     void treeland_foreign_toplevel_handle_v3_identifier(uint32_t identifier) override;
     void treeland_foreign_toplevel_handle_v3_state(wl_array *state) override;
+    void treeland_foreign_toplevel_handle_v3_output_enter(struct ::wl_output *output) override;
+    void treeland_foreign_toplevel_handle_v3_output_leave(struct ::wl_output *output) override;
     void treeland_foreign_toplevel_handle_v3_done() override;
     void treeland_foreign_toplevel_handle_v3_closed() override;
 
@@ -55,6 +59,8 @@ private:
     QString m_appId;
     uint32_t m_identifier;
 
+    QList<QPointer<QScreen>> m_pendingOutputs;
+    QList<QPointer<QScreen>> m_outputs;
     QList<uint32_t> m_states;
 };
 
@@ -83,7 +89,8 @@ public:
     bool isActive() override;
     bool shouldSkip() override;
     bool isMinimized() override;
-    bool isFullscreen();
+    QList<QScreen *> visibleOutputs() const override;
+    bool isFullscreen() override;
     bool allowClose() override;
     bool isAttention() override;
 

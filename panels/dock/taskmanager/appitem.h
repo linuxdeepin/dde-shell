@@ -64,6 +64,7 @@ public:
     QString getCurrentActiveWindowIcon() const;
 
 protected:
+    friend class TaskManagerService;
     friend class TaskManager;
     AppItem(QString id, QObject *parent = nullptr);
 

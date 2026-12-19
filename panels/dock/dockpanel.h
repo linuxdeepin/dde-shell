@@ -18,6 +18,12 @@ class DockHelper;
 class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
 {
     Q_OBJECT
+    Q_PROPERTY(int dockDisplayScope READ dockDisplayScope NOTIFY policyChanged FINAL)
+    Q_PROPERTY(int appDisplayScope READ appDisplayScope NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool showTray READ showTray NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool primary READ primary NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool multiple READ multiple NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool compatibility READ compatibility NOTIFY policyChanged FINAL)
     Q_PROPERTY(QRect geometry READ geometry FINAL)
     Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
@@ -34,6 +40,7 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
     Q_PROPERTY(bool fashionMode READ fashionMode NOTIFY fashionModeChanged FINAL)
     Q_PROPERTY(IndicatorStyle indicatorStyle READ indicatorStyle WRITE setIndicatorStyle NOTIFY indicatorStyleChanged FINAL)
     Q_PROPERTY(bool showInPrimary READ showInPrimary WRITE setShowInPrimary NOTIFY showInPrimaryChanged FINAL)
+    Q_PROPERTY(QScreen *dockScreen READ dockScreen NOTIFY dockScreenChanged FINAL)
     Q_PROPERTY(QString screenName READ screenName NOTIFY screenNameChanged FINAL)
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged FINAL)
     Q_PROPERTY(bool isResizing READ isResizing WRITE setIsResizing NOTIFY isResizingChanged FINAL)
@@ -54,6 +61,14 @@ public:
 
     bool load() override;
     bool init() override;
+    int dockDisplayScope() const;
+    int appDisplayScope() const;
+    bool showTray() const;
+    bool primary() const;
+    bool multiple() const;
+    bool compatibility() const;
+    void followScreen(QScreen *screen);
+
 
     void ReloadPlugins();
     void callShow();
@@ -71,6 +86,7 @@ public:
 
     uint dockSize();
     void setDockSize(const uint& size);
+    Q_INVOKABLE void commitResize(QScreen *source, int size);
 
     HideMode hideMode();
     void setHideMode(const HideMode& mode);
@@ -141,12 +157,13 @@ protected:
 private Q_SLOTS:
     void onWindowGeometryChanged();
     void launcherVisibleChanged(bool visible);
+    void refreshLauncherVisibility();
     void updateDockScreen();
-    void onPrimaryScreenChanged();
     void onScreenRemoved(QScreen *screen);
     void syncSpotlightTracking();
 
 Q_SIGNALS:
+    void policyChanged();
     void geometryChanged(QRect geometry);
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
@@ -190,6 +207,8 @@ private:
     HideState m_hideState;
     DockHelper* m_helper = nullptr;
     QPointer<QScreen> m_dockScreen;
+    QMetaObject::Connection m_screenGeometry;
+    bool m_retiring = false;
     bool m_compositorReady;
     bool m_launcherShown;
     bool m_contextDragging;

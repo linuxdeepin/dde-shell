@@ -6,13 +6,14 @@
 
 #include "dsglobal.h"
 #include "pluginmetadata.h"
+#include "appletservice.h"
 #include <QObject>
 #include <DObject>
 
 DS_BEGIN_NAMESPACE
 
 class DApplet;
-class DAppletData;
+class DContainment;
 /**
  * @brief 插件加载，创建
  */
@@ -41,9 +42,22 @@ public:
     DApplet *loadApplet(const DAppletData &data);
     DApplet *rootApplet() const;
 
+    DAppletService *service(const QString &pluginId) const;
+    bool isEnabled(const QString &pluginId) const;
+    void setEnabled(const QString &pluginId, bool enabled);
+    QList<DApplet *> reconcile(DContainment *parent, const DAppletData &declaration);
+    void removeInstance(DApplet *applet);
+
     QList<DPluginMetaData> childrenPlugin(const QString &pluginId) const;
     DPluginMetaData parentPlugin(const QString &pluginId) const;
     DPluginMetaData plugin(const QString &pluginId) const;
+
+Q_SIGNALS:
+    void targetsChanged(const QString &pluginId);
+    void serviceChanged(const QString &pluginId);
+
+private:
+    DAppletService *prepareService(const DPluginMetaData &metaData);
 };
 
 DS_END_NAMESPACE

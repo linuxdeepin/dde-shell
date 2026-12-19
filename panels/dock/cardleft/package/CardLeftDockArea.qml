@@ -489,6 +489,8 @@ AppletDockItem {
         target: DockCompositor
 
         function onPopupCreated(popupSurface) {
+            if (!DockCompositor.acceptsPopup(Panel.rootObject, Panel.compatibility))
+                return
             const isTooltip = popupSurface.popupType === Dock.TrayPopupTypeTooltip
             const isMenu = popupSurface.popupType === Dock.TrayPopupTypeMenu
             if (!isTooltip && !isMenu) {

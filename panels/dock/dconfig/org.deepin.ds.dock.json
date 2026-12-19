@@ -62,6 +62,87 @@
                         "permissions": "readwrite",
                         "visibility": "private"
 		},
+		"Dock_Display_Scope": {
+			"value": 0,
+			"serial": 0,
+			"flags": [],
+			"name": "Dock_Display_Scope",
+			"description": "任务栏显示范围",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"Dock_Display_Scope_Visible": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "Dock_Display_Scope_Visible",
+			"description": "任务栏显示范围设置可见",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"Dock_Display_Scope_Enabled": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "Dock_Display_Scope_Enabled",
+			"description": "任务栏显示范围设置可用",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"App_Display_Scope": {
+			"value": 0,
+			"serial": 0,
+			"flags": [],
+			"name": "App_Display_Scope",
+			"description": "应用显示范围",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"App_Display_Scope_Visible": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "App_Display_Scope_Visible",
+			"description": "应用显示范围设置可见",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"App_Display_Scope_Enabled": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "App_Display_Scope_Enabled",
+			"description": "应用显示范围设置可用",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"Show_Right_Plugins_On_All": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "Show_Right_Plugins_On_All",
+			"description": "在所有屏幕显示右侧插件",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"Show_Right_Plugins_On_All_Visible": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "Show_Right_Plugins_On_All_Visible",
+			"description": "在所有屏幕显示右侧插件设置可见",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"Show_Right_Plugins_On_All_Enabled": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "Show_Right_Plugins_On_All_Enabled",
+			"description": "在所有屏幕显示右侧插件设置可用",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
 		"Show_In_Primary": {
 			"value": true,
                         "serial": 0,

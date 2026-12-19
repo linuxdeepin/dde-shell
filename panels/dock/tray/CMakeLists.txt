@@ -39,8 +39,6 @@ target_link_libraries(dock-tray PUBLIC
 add_library(trayitem SHARED
     trayitem.cpp
     trayitem.h
-    traysettings.cpp
-    traysettings.h
     ../constants.h
 )
 

@@ -50,13 +50,9 @@ Q_SIGNALS:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
-    bool currentActiveWindowFullscreened() override;
     bool isWindowOverlap() override;
     [[nodiscard]] virtual DockWakeUpArea *createArea(QScreen *screen) override;
     void destroyArea(DockWakeUpArea *area) override;
-
-protected Q_SLOTS:
-    void setCurrentActiveWindowFullscreened(bool);
 
 private Q_SLOTS:
     void showTooltip();
@@ -71,7 +67,6 @@ private:
 private:
     friend class TreeLandRegionWatch;
     bool m_isWindowOverlap;
-    bool m_isCurrentActiveWindowFullscreened;
     DockPanel *m_panel;
     QScopedPointer<WallpaperColorManager> m_wallpaperColorManager;
     QScopedPointer<TreeLandRegionWatch> m_regionWatch;

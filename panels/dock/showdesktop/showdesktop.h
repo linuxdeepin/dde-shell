@@ -8,9 +8,19 @@
 #include "dsglobal.h"
 #include "treelandcompositoraction.h"
 
-#include <DConfig>
-
 namespace dock {
+
+class ShowDesktopService : public DS_NAMESPACE::DAppletService
+{
+    Q_OBJECT
+public:
+    using DAppletService::DAppletService;
+    bool init() override;
+    void toggle();
+
+private:
+    TreelandCompositorAction *m_compositorAction = nullptr;
+};
 
 class ShowDesktop : public DS_NAMESPACE::DApplet
 {
@@ -35,8 +45,6 @@ private slots:
     void onEnableShowDesktopChanged();
 
 private:
-    TreelandCompositorAction *m_compositorAction;
-    Dtk::Core::DConfig *m_dockConfig;
     bool m_visible;
 };
 

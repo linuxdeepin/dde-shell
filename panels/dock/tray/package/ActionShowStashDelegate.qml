@@ -12,7 +12,7 @@ import org.deepin.ds.dock.tray 1.0 as DDT
 
 AppletItemButton {
     id: root
-    property bool isDropHover: model.visualIndex === dropHoverIndex && dropHoverIndex !== -1 && Panel.contextDragging
+    property bool isDropHover: tray.visualOrder.indexOf(model.surfaceId) === dropHoverIndex && dropHoverIndex !== -1 && Panel.contextDragging
 
     icon.name: {
         switch (Panel.position) {
@@ -28,7 +28,7 @@ AppletItemButton {
     Accessible.role: Accessible.Button
     Accessible.name: toolTip.text
 
-    D.ColorSelector.hovered: (isDropHover && DDT.TraySortOrderModel.actionsAlwaysVisible) || hovered || stashedPopup.popupVisible
+    D.ColorSelector.hovered: (isDropHover && tray.actionsAlwaysVisible) || hovered || stashedPopup.popupVisible
 
     property var itemGlobalPoint: {
         var a = root

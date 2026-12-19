@@ -234,3 +234,28 @@ add_custom_target(dock_coverage
     COMMENT "Run dock unit tests and generate coverage report in ${DOCK_COVERAGE_DIR}"
     VERBATIM
 )
+
+# Keep the Dock service and DConfig writes out of the developer's session.
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION AND TARGET dockpanel)
+    add_executable(dockservice_tests dockservicetests.cpp)
+    target_link_libraries(dockservice_tests PRIVATE dde-shell-frame Qt6::Test Qt6::DBus)
+    add_dependencies(dockservice_tests dockpanel)
+    target_compile_definitions(dockservice_tests PRIVATE
+        DOCK_CONFIG="${CMAKE_SOURCE_DIR}/panels/dock/dconfig/org.deepin.ds.dock.json"
+        DOCK_PLUGIN="$<TARGET_FILE:dockpanel>"
+    )
+    add_test(NAME dock_multiscreen_service COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:dockservice_tests>)
+endif()
+
+if(DBUS_RUN_SESSION AND TARGET trayitem AND TARGET dock-tray)
+    add_executable(trayservice_tests trayservicetests.cpp
+        ${CMAKE_SOURCE_DIR}/panels/dock/tray/traysortordermodel.cpp)
+    dock_expose_visibility(trayservice_tests)
+    target_include_directories(trayservice_tests PRIVATE ${CMAKE_SOURCE_DIR}/panels/dock/tray)
+    target_link_libraries(trayservice_tests PRIVATE trayitem Dtk6::Core dde-shell-frame Qt6::Test Qt6::DBus)
+    target_compile_definitions(trayservice_tests PRIVATE
+        TRAY_CONFIG="${CMAKE_SOURCE_DIR}/panels/dock/dconfig/org.deepin.ds.dock.tray.json"
+    )
+    add_test(NAME dock_multiscreen_tray COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:trayservice_tests>)
+endif()

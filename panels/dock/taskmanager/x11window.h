@@ -26,6 +26,7 @@ public:
     virtual QString title() override;
     virtual bool isActive() override;
     virtual bool shouldSkip() override;
+    bool isFullscreen() override;
     virtual bool isMinimized() override;
     virtual bool allowClose() override;
     virtual bool isAttention() override;
@@ -35,6 +36,7 @@ public:
     virtual void maxmize() override;
     virtual void minimize() override;
     virtual void killClient() override;
+    QList<QScreen *> visibleOutputs() const override;
     virtual void setWindowIconGeometry(const QWindow* baseWindow, const QRect& gemeotry) override;
 
 private:

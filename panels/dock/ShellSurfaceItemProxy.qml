@@ -52,10 +52,18 @@ Item {
 
         HoverHandler {
             id: hoverHandler
+            onHoveredChanged: {
+                if (hovered && root.inputEventsEnabled)
+                    DockCompositor.inputWindow = Panel.rootObject
+            }
             cursorShape: root.cursorShape
         }
         TapHandler {
             id: tapHandler
+            onPressedChanged: {
+                if (pressed && root.inputEventsEnabled)
+                    DockCompositor.inputWindow = Panel.rootObject
+            }
             onLongPressed: {
                 if (tapHandler.point.device.type === PointerDevice.TouchScreen) {
                     DockCompositor.sendRightClickForSurface()

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import org.deepin.ds 1.0
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -87,15 +88,13 @@ Item {
 
     DropArea {
         anchors.fill: parent
+        enabled: Panel.showTray
         keys: ["text/x-dde-shell-tray-dnd-surfaceId"]
         onEntered: function (dragEvent) {
             let sectionType = dragEvent.getDataAsString("text/x-dde-shell-tray-dnd-sectionType")
             let surfaceId = dragEvent.getDataAsString("text/x-dde-shell-tray-dnd-surfaceId")
-            dropHover = true
-            stashItemDragging = sectionType === "stashed"
-            if (!surfaceId.startsWith("application-tray")) {
-                dragEvent.accepted = false
-            }
+            dragEvent.accepted = sectionType !== "stashed" && !!DDT.TraySortOrderModel.sectionForSurface(surfaceId)
+            dropHover = dragEvent.accepted
         }
         onExited: function (dragEvent) {
             dropHover = false
@@ -107,7 +106,10 @@ Item {
         }
         onDropped: function (dropEvent) {
             let surfaceId = dropEvent.getDataAsString("text/x-dde-shell-tray-dnd-surfaceId")
-            let success = DDT.TraySortOrderModel.dropToStashTray(surfaceId, 0, false);
+            const success = enabled && DDT.TraySortOrderModel.dropToStashTray(surfaceId, 0, false)
+            dropEvent.accepted = success
+            dropHover = false
+            stashItemDragging = false
             if (success && onStashDropSucceeded) {
                 onStashDropSucceeded()
             }

@@ -75,18 +75,18 @@ QVariant DAppletData::value(const QString &key, const QVariant &defaultValue) co
 
 QString DAppletData::id() const
 {
-    return d->m_metaData["Id"].toString();
+    return d->m_metaData.value("Id").toString();
 }
 
 QString DAppletData::pluginId() const
 {
-    return d->m_metaData["PluginId"].toString();
+    return d->m_metaData.value("PluginId").toString();
 }
 
 QList<DAppletData> DAppletData::groupList() const
 {
     QList<DAppletData> res;
-    auto groups = d->m_metaData["Group"].toList();
+    auto groups = d->m_metaData.value("Group").toList();
     for (const auto &item : groups) {
         DAppletData group(item.toMap());
         res << group;
