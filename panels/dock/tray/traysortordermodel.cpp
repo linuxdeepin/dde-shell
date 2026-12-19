@@ -375,11 +375,6 @@ void TraySortOrderModel::updateVisualIndexes()
     m_isUpdating = true;
     emit isUpdatingChanged(true);
     
-    // Clear registered sizes before re-assigning visual indexes
-    // This ensures that when items are repositioned, the empty placeholder
-    // will use the default item size instead of retaining the previous item's size
-    TrayItemPositionManager::instance().clearRegisteredSizes();
-    
     for (int i = 0; i < rowCount(); i++) {
         item(i)->setData(-1, TraySortOrderModel::VisualIndexRole);
     }

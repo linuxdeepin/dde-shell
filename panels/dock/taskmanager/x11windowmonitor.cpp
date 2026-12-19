@@ -32,7 +32,13 @@ bool XcbEventFilter::nativeEventFilter(const QByteArray &eventType, void *messag
         return false;
 
     auto xcb_event = reinterpret_cast<xcb_generic_event_t*>(message);
-    switch (xcb_event->response_type) {
+    switch (xcb_event->response_type & ~0x80) {
+        case XCB_CONFIGURE_NOTIFY: {
+            const auto event = reinterpret_cast<xcb_configure_notify_event_t *>(xcb_event);
+            if (auto window = monitor->getWindowByWindowId(event->window))
+                Q_EMIT window->outputsChanged();
+            break;
+        }
         case XCB_PROPERTY_NOTIFY: {
             auto pE = reinterpret_cast<xcb_property_notify_event_t*>(xcb_event);
             Q_EMIT monitor->windowPropertyChanged(pE->window, pE->atom);

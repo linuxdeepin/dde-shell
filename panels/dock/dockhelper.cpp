@@ -9,6 +9,7 @@
 #include <QDBusConnection>
 #include <QGuiApplication>
 #include <QPointer>
+#include <utility>
 
 namespace dock
 {
@@ -27,8 +28,15 @@ DockHelper::DockHelper(DockPanel *parent)
     QMetaObject::invokeMethod(this, &DockHelper::checkNeedShowOrNot, Qt::QueuedConnection);
 
     connect(parent, &DockPanel::rootObjectChanged, this, &DockHelper::initAreas);
-    connect(parent, &DockPanel::showInPrimaryChanged, this, &DockHelper::updateAllDockWakeArea);
-    connect(parent, &DockPanel::dockScreenChanged, this, &DockHelper::updateAllDockWakeArea);
+    connect(parent, &DockPanel::policyChanged, this, &DockHelper::initAreas);
+    connect(parent, &DockPanel::dockScreenChanged, this, &DockHelper::initAreas);
+    connect(parent, &DockPanel::aboutToRemove, this, [this] {
+        m_retiring = true;
+        qApp->removeEventFilter(this);
+        m_showTimer->stop();
+        m_hideTimer->stop();
+        clearAreas();
+    });
     connect(parent, &DockPanel::hideStateChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::hideModeChanged, m_hideTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(parent, &DockPanel::hideModeChanged, m_showTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
@@ -118,6 +126,7 @@ bool DockHelper::eventFilter(QObject *watched, QEvent *event)
         if (window->transientParent() != NULL && 
             topTransientParent == parent()->rootObject()) {
             m_transientChildShows.insert(window, true);
+            ++m_edgeGeneration;
             if (m_hideTimer->isActive()) {
                 m_hideTimer->stop();
             }
@@ -142,20 +151,16 @@ bool DockHelper::eventFilter(QObject *watched, QEvent *event)
 
 bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
 {
-    auto isDockAllowedShownOnThisScreen = [this, screen]() -> bool {
-        return (parent()->showInPrimary() && screen == qApp->primaryScreen()) || !parent()->showInPrimary();
-    };
-
-    auto isDockShownThisScreen = [this, screen]() -> bool {
-        return parent()->dockScreen() == screen && parent()->hideState() == Show;
-    };
-
-    return (isDockAllowedShownOnThisScreen() && !isDockShownThisScreen());
+    if (m_retiring || !parent()->dockScreen())
+        return false;
+    return screen == parent()->dockScreen() ? parent()->hideState() != Show
+                                            : parent()->dockDisplayScope() == 1;
 }
 
 void DockHelper::enterScreen(QScreen *screen)
 {
-    if (!screen)
+    const auto generation = ++m_edgeGeneration;
+    if (!screen || !wakeUpAreaNeedShowOnThisScreen(screen))
         return;
 
     auto nowScreen = parent()->dockScreen();
@@ -176,11 +181,13 @@ void DockHelper::enterScreen(QScreen *screen)
     }
 
     QPointer<QScreen> targetScreen(screen);
-    QTimer::singleShot(200, this, [this, targetScreen]() {
-        if (!targetScreen || !qApp->screens().contains(targetScreen))
+    QTimer::singleShot(200, this, [this, targetScreen, generation]() {
+        if (generation != m_edgeGeneration || !targetScreen || !qApp->screens().contains(targetScreen)
+            || !wakeUpAreaNeedShowOnThisScreen(targetScreen) || parent()->contextDragging()
+            || m_previewShown || !m_transientChildShows.isEmpty())
             return;
 
-        parent()->setDockScreen(targetScreen);
+        parent()->followScreen(targetScreen);
         parent()->setHideState(Show);
         parent()->restoreWindowIfNeeded();
         updateAllDockWakeArea();
@@ -189,6 +196,7 @@ void DockHelper::enterScreen(QScreen *screen)
 
 void DockHelper::leaveScreen()
 {
+    ++m_edgeGeneration;
     m_hideTimer->start();
 }
 
@@ -313,27 +321,30 @@ DockPanel* DockHelper::parent()
     return static_cast<DockPanel *>(QObject::parent());
 }
 
+void DockHelper::clearAreas()
+{
+    ++m_edgeGeneration;
+    const auto areas = std::exchange(m_areas, {});
+    qApp->disconnect(this);
+    for (auto area : areas)
+        destroyArea(area);
+}
+
 void DockHelper::initAreas()
 {
-    // clear old area
-    for (auto area : m_areas) {
-        area->close();
-        delete area;
-    }
-
-    m_areas.clear();
-    qApp->disconnect(this);
-
-    if (!parent()->rootObject())
+    clearAreas();
+    if (m_retiring || !parent()->rootObject() || !parent()->dockScreen())
         return;
 
     // init areas
     for (auto screen : qApp->screens()) {
+        if (parent()->dockDisplayScope() != 1 && screen != parent()->dockScreen())
+            continue;
         m_areas.insert(screen, createArea(screen));
     }
 
     connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *screen) {
-        if (m_areas.contains(screen))
+        if (m_areas.contains(screen) || (parent()->dockDisplayScope() != 1 && screen != parent()->dockScreen()))
             return;
         m_areas.insert(screen, createArea(screen));
         updateAllDockWakeArea();

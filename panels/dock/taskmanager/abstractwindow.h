@@ -4,6 +4,9 @@
 
 #pragma once
 
+#include <QScreen>
+#include <QGuiApplication>
+
 #include <QWindow>
 #include <QString>
 #include <QObject>
@@ -44,6 +47,19 @@ public:
     virtual void killClient() = 0;
     virtual void setWindowIconGeometry(const QWindow* baseWindow, const QRect& gemeotry) = 0;
 
+    QScreen *ownerScreen()
+    {
+        const auto screens = qGuiApp->screens();
+        const auto candidates = isMinimized() ? QList<QScreen *>() : visibleOutputs();
+        if (screens.contains(m_owner) && (candidates.isEmpty() || candidates.contains(m_owner)))
+            return m_owner;
+        m_owner = qGuiApp->primaryScreen();
+        if (!candidates.isEmpty() && !candidates.contains(m_owner))
+            m_owner = candidates.first();
+        return m_owner;
+    }
+    virtual QList<QScreen *> visibleOutputs() const { return {}; }
+
     void setAppItem(QPointer<AppItem> item) {m_appitem = item;}
     QPointer<AppItem> getAppItem() {return m_appitem;}
 
@@ -59,9 +75,11 @@ protected:
     AbstractWindow(QObject *parent = nullptr) : QObject(parent) {}
 
 private:
+    QPointer<QScreen> m_owner;
     QPointer<AppItem> m_appitem;
 
 Q_SIGNALS:
+    void outputsChanged();
     void pidChanged();
     void identityChanged();
     void iconChanged();

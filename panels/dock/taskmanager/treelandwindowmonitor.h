@@ -38,6 +38,7 @@ class TreeLandWindowMonitor : public AbstractWindowMonitor
 public:
     explicit TreeLandWindowMonitor(QObject *panel, QObject *parent = nullptr);
     ~TreeLandWindowMonitor() override;
+    void setPreviewPanel(QObject *panel) { m_panel = panel; }
     virtual void start() override;
     virtual void stop() override;
     virtual void clear() override;

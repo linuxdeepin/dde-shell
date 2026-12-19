@@ -67,19 +67,30 @@ signals:
     void visualItemCountChanged(int);
     void visualItemSizeChanged();
 
-private:
+    // QML creates one layout for each panel. Keep the legacy singleton API.
+public:
     explicit TrayItemPositionManager(QObject *parent = nullptr);
+
+private:
 
     void updateVisualSize();
 
-    Qt::Orientation m_orientation;
+    Qt::Orientation m_orientation = Qt::Horizontal;
     QSize m_visualSize;
-    int m_dockHeight;
-    int m_visualItemCount;
+    int m_dockHeight = 0;
+    int m_visualItemCount = 0;
     QList<QSize> m_registeredItemsSize;
     QSize m_itemVisualSize;
     int m_itemSpacing;
     int m_itemPadding;
+};
+
+class TrayLayout : public TrayItemPositionManager
+{
+    Q_OBJECT
+    QML_ELEMENT
+public:
+    explicit TrayLayout(QObject *parent = nullptr) : TrayItemPositionManager(parent) {}
 };
 
 }

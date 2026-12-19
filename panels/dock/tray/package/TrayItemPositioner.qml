@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import org.deepin.ds 1.0
 import QtQuick
 import QtQuick.Controls
 import org.deepin.ds.dock.tray 1.0 as DDT
@@ -35,13 +36,14 @@ Control {
         }
     }
 
-    DDT.TrayItemPositionRegister.visualIndex: (model.sectionType !== "stashed") ? model.visualIndex : -1
+    DDT.TrayItemPositionRegister.manager: trayLayout
+    DDT.TrayItemPositionRegister.visualIndex: !Panel.showTray ? index : (model.sectionType !== "stashed") ? model.visualIndex : -1
     DDT.TrayItemPositionRegister.visualSize: (model.sectionType !== "stashed") ? Qt.size(width, height) : Qt.size(0, 0)
     DDT.TrayItemPositionRegister.surfaceId: model.surfaceId
     DDT.TrayItemPositionRegister.sectionType: model.sectionType
 
-    width: visualSize.width !== 0 ? visualSize.width : DDT.TrayItemPositionManager.itemVisualSize.width
-    height: visualSize.height !== 0 ? visualSize.height : DDT.TrayItemPositionManager.itemVisualSize.height
+    width: visualSize.width !== 0 ? visualSize.width : trayLayout.itemVisualSize.width
+    height: visualSize.height !== 0 ? visualSize.height : trayLayout.itemVisualSize.height
 
     x: visualPosition.x
     y: visualPosition.y

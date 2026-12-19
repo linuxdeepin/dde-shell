@@ -110,6 +110,7 @@ private:
 
 private:
     friend class X11DockHelper;
+    bool m_open = false;
     xcb_window_t m_triggerWindow;
     xcb_window_t m_rootWindow;
     xcb_connection_t *m_connection;

@@ -35,6 +35,7 @@ Q_SIGNALS:
 
 protected:
     DockPanel *parent();
+    void clearAreas();
     [[nodiscard]] virtual DockWakeUpArea *createArea(QScreen *screen) = 0;
     virtual void destroyArea(DockWakeUpArea *area) = 0;
 
@@ -55,6 +56,8 @@ private:
     void initAreas();
 
 private:
+    bool m_retiring = false;
+    quint64 m_edgeGeneration = 0;
     bool m_inMultitaskView = false;
     bool m_previewShown = false;
     QHash<QScreen *, DockWakeUpArea *> m_areas;

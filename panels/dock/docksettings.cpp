@@ -27,6 +27,9 @@ const static QString keyIndicatorStyle          = "Indicator_Style";
 const static QString keyPluginsVisible           = "Plugins_Visible";
 const static QString keyCardCurrent              = "cardCurrent";
 const static QString keyShowInPrimary           = "Show_In_Primary";
+const static QString keyScope = "Dock_Display_Scope";
+const static QString keyApps = "App_Display_Scope";
+const static QString keyPluginsOnAll = "Show_Right_Plugins_On_All";
 const static QString keyLocked                  = "Locked";
 const static QString keyEnableContextMenu       = "enableContextMenu";
 const static QString keyEnableFashionMode       = "enableFashionMode";
@@ -189,7 +192,7 @@ void DockSettings::init()
         m_style = string2IndicatorStyle(m_dockConfig->value(keyIndicatorStyle).toString());
         m_pluginsVisible = m_dockConfig->value(keyPluginsVisible).toMap();
         m_cardCurrent = m_dockConfig->value(keyCardCurrent).toString();
-        m_showInPrimary = m_dockConfig->value(keyShowInPrimary).toBool();
+        refreshPolicy();
         m_locked = m_dockConfig->value(keyLocked).toBool();
         m_contextMenuEnabled = m_dockConfig->value(keyEnableContextMenu, true).toBool();
         m_fashionModeEnabled = m_dockConfig->value(keyEnableFashionMode, true).toBool();
@@ -233,11 +236,12 @@ void DockSettings::init()
                 // write the value we have just read back to the config.
                 m_cardCurrent = cardCurrent;
                 Q_EMIT cardCurrentChanged(m_cardCurrent);
-            } else if (keyShowInPrimary == key) {
-                auto showInPrimary = m_dockConfig->value(keyShowInPrimary).toBool();
-                if (showInPrimary == m_showInPrimary) return;
-                m_showInPrimary = showInPrimary;
-                Q_EMIT showInPrimaryChanged(m_showInPrimary);
+            } else if (key == keyShowInPrimary || key == keyScope || key == keyApps
+                       || key == keyPluginsOnAll || m_flags.contains(key)) {
+                if (!m_refreshPending) {
+                    m_refreshPending = true;
+                    QTimer::singleShot(0, this, &DockSettings::refreshPolicy);
+                }
             } else if (keyLocked == key) {
                 auto locked = m_dockConfig->value(keyLocked).toBool();
                 if (locked == m_locked) return;
@@ -364,19 +368,75 @@ void DockSettings::setCardCurrent(const QString &cardCurrent)
     m_cardCurrentWriteTimer->start();
 }
 
-void DockSettings::setShowInPrimary(bool newShowInPrimary)
+bool DockSettings::policyFlag(const QString &key) const
 {
-    if (m_showInPrimary == newShowInPrimary) {
-        return;
+    return m_flags.value(key, true).toBool();
+}
+
+void DockSettings::refreshPolicy()
+{
+    m_refreshPending = false;
+    const bool wasPrimary = showInPrimary();
+    const int scope = m_dockConfig->isDefaultValue(keyScope)
+        ? (m_dockConfig->value(keyShowInPrimary, true).toBool() ? 0 : 1)
+        : m_dockConfig->value(keyScope).toInt();
+    const int apps = m_dockConfig->value(keyApps, 0).toInt();
+    const bool plugins = m_dockConfig->value(keyPluginsOnAll, true).toBool();
+    QVariantMap flags;
+    for (const auto &key : {keyScope, keyApps, keyPluginsOnAll}) {
+        for (const auto &suffix : {"_Visible", "_Enabled"})
+            flags.insert(key + suffix, m_dockConfig->value(key + suffix, true));
     }
-    m_showInPrimary = newShowInPrimary;
-    m_dockConfig->setValue(keyShowInPrimary, m_showInPrimary);
-    Q_EMIT showInPrimaryChanged(m_showInPrimary);
+    if (scope == m_scope && apps == m_apps && plugins == m_pluginsOnAll && flags == m_flags)
+        return;
+    if (scope >= 0 && scope <= 2)
+        m_scope = scope;
+    if (apps >= 0 && apps <= 2)
+        m_apps = apps;
+    m_pluginsOnAll = plugins;
+    m_flags = flags;
+    if (wasPrimary != showInPrimary())
+        Q_EMIT showInPrimaryChanged(showInPrimary());
+    Q_EMIT policyChanged();
+}
+
+void DockSettings::setDockDisplayScope(int scope)
+{
+    if (scope < 0 || scope > 2 || !m_dockConfig || !m_dockConfig->isValid()
+        || !policyFlag(keyScope + "_Enabled") || !policyFlag(keyScope + "_Visible"))
+        return;
+    if (scope != 2)
+        m_dockConfig->setValue(keyShowInPrimary, scope == 0);
+    m_dockConfig->setValue(keyScope, scope);
+    refreshPolicy();
+}
+
+void DockSettings::setAppDisplayScope(int scope)
+{
+    if (scope >= 0 && scope <= 2 && m_dockConfig && m_dockConfig->isValid()
+        && policyFlag(keyApps + "_Enabled") && policyFlag(keyApps + "_Visible")) {
+        m_dockConfig->setValue(keyApps, scope);
+        refreshPolicy();
+    }
+}
+
+void DockSettings::setShowRightPluginsOnAll(bool enabled)
+{
+    if (m_dockConfig && m_dockConfig->isValid() && policyFlag(keyPluginsOnAll + "_Enabled")
+        && policyFlag(keyPluginsOnAll + "_Visible")) {
+        m_dockConfig->setValue(keyPluginsOnAll, enabled);
+        refreshPolicy();
+    }
+}
+
+void DockSettings::setShowInPrimary(bool primary)
+{
+    setDockDisplayScope(primary ? 0 : 1);
 }
 
 bool DockSettings::showInPrimary() const
 {
-    return m_showInPrimary;
+    return m_scope == 0;
 }
 
 bool DockSettings::locked() const

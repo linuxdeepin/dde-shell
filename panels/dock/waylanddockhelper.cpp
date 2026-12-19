@@ -165,6 +165,7 @@ WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
 
 WaylandDockHelper::~WaylandDockHelper()
 {
+    clearAreas();
     resetDockPreview();
 }
 
@@ -428,12 +429,13 @@ bool WaylandDockHelper::moveXEmbedWindow(uint32_t wid, double dx, double dy, QQu
         return true;
     }
 
-    struct CallbackData { uint32_t wid; WaylandDockHelper *helper; };
+    struct CallbackData { uint32_t wid; QPointer<WaylandDockHelper> helper; };
     static struct wl_callback_listener s_callbackListener = {
         .done = [](void *data, wl_callback *callback, uint32_t callback_data) {
             auto *d = static_cast<CallbackData *>(data);
             bool success = (callback_data == 0);
-            Q_EMIT d->helper->xembedWindowMoveResult(d->wid, success);
+            if (d->helper)
+                Q_EMIT d->helper->xembedWindowMoveResult(d->wid, success);
             wl_callback_destroy(callback);
             delete d;
         }

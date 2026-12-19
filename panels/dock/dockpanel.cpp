@@ -3,18 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "dockpanel.h"
+#include <QDBusConnection>
 #include "constants.h"
-#include "dockadaptor.h"
+#include "dockservice.h"
 #include "docksettings.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
 #include "x11dockhelper.h"
-
-// for old api compatible
-#include "dockdbusproxy.h"
-#include "dockfrontadaptor.h"
-#include "dockdaemonadaptor.h"
 
 #include <DGuiApplicationHelper>
 #include <QEnterEvent>
@@ -70,23 +66,44 @@ DockPanel::DockPanel(QObject *parent)
     connect(this, &DockPanel::hideStateChanged, this, &DockPanel::syncSpotlightTracking);
     connect(this, &DockPanel::rootObjectChanged, this, &DockPanel::syncSpotlightTracking);
 
-    // The org.deepin.dde.Dock1 service name is used as the readiness flag of the
-    // Type=dbus systemd unit (dde-shell@DDE.service). It must only be acquired
-    // after the QML DockCompositor is created, so that tray plugin loader
-    // services ordered After=dde-shell@DDE.service can rely on it being safe
-    // to connect to the dockplugin Wayland socket.
     connect(this, &DockPanel::compositorReadyChanged, this, [this] {
-        if (!m_compositorReady) return;
-        if (!QDBusConnection::sessionBus().registerService("org.deepin.dde.Dock1")) {
-            qCWarning(dockLog) << "Failed to register org.deepin.dde.Dock1 after compositor ready";
-        }
+        if (m_compositorReady)
+            static_cast<DockService *>(service())->compositorReady();
     });
 }
 
 bool DockPanel::load()
 {
-    DPanel::load();
-    return true;
+    if (!DPanel::load())
+        return false;
+    auto dock = qobject_cast<DockService *>(service());
+    if (!dock)
+        return false;
+    connect(dock, &DockService::policyChanged, this, &DockPanel::policyChanged);
+    connect(dock, &DockService::outputsChanged, this, &DockPanel::updateDockScreen);
+    connect(this, &DApplet::appletDataChanged, this, &DockPanel::updateDockScreen);
+    connect(this, &DApplet::aboutToRemove, this, [this] {
+        m_retiring = true;
+        Q_EMIT requestClosePopup();
+        setDockScreen(nullptr);
+        if (window())
+            window()->hide();
+    });
+    updateDockScreen();
+    return m_dockScreen;
+}
+
+int DockPanel::dockDisplayScope() const { return SETTINGS->dockDisplayScope(); }
+int DockPanel::appDisplayScope() const { return multiple() ? SETTINGS->appDisplayScope() : 0; }
+bool DockPanel::primary() const { return appletData().value("Primary").toBool(); }
+bool DockPanel::multiple() const { return static_cast<DockService *>(service())->multiple(); }
+bool DockPanel::compatibility() const { return !m_retiring && (id() == "single" || primary()); }
+bool DockPanel::showTray() const { return !multiple() || primary() || SETTINGS->showRightPluginsOnAll(); }
+
+void DockPanel::followScreen(QScreen *screen)
+{
+    if (!m_retiring && id() == "single")
+        static_cast<DockService *>(service())->follow(screen);
 }
 
 bool DockPanel::init()
@@ -104,24 +121,7 @@ bool DockPanel::init()
         SETTINGS->setPosition(Position::Bottom);
     }
 
-    DockAdaptor* adaptor = new DockAdaptor(this);
-    Q_UNUSED(adaptor)
-    QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/ds/Dock", "org.deepin.ds.Dock", this);
-
-    // for old api compatible
-    DockDBusProxy* proxy = new DockDBusProxy(this);
-    DockFrontAdaptor* dockFrontAdaptor = new DockFrontAdaptor(proxy);
-    Q_UNUSED(dockFrontAdaptor)
-    // NOTE: the object is exported here, but the org.deepin.dde.Dock1 service
-    // name is only acquired once the compositor is ready, see the constructor.
-    // It is the BusName of the Type=dbus unit dde-shell@DDE.service and thus
-    // defines when systemd considers the dock started.
-    QDBusConnection::sessionBus().registerObject("/org/deepin/dde/Dock1", "org.deepin.dde.Dock1", proxy);
-
-    DockDaemonAdaptor* dockDaemonAdaptor = new DockDaemonAdaptor(proxy);
-    QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/dde/daemon/Dock1", "org.deepin.dde.daemon.Dock1", proxy);
+    static_cast<DockService *>(service())->panelReady(this);
     connect(this, &DockPanel::rootObjectChanged, this, [this]() {
         connect(window(), &QWindow::screenChanged, this, [=] {
             if (!window())
@@ -140,8 +140,6 @@ bool DockPanel::init()
                 } else {
                     onWindowGeometryChanged();
                 }
-            }else {
-                setDockScreen(window()->screen());
             }
         });
     });
@@ -149,24 +147,14 @@ bool DockPanel::init()
         if (hideMode() == KeepShowing)
             setHideState(Show);
     });
-    connect(SETTINGS, &DockSettings::positionChanged, this, [this, dockDaemonAdaptor](){
+    connect(SETTINGS, &DockSettings::positionChanged, this, [this](){
         Q_EMIT positionChanged(position());
         Q_EMIT fashionModeChanged();
-        Q_EMIT dockDaemonAdaptor->PositionChanged(position());
-        Q_EMIT dockDaemonAdaptor->FrontendWindowRectChanged(frontendWindowRect());
-
         QMetaObject::invokeMethod(this,[this](){
             Q_EMIT onWindowGeometryChanged();
         });
     });
-    connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, [this, dockDaemonAdaptor]() {
-        if (showInPrimary())
-            updateDockScreen();
-        Q_EMIT dockDaemonAdaptor->FrontendWindowRectChanged(frontendWindowRect());
-        Q_EMIT showInPrimaryChanged(showInPrimary());
-    });
-
-    connect(this, &DockPanel::frontendWindowRectChanged, dockDaemonAdaptor, &DockDaemonAdaptor::FrontendWindowRectChanged);
+    connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, &DockPanel::showInPrimaryChanged);
     connect(SETTINGS, &DockSettings::dockSizeChanged, this, &DockPanel::dockSizeChanged);
     connect(SETTINGS, &DockSettings::hideModeChanged, this, &DockPanel::hideModeChanged);
     connect(SETTINGS, &DockSettings::itemAlignmentChanged, this, &DockPanel::itemAlignmentChanged);
@@ -201,21 +189,6 @@ bool DockPanel::init()
     });
     connect(SETTINGS, &DockSettings::cardCurrentChanged, this, &DockPanel::cardCurrentChanged);
 
-    connect(SETTINGS, &DockSettings::dockSizeChanged, this, [this, dockDaemonAdaptor](){
-        Q_EMIT dockDaemonAdaptor->WindowSizeEfficientChanged(dockSize());
-        Q_EMIT dockDaemonAdaptor->WindowSizeFashionChanged(dockSize());
-        Q_EMIT dockDaemonAdaptor->FrontendWindowRectChanged(frontendWindowRect());
-    });
-    connect(SETTINGS, &DockSettings::hideModeChanged, this, [this, dockDaemonAdaptor](){
-        Q_EMIT dockDaemonAdaptor->HideModeChanged(hideMode());
-    });
-    connect(SETTINGS, &DockSettings::itemAlignmentChanged, this, [this, dockDaemonAdaptor](){
-        Q_EMIT dockDaemonAdaptor->DisplayModeChanged(itemAlignment());
-    });
-    connect(SETTINGS, &DockSettings::lockedChanged, this, [this, dockDaemonAdaptor](){
-        Q_EMIT dockDaemonAdaptor->LockedChanged(locked());
-    });
-
     DPanel::init();
 
     QObject::connect(this, &DApplet::rootObjectChanged, this, [this]() {
@@ -228,15 +201,7 @@ bool DockPanel::init()
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
             QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged);
-            if (showInPrimary())
-                updateDockScreen();
-            else {
-                m_dockScreen = window()->screen();
-            }
-            // 监听屏幕几何信息变化，当主屏位置变化时重新计算 frontendWindowRect
-            if (auto screen = window()->screen()) {
-                connect(screen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
-            }
+            updateDockScreen();
             rootObject()->installEventFilter(this);
             Q_EMIT devicePixelRatioChanged(window()->devicePixelRatio());
         }
@@ -262,13 +227,8 @@ bool DockPanel::init()
         m_helper = new X11DockHelper(this);
     }
 
-    QMetaObject::invokeMethod(this, [this, dockDaemonAdaptor]() {
-        Q_EMIT dockDaemonAdaptor->FrontendWindowRectChanged(frontendWindowRect());
-    });
-
     // TODO: get launchpad status from applet not dbus
     QDBusConnection::sessionBus().connect("org.deepin.dde.Launcher1", "/org/deepin/dde/Launcher1", "org.deepin.dde.Launcher1", "VisibleChanged", this, SLOT(launcherVisibleChanged(bool)));
-    connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::onPrimaryScreenChanged, Qt::UniqueConnection);
     connect(qApp, &QGuiApplication::screenRemoved, this, &DockPanel::onScreenRemoved, Qt::UniqueConnection);
 
     return true;
@@ -430,6 +390,8 @@ void DockPanel::setIndicatorStyle(const IndicatorStyle& style)
 
 void DockPanel::onWindowGeometryChanged()
 {
+    if (!window() || !m_dockScreen || window()->screen() != m_dockScreen)
+        return;
     setFrontendWindowRect(0, 0);
     Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
     Q_EMIT geometryChanged(geometry());
@@ -534,7 +496,7 @@ void DockPanel::restoreWindowIfNeeded()
     if (!m_dockScreen || win->screen() != m_dockScreen)
         return;
 
-    if (!isValidWaylandScreen(m_dockScreen))
+    if (!isUsableScreen(m_dockScreen))
         return;
 
     win->show();
@@ -542,46 +504,25 @@ void DockPanel::restoreWindowIfNeeded()
 
 void DockPanel::updateDockScreen()
 {
-    auto *win = window();
-    if (!win)
+    if (m_retiring)
         return;
-
-    setDockScreen(qApp->primaryScreen());
+    auto dock = static_cast<DockService *>(service());
+    auto *screen = dock->screenFor(appletData().value("OutputId").toString());
+    setDockScreen(screen);
+    if (screen && window() && window()->screen() != screen)
+        window()->setScreen(screen);
+    Q_EMIT policyChanged();
     restoreWindowIfNeeded();
-}
-
-void DockPanel::onPrimaryScreenChanged()
-{
-    if (!window())
-        return;
-
-    if (showInPrimary() || !isUsableScreen(m_dockScreen)) {
-        setDockScreen(qApp->primaryScreen());
-        restoreWindowIfNeeded();
-    }
 }
 
 void DockPanel::onScreenRemoved(QScreen *screen)
 {
-    if (!window())
+    if (m_dockScreen && m_dockScreen != screen)
         return;
-
-    if (m_dockScreen && m_dockScreen != screen && isUsableScreen(m_dockScreen))
-        return;
-
-    QScreen *fallback = qApp->primaryScreen();
-    if (!fallback || fallback == screen) {
-        fallback = nullptr;
-        for (QScreen *candidate : qApp->screens()) {
-            if (candidate && candidate != screen) {
-                fallback = candidate;
-                break;
-            }
-        }
-    }
-
-    setDockScreen(fallback);
-    restoreWindowIfNeeded();
+    Q_EMIT requestClosePopup();
+    setDockScreen(nullptr);
+    if (window())
+        window()->hide();
 }
 
 bool DockPanel::showInPrimary() const
@@ -591,8 +532,6 @@ bool DockPanel::showInPrimary() const
 
 void DockPanel::setShowInPrimary(bool newShowInPrimary)
 {
-    if (SETTINGS->showInPrimary() == newShowInPrimary)
-        return;
     SETTINGS->setShowInPrimary(newShowInPrimary);
 }
 
@@ -616,7 +555,7 @@ void DockPanel::setLocked(bool newLocked)
     SETTINGS->setLocked(newLocked);
 }
 
-D_APPLET_CLASS(DockPanel)
+D_APPLET_SERVICE(DockService, DockPanel)
 
 void DockPanel::setHideState(HideState newHideState)
 {
@@ -635,7 +574,11 @@ void DockPanel::setDockScreen(QScreen *screen)
 {
     if (m_dockScreen == screen)
         return;
+    disconnect(m_screenGeometry);
     m_dockScreen = screen;
+    m_frontendWindowRect = {};
+    if (screen)
+        m_screenGeometry = connect(screen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
     if (auto *win = window(); win && m_dockScreen && win->screen() != m_dockScreen)
         win->setScreen(m_dockScreen);
     Q_EMIT dockScreenChanged(m_dockScreen);

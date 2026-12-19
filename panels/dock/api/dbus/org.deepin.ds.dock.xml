@@ -7,6 +7,15 @@
         </property>
         <property access="readwrite" type="i" name="position"/>
         <property access="readwrite" type="b" name="showInPrimary"/>
+        <property access="readwrite" type="i" name="dockDisplayScope"/>
+        <property access="read" type="b" name="dockDisplayScopeVisible"/>
+        <property access="read" type="b" name="dockDisplayScopeEnabled"/>
+        <property access="readwrite" type="i" name="appDisplayScope"/>
+        <property access="read" type="b" name="appDisplayScopeVisible"/>
+        <property access="read" type="b" name="appDisplayScopeEnabled"/>
+        <property access="readwrite" type="b" name="showRightPluginsOnAll"/>
+        <property access="read" type="b" name="showRightPluginsOnAllVisible"/>
+        <property access="read" type="b" name="showRightPluginsOnAllEnabled"/>
         <method name="callShow"/>
         <method name="ReloadPlugins"/>
     </interface>

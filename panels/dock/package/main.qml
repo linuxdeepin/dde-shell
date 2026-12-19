@@ -1156,6 +1156,52 @@ Window {
         when: DockCompositor.compositor.created
     }
 
+    // The plugin protocol has a single set of dock properties. Transfer
+    // ownership when the primary output changes, without restoring stale values.
+    Binding {
+        target: DockCompositor
+        when: Panel.compatibility
+        restoreMode: Binding.RestoreNone
+        property: "dockColorTheme"
+        value: Panel.colorTheme
+    }
+    Binding {
+        target: DockCompositor
+        when: Panel.compatibility
+        restoreMode: Binding.RestoreNone
+        property: "dockPosition"
+        value: dock.positionForAnimation
+    }
+    Binding {
+        target: DockCompositor
+        when: Panel.compatibility
+        restoreMode: Binding.RestoreNone
+        property: "dockSize"
+        value: Qt.size(Math.round(dockContainer.width * Panel.devicePixelRatio),
+                       Math.round(dockContainer.height * Panel.devicePixelRatio))
+    }
+    Binding {
+        target: DockCompositor
+        when: Panel.compatibility
+        restoreMode: Binding.RestoreNone
+        property: "fashionMode"
+        value: dock.fashionDock.enabled
+    }
+    Binding {
+        target: DockCompositor
+        when: Panel.compatibility
+        restoreMode: Binding.RestoreNone
+        property: "panelScale"
+        value: Panel.devicePixelRatio
+    }
+    Binding {
+        target: DockCompositor
+        when: Panel.compatibility
+        restoreMode: Binding.RestoreNone
+        property: "moveXEmbedWindowHandler"
+        value: (wid, dx, dy, anchorWindow) => Panel.moveXEmbedWindow(wid, dx, dy, anchorWindow)
+    }
+
     Component.onCompleted: {
         Panel.toolTipWindow.D.DWindow.themeType = Qt.binding(function(){
             return Panel.colorTheme
@@ -1164,36 +1210,6 @@ Window {
         Panel.popupWindow.D.DWindow.themeType = Qt.binding(function(){
             return Panel.colorTheme
         })
-
-        DockCompositor.dockColorTheme = Qt.binding(function(){
-            return Panel.colorTheme
-        })
-
-        DockCompositor.dockPosition = Qt.binding(function(){
-            return dock.positionForAnimation
-        })
-
-        DockCompositor.dockSize = Qt.binding(function(){
-            // The Wayland window shrinks during animations, but applets keep their full layout size.
-            const scale = Panel.devicePixelRatio
-            return Qt.size(Math.round(dockContainer.width * scale), Math.round(dockContainer.height * scale))
-        })
-
-        // 插件需要知道任务栏是否处于时尚模式，例如时间日期插件在时尚模式下
-        // 把时间和日期并排显示成一行
-        DockCompositor.fashionMode = Qt.binding(function(){
-            return dock.fashionDock.enabled
-        })
-
-        DockCompositor.panelScale = Qt.binding(function(){
-            return Panel.devicePixelRatio
-        })
-
-        DockCompositor.moveXEmbedWindowHandler = function(wid, dx, dy, anchorWindow) {
-            return Panel.moveXEmbedWindow(wid, dx, dy, anchorWindow)
-            // If true: result arrives asynchronously via Panel.xembedWindowMoveResult signal
-            // If false: pre-check failed, caller should notify failure immediately
-        }
 
         Panel.xembedWindowMoveResult.connect(function(wid, success) {
             DockCompositor.notifyXEmbedWindowMoveResult(wid, success)

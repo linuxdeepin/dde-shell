@@ -22,6 +22,7 @@
   * it will forward old dbus call to new implementation
   */
 namespace dock {
+class DockService;
 class DockDBusProxy final: public QObject, public QDBusContext
 {
     Q_OBJECT
@@ -39,7 +40,8 @@ class DockDBusProxy final: public QObject, public QDBusContext
 
 
 public:
-    DockDBusProxy(DockPanel* parent = nullptr);
+    explicit DockDBusProxy(DockService *service);
+    void observe(DockPanel *panel);
 
     void setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible);
     void setPluginVisible(const QString &pluginName, bool visible);
@@ -87,10 +89,10 @@ Q_SIGNALS:
     void pluginsChanged();
 
 private:
-    DockPanel* parent() const;
+    DockService *m_service;
     QObject *trayApplet();
     QString getAppID(const QString &desktopfile);
-    void updateDockPluginsVisible(const QVariantMap &pluginsVisible);
+    void updateDockPluginsVisible(DockPanel *panel, const QVariantMap &pluginsVisible);
     void logInitialPluginState();
     void logCurrentVisiblePluginList(const QString &changedItemKey = QString(), bool changedVisible = true);
 

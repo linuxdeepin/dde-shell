@@ -18,6 +18,8 @@ file(
     dockdbusproxy.cpp
     dockdbusproxy.h
     dockpanel.cpp
+    dockservice.h
+    dockservice.cpp
     dockpanel.h
     docksettings.cpp
     docksettings.h
@@ -46,8 +48,8 @@ qt_add_dbus_adaptor(dock_panel_sources
 # dock dbus api
 qt_add_dbus_adaptor(dock_panel_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/api/dbus/org.deepin.ds.dock.xml
-    dockpanel.h
-    dock::DockPanel
+    dockservice.h
+    dock::DockService
     dockadaptor
     DockAdaptor
 )

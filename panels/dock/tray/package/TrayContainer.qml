@@ -64,6 +64,7 @@ function:
 }
 */
 
+import org.deepin.ds 1.0
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -80,12 +81,12 @@ Item {
     property bool collapsed: false
     property bool isHorizontal: true
 
-    readonly property int itemVisualSize: DDT.TrayItemPositionManager.itemVisualSize.width
-    readonly property int itemSpacing: DDT.TrayItemPositionManager.itemSpacing
-    readonly property int itemPadding: DDT.TrayItemPositionManager.itemPadding
+    readonly property int itemVisualSize: trayLayout.itemVisualSize.width
+    readonly property int itemSpacing: trayLayout.itemSpacing
+    readonly property int itemPadding: trayLayout.itemPadding
 
     property int trayHeight: 50
-    property size containerSize: DDT.TrayItemPositionManager.visualSize
+    property size containerSize: trayLayout.visualSize
     property bool isDragging: DDT.TraySortOrderModel.actionsAlwaysVisible
     property bool animationEnable: true
     readonly property bool sizeAnimationRunning: widthAnimation.running || heightAnimation.running
@@ -151,6 +152,7 @@ Item {
     }
 
     DropArea {
+        enabled: Panel.showTray
         id: dropArea
         anchors.fill: parent
         keys: ["text/x-dde-shell-tray-dnd-surfaceId"]
@@ -178,7 +180,7 @@ Item {
         onPositionChanged: function (dragEvent) {
             let surfaceId = dragEvent.getDataAsString("text/x-dde-shell-tray-dnd-surfaceId")
             let pos = root.isHorizontal ? drag.x : drag.y
-            let dropIdx = DDT.TrayItemPositionManager.itemIndexByPoint(Qt.point(drag.x, drag.y))
+            let dropIdx = trayLayout.itemIndexByPoint(Qt.point(drag.x, drag.y))
             let currentItemIndex = dropIdx.index
             let isBefore = dropIdx.isBefore            
             let isStash = dragEvent.getDataAsString("text/x-dde-shell-tray-dnd-sectionType") === "stashed"
@@ -228,7 +230,7 @@ Item {
         onDropped: function (dropEvent) {
             isDropped = true
             let surfaceId = dropEvent.getDataAsString("text/x-dde-shell-tray-dnd-surfaceId")
-            let dropIdx = DDT.TrayItemPositionManager.itemIndexByPoint(Qt.point(drag.x, drag.y))
+            let dropIdx = trayLayout.itemIndexByPoint(Qt.point(drag.x, drag.y))
             let currentItemIndex = dropIdx.index
             let isBefore = dropIdx.isBefore
             let isStash = dropEvent.getDataAsString("text/x-dde-shell-tray-dnd-sectionType") === "stashed"
@@ -275,22 +277,11 @@ Item {
         }
     }
 
-    // Tray items
+    readonly property int displayCount: items.count
     Repeater {
+        id: items
         anchors.fill: parent
         model: root.model
         delegate: trayItemDelegateChooser
-    }
-
-    Component.onCompleted: {
-        DDT.TrayItemPositionManager.orientation = Qt.binding(function() {
-            return root.isHorizontal ? Qt.Horizontal : Qt.Vertical
-        });
-        DDT.TrayItemPositionManager.visualItemCount = Qt.binding(function() {
-            return root.model.visualItemCount
-        });
-        DDT.TrayItemPositionManager.dockHeight = Qt.binding(function() {
-            return root.trayHeight
-        });
     }
 }

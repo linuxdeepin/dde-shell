@@ -16,6 +16,37 @@ import org.deepin.ds.dock.tray 1.0 as DDT
 AppletItem {
     id: tray
 
+    DDT.TrayLayout {
+        id: trayLayout
+        orientation: tray.useColumnLayout ? Qt.Vertical : Qt.Horizontal
+        dockHeight: trayContainter.trayHeight
+        visualItemCount: Panel.showTray ? DDT.TraySortOrderModel.visualItemCount : trayContainter.displayCount
+    }
+
+    // Keep the clock and UOS AI on a secondary panel with other plugins hidden.
+    // Never write the filtered subset back to the shared order.
+    DDT.SortFilterProxyModel {
+        id: compactTray
+        sourceModel: Panel.showTray ? null : DDT.TraySortOrderModel
+        sortRoleName: "visualIndex"
+        sortOrder: Qt.AscendingOrder
+        filterRowCallback: (row, parent) => {
+            let index = sourceModel.index(row, 0, parent)
+            let id = sourceModel.data(index, DDT.TraySortOrderModel.SurfaceIdRole)
+            return (id === "uosai::uosai" || id.startsWith("datetime::"))
+                && sourceModel.data(index, DDT.TraySortOrderModel.VisibilityRole)
+                && sourceModel.data(index, DDT.TraySortOrderModel.DockVisibleRole)
+        }
+    }
+
+    Connections {
+        target: DDT.TraySortOrderModel
+        function onIsUpdatingChanged(updating) {
+            if (updating && Panel.showTray)
+                trayLayout.clearRegisteredSizes()
+        }
+    }
+
     readonly property int nextAppletSpacing: 6
     property bool useColumnLayout: Panel.rootObject.positionForAnimation % 2
     property int dockOrder: 25
@@ -29,18 +60,6 @@ AppletItem {
         target: Panel.rootObject
         property: "traySizeAnimationRunning"
         value: trayContainter.sizeAnimationRunning
-    }
-
-    Component.onCompleted: {
-        Applet.trayPluginModel = Qt.binding(function () {
-            return DockCompositor.trayPluginSurfaces
-        })
-        Applet.quickPluginModel = Qt.binding(function () {
-            return DockCompositor.quickPluginSurfaces
-        })
-        Applet.fixedPluginModel = Qt.binding(function () {
-            return DockCompositor.fixedPluginSurfaces
-        })
     }
 
     PanelPopup {
@@ -129,6 +148,12 @@ AppletItem {
 
     Connections {
         target: Panel
+        function onPolicyChanged() {
+            if (Panel.compatibility)
+                Qt.callLater(surfaces.onPluginSurfacesUpdated)
+            if (!Panel.showTray)
+                stashedPopup.close()
+        }
         function onContextDraggingChanged() {
             // 拖拽开始时记录面板状态，拖拽结束后据此决定是否自动关闭
             if (Panel.contextDragging) {
@@ -144,13 +169,13 @@ AppletItem {
         Accessible.id: "TrayContainter"
         id: trayContainter
         isHorizontal: !tray.useColumnLayout
-        model: DDT.TraySortOrderModel
+        model: Panel.showTray ? DDT.TraySortOrderModel : compactTray
         collapsed: DDT.TraySortOrderModel.collapsed
         trayHeight: Panel.rootObject.dockSize
         surfaceAcceptor: isTrayPluginPopup
         color: "transparent"
         Component.onCompleted: {
-            DDT.TrayItemPositionManager.layoutHealthCheck(1500)
+            trayLayout.layoutHealthCheck(1500)
         }
         // 拖拽成功移入 stash 时由 TrayContainer 回调（命中 action-show-stash）
         onStashDropSucceeded: function() {
@@ -171,8 +196,15 @@ AppletItem {
     }
 
     Connections {
+        id: surfaces
+        Component.onCompleted: Qt.callLater(onPluginSurfacesUpdated)
         target: DockCompositor
         function onPluginSurfacesUpdated() {
+            if (!Panel.compatibility)
+                return
+            Applet.service.trayPluginModel = DockCompositor.trayPluginSurfaces
+            Applet.service.quickPluginModel = DockCompositor.quickPluginSurfaces
+            Applet.service.fixedPluginModel = DockCompositor.fixedPluginSurfaces
             let surfacesData = []
             for (let i = 0; i < DockCompositor.trayPluginSurfaces.count; i++) {
                 let item = DockCompositor.trayPluginSurfaces.get(i).shellSurface
@@ -205,10 +237,12 @@ AppletItem {
             }
             DDT.TraySortOrderModel.availableSurfaces = surfacesData
             console.log("onPluginSurfacesUpdated", surfacesData.length)
-            Applet.emitPluginsChanged()
+            Applet.service.emitPluginsChanged()
         }
 
         function onRequestShutdown(type) {
+            if (!Panel.compatibility)
+                return
             var shutdown = DS.applet("org.deepin.ds.dde-shutdown")
             if (shutdown) {
                 shutdown.requestShutdown(type)

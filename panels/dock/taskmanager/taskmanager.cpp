@@ -145,27 +145,171 @@ private:
     int m_role;
 };
 
+// Keep the action forwarding chain intact. Grouping and preview both consume
+// this projection, so a split item cannot expose windows from another output.
+class ScreenFilterModel : public QSortFilterProxyModel, public AbstractTaskManagerInterface
+{
+    Q_OBJECT
+public:
+    ScreenFilterModel(QAbstractItemModel *model, AbstractWindowMonitor *monitor, QObject *panel, QObject *parent)
+        : QSortFilterProxyModel(parent), AbstractTaskManagerInterface(this), m_monitor(monitor), m_panel(panel)
+    {
+        setSourceModel(model);
+        connect(panel, SIGNAL(policyChanged()), this, SLOT(refresh()));
+        connect(Settings, &TaskManagerSettings::windowSplitChanged, this, &ScreenFilterModel::refresh);
+        // Adding/removing the last local window changes other rows of the same app.
+        connect(model, &QAbstractItemModel::rowsInserted, this, &ScreenFilterModel::scheduleRefresh);
+        connect(model, &QAbstractItemModel::rowsRemoved, this, &ScreenFilterModel::scheduleRefresh);
+        connect(model, &QAbstractItemModel::dataChanged, this, &ScreenFilterModel::scheduleRefresh);
+    }
+
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (placeholder(mapToSource(index))) {
+            switch (role) {
+            case TaskManager::WindowsRole: return QStringList();
+            case TaskManager::WinIdRole:
+            case TaskManager::WinTitleRole:
+            case TaskManager::WinIconRole: return {};
+            case TaskManager::AttentionRole:
+            case TaskManager::ActiveRole: return false;
+            }
+        }
+        return QSortFilterProxyModel::data(index, role);
+    }
+
+    void requestActivate(const QModelIndex &index) const override
+    {
+        if (placeholder(mapToSource(index)))
+            requestNewInstance(index, {});
+        else
+            AbstractTaskManagerInterface::requestActivate(index);
+    }
+
+    void requestClose(const QModelIndex &index, bool force) const override
+    {
+        if (!placeholder(mapToSource(index)))
+            AbstractTaskManagerInterface::requestClose(index, force);
+    }
+
+    void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &rect, QObject *delegate) const override
+    {
+        auto screen = m_panel->property("dockScreen").value<QScreen *>();
+        auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
+        if (window && (!m_panel->property("multiple").toBool() || window->ownerScreen() == screen))
+            AbstractTaskManagerInterface::requestUpdateWindowIconGeometry(index, rect, delegate);
+    }
+
+public Q_SLOTS:
+    void scheduleRefresh()
+    {
+        if (m_pending || !m_panel->property("appDisplayScope").toInt())
+            return;
+        m_pending = true;
+        QTimer::singleShot(0, this, &ScreenFilterModel::refresh);
+    }
+
+    void refresh()
+    {
+        m_pending = false;
+        invalidate();
+        if (rowCount())
+            Q_EMIT dataChanged(index(0, 0), index(rowCount() - 1, 0));
+    }
+
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override
+    {
+        const auto scope = m_panel->property("appDisplayScope").toInt();
+        const bool primary = m_panel->property("primary").toBool();
+        if (!scope || (primary && scope == 1))
+            return true;
+
+        auto source = sourceModel()->index(row, 0, parent);
+        if (local(source))
+            return true;
+        const bool pinned = primary && source.data(TaskManager::DockedRole).toBool();
+        const bool combined = scope == 1 && !Settings->isWindowSplit();
+        if (!pinned && !combined)
+            return false;
+
+        const auto id = source.data(TaskManager::DesktopIdRole).toString();
+        if (id.isEmpty())
+            return pinned;
+        bool first = true;
+        for (int i = 0; i < sourceModel()->rowCount(); ++i) {
+            const auto other = sourceModel()->index(i, 0);
+            if (other.data(TaskManager::DesktopIdRole).toString() != id)
+                continue;
+            if (local(other))
+                return combined;
+            if (i < row)
+                first = false;
+        }
+        return pinned && first;
+    }
+
+private:
+    bool local(const QModelIndex &index) const
+    {
+        auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
+        return window && window->ownerScreen() == m_panel->property("dockScreen").value<QScreen *>();
+    }
+
+    bool placeholder(const QModelIndex &index) const
+    {
+        return index.isValid() && m_panel->property("appDisplayScope").toInt() == 2
+            && index.data(TaskManager::WinIdRole).toUInt() && !local(index);
+    }
+
+    AbstractWindowMonitor *m_monitor;
+    QObject *m_panel;
+    bool m_pending = false;
+};
+
+TaskManagerService::TaskManagerService(QObject *parent)
+    : DAppletService(parent)
+{
+    qmlRegisterType<TaskOverflowController>("org.deepin.ds.dock.taskmanager", 1, 0, "TaskOverflowController");
+    qmlRegisterType<TextCalculator>("org.deepin.ds.dock.taskmanager", 1, 0, "TextCalculator");
+    qmlRegisterUncreatableType<TextCalculatorAttached>("org.deepin.ds.dock.taskmanager", 1, 0, "TextCalculatorAttached", "TextCalculator Attached");
+
+    connect(Settings, &TaskManagerSettings::windowSplitChanged, this, &TaskManagerService::windowSplitChanged);
+    connect(Settings, &TaskManagerSettings::allowedForceQuitChanged, this, &TaskManagerService::allowedForceQuitChanged);
+}
+
+TaskManagerService::~TaskManagerService() = default;
+
+bool TaskManagerService::windowSplit() const { return Settings->isWindowSplit(); }
+bool TaskManagerService::allowForceQuit() const { return Settings->isAllowedForceQuit(); }
+
+void TaskManagerService::destroy()
+{
+    if (m_registered) {
+        auto bus = QDBusConnection::sessionBus();
+        bus.unregisterObject("/org/deepin/ds/Dock/TaskManager");
+        bus.unregisterService("org.deepin.ds.Dock.TaskManager");
+        m_registered = false;
+    }
+}
+
 TaskManager::TaskManager(QObject *parent)
     : DContainment(parent)
     , AbstractTaskManagerInterface(nullptr)
     , m_folderMenuRegistry(this)
     , m_windowFullscreen(false)
 {
-    qmlRegisterType<TaskOverflowController>("org.deepin.ds.dock.taskmanager", 1, 0, "TaskOverflowController");
-    qmlRegisterType<TextCalculator>("org.deepin.ds.dock.taskmanager", 1, 0, "TextCalculator");
-    qmlRegisterUncreatableType<TextCalculatorAttached>("org.deepin.ds.dock.taskmanager", 1, 0, "TextCalculatorAttached", "TextCalculator Attached");
-
     connect(Settings, &TaskManagerSettings::allowedForceQuitChanged, this, &TaskManager::allowedForceQuitChanged);
     connect(Settings, &TaskManagerSettings::showAttentionAnimationChanged, this, &TaskManager::showAttentionAnimationChanged);
     connect(Settings, &TaskManagerSettings::windowSplitChanged, this, &TaskManager::windowSplitChanged);
     connect(Settings, &TaskManagerSettings::fashionModeChanged, this, &TaskManager::fashionModeChanged);
 }
 
-bool TaskManager::load()
+bool TaskManagerService::load()
 {
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
-        m_windowMonitor.reset(new TreeLandWindowMonitor(parentApplet()));
+        m_windowMonitor.reset(new TreeLandWindowMonitor(nullptr));
     }
 
 #ifdef BUILD_WITH_X11
@@ -174,21 +318,29 @@ bool TaskManager::load()
     }
 #endif
 
-    connect(m_windowMonitor.get(), &AbstractWindowMonitor::windowAdded, this, &TaskManager::handleWindowAdded);
+    if (!m_windowMonitor)
+        return false;
+    connect(m_windowMonitor.get(), &AbstractWindowMonitor::windowAdded, this, &TaskManagerService::handleWindowAdded);
+    new TaskManagerAdaptor(this);
+    auto bus = QDBusConnection::sessionBus();
+    if (bus.isConnected()) {
+        if (!bus.registerService("org.deepin.ds.Dock.TaskManager"))
+            return false;
+        if (!bus.registerObject("/org/deepin/ds/Dock/TaskManager", "org.deepin.ds.Dock.TaskManager", this)) {
+            bus.unregisterService("org.deepin.ds.Dock.TaskManager");
+            return false;
+        }
+        m_registered = true;
+    }
     return true;
 }
 
-bool TaskManager::init()
+bool TaskManagerService::ensureModels()
 {
+    if (m_dockGlobalElementModel)
+        return true;
+
     Settings->logMergeAppModel(!Settings->isWindowSplit());
-
-    auto adaptor = new TaskManagerAdaptor(this);
-    Q_UNUSED(adaptor)
-    QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock.TaskManager");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/ds/Dock/TaskManager", "org.deepin.ds.Dock.TaskManager", this);
-
-    DApplet::init();
-
     DS_NAMESPACE::DAppletBridge bridge("org.deepin.ds.dde-apps");
     BoolFilterModel *leftModel = new BoolFilterModel(m_windowMonitor.data(), m_windowMonitor->roleNames().key("shouldSkip"), this);
     if (auto applet = bridge.applet()) {
@@ -226,26 +378,13 @@ bool TaskManager::init()
 
         m_dockGlobalElementModel = new DockGlobalElementModel(model, m_activeAppModel, this);
         m_dockGlobalElementModel->setApplicationFolderModel(applet->property("appGroupModel").value<QAbstractItemModel *>());
-        m_itemModel = new DockItemModel(m_dockGlobalElementModel, this);
-
-        // 初始化预览代理模型，基于合并后的数据
-        m_hoverPreviewModel = new HoverPreviewProxyModel(this);
-        m_hoverPreviewModel->setSourceModel(m_dockGlobalElementModel);
-
         connect(applet, SIGNAL(appModelReadyChanged(bool)), m_dockGlobalElementModel, SLOT(initDockedElements(bool)));
     }
 
-    connect(m_windowMonitor.data(), &AbstractWindowMonitor::windowFullscreenChanged, this, [this] (bool isFullscreen) {
-        m_windowFullscreen = isFullscreen;
-        emit windowFullscreenChanged(isFullscreen);
-    });
-
-    connect(m_windowMonitor.data(), &AbstractWindowMonitor::previewShouldClear, this, [this]() {
-        // 当预览窗口真正隐藏时，清空过滤条件
-        if (m_hoverPreviewModel) {
-            m_hoverPreviewModel->clearFilter();
-        }
-    });
+    if (!m_dockGlobalElementModel) {
+        delete leftModel;
+        return false;
+    }
 
     // 设置preview opacity
     DS_NAMESPACE::DAppletBridge appearanceBridge("org.deepin.ds.dde-appearance");
@@ -257,6 +396,43 @@ bool TaskManager::init()
     QTimer::singleShot(500, this, [this]() {
         if (m_windowMonitor)
             m_windowMonitor->start();
+    });
+
+    return true;
+}
+
+bool TaskManager::load()
+{
+    auto shared = qobject_cast<TaskManagerService *>(service());
+    if (!shared)
+        return false;
+    m_windowMonitor = shared->m_windowMonitor.data();
+    return DContainment::load();
+}
+
+bool TaskManager::init()
+{
+    auto shared = static_cast<TaskManagerService *>(service());
+    if (!DApplet::init() || !shared->ensureModels())
+        return false;
+
+    m_dockGlobalElementModel = shared->m_dockGlobalElementModel;
+    m_projection = new ScreenFilterModel(m_dockGlobalElementModel, m_windowMonitor, parentApplet(), this);
+    m_itemModel = new DockItemModel(m_projection, this);
+    m_hoverPreviewModel = new HoverPreviewProxyModel(this);
+    m_hoverPreviewModel->setSourceModel(m_projection);
+    connect(shared, &TaskManagerService::outputsChanged, static_cast<ScreenFilterModel *>(m_projection), &ScreenFilterModel::scheduleRefresh);
+    connect(this, &DApplet::aboutToRemove, this, &TaskManager::hideItemPreview);
+    connect(m_windowMonitor, &AbstractWindowMonitor::windowFullscreenChanged, this, [this] (bool isFullscreen) {
+        m_windowFullscreen = isFullscreen;
+        emit windowFullscreenChanged(isFullscreen);
+    });
+
+    connect(m_windowMonitor, &AbstractWindowMonitor::previewShouldClear, this, [this]() {
+        // 当预览窗口真正隐藏时，清空过滤条件
+        if (m_hoverPreviewModel) {
+            m_hoverPreviewModel->clearFilter();
+        }
     });
 
     return true;
@@ -320,6 +496,12 @@ void TaskManager::requestPreview(const QModelIndex &index, QObject *relativePosi
         return;
     }
 
+    auto shared = static_cast<TaskManagerService *>(service());
+    if (shared->m_previewOwner && shared->m_previewOwner != this)
+        shared->m_previewOwner->hideItemPreview();
+    shared->m_previewOwner = this;
+    if (auto monitor = qobject_cast<TreeLandWindowMonitor *>(m_windowMonitor))
+        monitor->setPreviewPanel(parentApplet());
     m_windowMonitor->requestPreview(m_hoverPreviewModel, qobject_cast<QWindow *>(relativePositionItem), previewXoffset, previewYoffset, direction);
 }
 
@@ -328,8 +510,10 @@ void TaskManager::requestWindowsView(const QModelIndexList &indexes) const
     dataModel()->requestWindowsView(indexes);
 }
 
-void TaskManager::handleWindowAdded(QPointer<AbstractWindow> window)
+void TaskManagerService::handleWindowAdded(QPointer<AbstractWindow> window)
 {
+    if (window)
+        connect(window, &AbstractWindow::outputsChanged, this, &TaskManagerService::outputsChanged);
     if (!window || window->shouldSkip() || window->getAppItem() != nullptr) return;
 
     // TODO: remove below code and use use model replaced.
@@ -393,6 +577,10 @@ void TaskManager::dropFilesOnItem(const QString& itemId, const QStringList& urls
 
 void TaskManager::hideItemPreview()
 {
+    auto shared = static_cast<TaskManagerService *>(service());
+    if (!shared || shared->m_previewOwner != this)
+        return;
+    shared->m_previewOwner.clear();
     m_windowMonitor->hideItemPreview();
 }
 
@@ -550,7 +738,8 @@ void TaskManager::activateWindow(uint32_t windowID)
 
 void TaskManager::saveDockElementsOrder(const QStringList &appIds)
 {
-    if (!Settings->dockedApplicationsEnabled())
+    if (!Settings->dockedApplicationsEnabled()
+        || (parentApplet()->property("appDisplayScope").toInt() && !parentApplet()->property("primary").toBool()))
         return;
 
     const QStringList &dockedElements = TaskManagerSettings::instance()->dockedElements();
@@ -570,8 +759,12 @@ void TaskManager::saveDockElementsOrder(const QStringList &appIds)
 
 void TaskManager::moveItem(int from, int to)
 {
-    if (m_dockGlobalElementModel)
-        m_dockGlobalElementModel->moveItem(from, to);
+    if (!m_projection)
+        return;
+    auto source = m_projection->mapToSource(m_projection->index(from, 0));
+    auto destination = m_projection->mapToSource(m_projection->index(to, 0));
+    if (source.isValid() && destination.isValid())
+        m_dockGlobalElementModel->moveItem(source.row(), destination.row());
 }
 
 bool TaskManager::registerFolderMenuProvider(const QString &folderType, QObject *provider)
@@ -635,7 +828,7 @@ int TaskManager::queryTrashCount() const
     return count;
 }
 
-void TaskManager::modifyOpacityChanged()
+void TaskManagerService::modifyOpacityChanged()
 {
     DS_NAMESPACE::DAppletBridge appearanceBridge("org.deepin.ds.dde-appearance");
     auto appearanceApplet = appearanceBridge.applet();
@@ -649,7 +842,7 @@ void TaskManager::modifyOpacityChanged()
     }
 }
 
-D_APPLET_CLASS(TaskManager)
+D_APPLET_SERVICE(TaskManagerService, TaskManager)
 }
 
 #include "taskmanager.moc"

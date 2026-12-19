@@ -66,6 +66,8 @@ Item {
         isOpened: popup.popupVisible
         itemMargins: root.trayItemMargins
         onClicked: function () {
+            DockCompositor.inputWindow = Panel.rootObject
+            DockCompositor.quickPanelOwner = Panel.rootObject
             console.log("show quickpanel")
             popup.DockPanelPositioner.bounding = Qt.binding(function () {
                 var point = panelTrayItem.mapToItem(null, panelTrayItem.width / 2, panelTrayItem.height / 2)
@@ -132,8 +134,14 @@ Item {
 
     Connections {
         target: DockCompositor
+        function onQuickPanelOwnerChanged() {
+            if (popup.popupVisible && DockCompositor.quickPanelOwner !== Panel.rootObject)
+                popup.close()
+        }
         function onPopupCreated(popupSurface)
         {
+            if (!DockCompositor.acceptsPopup(Panel.rootObject, Panel.compatibility))
+                return
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {
                 console.log("popup created", popupSurface.popupType, popupSurface.pluginId)
                 if (!popup.popupVisible) {

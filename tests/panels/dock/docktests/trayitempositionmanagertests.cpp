@@ -14,6 +14,18 @@
 
 using namespace docktray;
 
+TEST(TrayLayout, PanelsKeepSeparateIconSizes)
+{
+    TrayLayout primary;
+    TrayLayout secondary;
+    primary.registerVisualItemSize(0, QSize(24, 24));
+    secondary.registerVisualItemSize(0, QSize(48, 24));
+    EXPECT_EQ(primary.visualItemSize(0), QSize(24, 24));
+    EXPECT_EQ(secondary.visualItemSize(0), QSize(48, 24));
+    primary.clearRegisteredSizes();
+    EXPECT_EQ(secondary.visualItemSize(0), QSize(48, 24));
+}
+
 // Helper: reset singleton to a known state before each test.
 // The singleton persists across tests, so we must clear its mutable state.
 static void resetSingleton()

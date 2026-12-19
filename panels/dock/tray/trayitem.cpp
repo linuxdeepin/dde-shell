@@ -16,18 +16,12 @@ const QString DockQuickPlugins = "Dock_Quick_Plugins";
 
 namespace dock {
 
-TrayItem::TrayItem(QObject *parent)
-    : DApplet(parent)
-{
-
-}
-
-QAbstractItemModel *TrayItem::trayPluginModel() const
+QAbstractItemModel *TrayService::trayPluginModel() const
 {
     return m_trayPluginModel;
 }
 
-void TrayItem::setTrayPluginModel(QAbstractItemModel *newTrayPluginModel)
+void TrayService::setTrayPluginModel(QAbstractItemModel *newTrayPluginModel)
 {
     if (m_trayPluginModel == newTrayPluginModel)
         return;
@@ -35,12 +29,12 @@ void TrayItem::setTrayPluginModel(QAbstractItemModel *newTrayPluginModel)
     emit trayPluginModelChanged();
 }
 
-QAbstractItemModel *TrayItem::quickPluginModel() const
+QAbstractItemModel *TrayService::quickPluginModel() const
 {
     return m_quickPluginModel;
 }
 
-void TrayItem::setQuickPluginModel(QAbstractItemModel *newQuickPluginModel)
+void TrayService::setQuickPluginModel(QAbstractItemModel *newQuickPluginModel)
 {
     if (m_quickPluginModel == newQuickPluginModel)
         return;
@@ -48,12 +42,12 @@ void TrayItem::setQuickPluginModel(QAbstractItemModel *newQuickPluginModel)
     emit quickPluginModelChanged();
 }
 
-QAbstractItemModel *TrayItem::fixedPluginModel() const
+QAbstractItemModel *TrayService::fixedPluginModel() const
 {
     return m_fixedPluginModel;
 }
 
-void TrayItem::setFixedPluginModel(QAbstractItemModel *newFixedPluginModel)
+void TrayService::setFixedPluginModel(QAbstractItemModel *newFixedPluginModel)
 {
     if (m_fixedPluginModel == newFixedPluginModel)
         return;
@@ -61,7 +55,7 @@ void TrayItem::setFixedPluginModel(QAbstractItemModel *newFixedPluginModel)
     emit fixedPluginModelChanged();
 }
 
-bool TrayItem::loopDockItemInfosModel(QAbstractItemModel *model, const std::function<bool (const DockItemInfo &)> &cb)
+bool TrayService::loopDockItemInfosModel(QAbstractItemModel *model, const std::function<bool (const DockItemInfo &)> &cb)
 {
     if (!model) {
         return true;
@@ -99,7 +93,7 @@ bool TrayItem::loopDockItemInfosModel(QAbstractItemModel *model, const std::func
     return true;
 }
 
-DockItemInfos TrayItem::dockItemInfos()
+DockItemInfos TrayService::dockItemInfos()
 {
     DockItemInfos itemInfos;
 
@@ -113,7 +107,7 @@ DockItemInfos TrayItem::dockItemInfos()
     return itemInfos;
 }
 
-void TrayItem::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
+void TrayService::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
 {
     Q_UNUSED(settingKey)
     QString pluginId;
@@ -135,12 +129,31 @@ void TrayItem::setItemOnDock(const QString &settingKey, const QString &itemKey, 
               TraySettings::instance()->removeTrayItemOnDock(pluginId + "::" + itemKey);
 }
 
-void TrayItem::emitPluginsChanged()
+void TrayService::emitPluginsChanged()
 {
     Q_EMIT pluginsChanged();
 }
 
-D_APPLET_CLASS(TrayItem)
+bool TrayItem::load()
+{
+    auto shared = qobject_cast<TrayService *>(service());
+    if (!shared)
+        return false;
+    connect(shared, &TrayService::pluginsChanged, this, &TrayItem::pluginsChanged);
+    return DApplet::load();
+}
+
+DockItemInfos TrayItem::dockItemInfos()
+{
+    return static_cast<TrayService *>(service())->dockItemInfos();
+}
+
+void TrayItem::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
+{
+    static_cast<TrayService *>(service())->setItemOnDock(settingKey, itemKey, visible);
+}
+
+D_APPLET_SERVICE(TrayService, TrayItem)
 }
 
 
