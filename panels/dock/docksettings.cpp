@@ -201,7 +201,9 @@ void DockSettings::init()
         logDockConfig(m_dockPosition, m_alignment, QStringLiteral("on startup"));
 
         connect(m_dockConfig.data(), &DConfig::valueChanged, this, [this](const QString& key){
-            if (keyDockSize == key) {
+            if (key == "enableShowDesktop") {
+                Q_EMIT enableShowDesktopChanged();
+            } else if (keyDockSize == key) {
                 auto size = m_dockConfig->value(keyDockSize).toUInt();
                 if (size == m_dockSize || size > dock::MAX_DOCK_SIZE || size < dock::MIN_DOCK_SIZE) return;
                 m_dockSize = size;
@@ -437,6 +439,11 @@ void DockSettings::setShowInPrimary(bool primary)
 bool DockSettings::showInPrimary() const
 {
     return m_scope == 0;
+}
+
+bool DockSettings::enableShowDesktop() const
+{
+    return !m_dockConfig || !m_dockConfig->isValid() || m_dockConfig->value("enableShowDesktop", true).toBool();
 }
 
 bool DockSettings::locked() const

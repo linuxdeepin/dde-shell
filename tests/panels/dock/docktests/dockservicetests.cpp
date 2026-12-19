@@ -63,6 +63,22 @@ private Q_SLOTS:
         QTRY_VERIFY(service->targets().first().value("Primary").toBool());
         QVERIFY(loader->reconcile(root, dock).isEmpty());
         QCOMPARE(root->applet("single"), single);
+
+        for (int i = 0; i < 100; ++i) {
+            service->setProperty("dockDisplayScope", 2);
+            QTRY_COMPARE(service->targets().size(), 2);
+            loader->reconcile(root, dock);
+            const auto panels = root->applets();
+            QCOMPARE(panels.size(), 2);
+            QVERIFY(loader->reconcile(root, dock).isEmpty());
+            QCOMPARE(root->applets(), panels);
+            service->setProperty("dockDisplayScope", i % 2);
+            QTRY_COMPARE(service->targets().size(), 1);
+            loader->reconcile(root, dock);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCOMPARE(root->applets().size(), 1);
+            QCOMPARE(loader->service(dock.pluginId()), service);
+        }
     }
 };
 
@@ -85,7 +101,7 @@ int main(int argc, char **argv)
     metadata.close();
     qputenv("DDE_SHELL_PACKAGE_PATH", dir.path().toUtf8());
     qputenv("DDE_SHELL_PLUGIN_PATH", QFileInfo(DOCK_PLUGIN).absolutePath().toUtf8());
-    for (auto key : {"HOME", "DSG_DATA_DIRS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"})
+    for (auto key : {"XDG_RUNTIME_DIR", "HOME", "DSG_DATA_DIRS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"})
         qputenv(key, dir.path().toUtf8());
     qputenv("QT_QPA_PLATFORM", "offscreen:configfile=" + screens.fileName().toUtf8());
     QGuiApplication app(argc, argv);

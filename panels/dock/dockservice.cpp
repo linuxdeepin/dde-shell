@@ -16,6 +16,7 @@
 #include <QDBusMessage>
 #include <QGuiApplication>
 #include <QQuickWindow>
+#include <QtWaylandClient/private/qwaylandscreen_p.h>
 #include <QUuid>
 
 namespace dock {
@@ -30,6 +31,7 @@ bool DockService::init()
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &DockService::scheduleRefresh);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &DockService::scheduleRefresh);
     connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, &DockService::scheduleRefresh);
+    connect(m_settings, &DockSettings::enableShowDesktopChanged, this, &DockService::enableShowDesktopChanged);
     connect(m_settings, &DockSettings::policyChanged, this, [this] {
         scheduleRefresh();
         notifyPolicy();
@@ -112,6 +114,12 @@ void DockService::refresh()
     QMap<QString, QPointer<QScreen>> outputs;
     const auto screens = qGuiApp->screens();
     for (auto screen : screens) {
+        connect(screen, &QScreen::geometryChanged, this, &DockService::scheduleRefresh, Qt::UniqueConnection);
+        if (QGuiApplication::platformName() == "wayland") {
+            auto native = screen->nativeInterface<QNativeInterface::QWaylandScreen>();
+            if (!native || !native->output())
+                continue;
+        }
         if (!screen->handle() || screen->geometry().isEmpty())
             continue;
         auto id = m_outputs.key(screen);

@@ -50,6 +50,7 @@ public:
     void setAppDisplayScope(int scope);
     void setShowRightPluginsOnAll(bool enabled);
     bool showInPrimary() const;
+    bool enableShowDesktop() const;
     bool locked() const;
     bool contextMenuEnabled() const;
     // 时尚模式是否允许开启，由 DConfig 的 enableFashionMode 控制，默认开启
@@ -92,6 +93,7 @@ Q_SIGNALS:
 
     void policyChanged();
     void showInPrimaryChanged(bool showInPrimary);
+    void enableShowDesktopChanged();
     void lockedChanged(bool locked);
     void contextMenuEnabledChanged(bool enabled);
     void fashionModeEnabledChanged(bool enabled);

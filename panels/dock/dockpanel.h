@@ -86,6 +86,7 @@ public:
 
     uint dockSize();
     void setDockSize(const uint& size);
+    Q_INVOKABLE void commitResize(QScreen *source, int size);
 
     HideMode hideMode();
     void setHideMode(const HideMode& mode);
@@ -156,6 +157,7 @@ protected:
 private Q_SLOTS:
     void onWindowGeometryChanged();
     void launcherVisibleChanged(bool visible);
+    void refreshLauncherVisibility();
     void updateDockScreen();
     void onScreenRemoved(QScreen *screen);
     void syncSpotlightTracking();

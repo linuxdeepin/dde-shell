@@ -17,6 +17,7 @@ class DockDBusProxy;
 class DockService final : public ds::DAppletService
 {
     Q_OBJECT
+    Q_PROPERTY(bool enableShowDesktop READ enableShowDesktop NOTIFY enableShowDesktopChanged FINAL)
     Q_PROPERTY(QRect geometry READ geometry)
     Q_PROPERTY(int position READ position WRITE setPosition)
     Q_PROPERTY(bool showInPrimary READ showInPrimary WRITE setShowInPrimary)
@@ -44,6 +45,7 @@ public:
     QRect geometry() const;
     int position() const { return m_settings->position(); }
     void setPosition(int value);
+    bool enableShowDesktop() const { return m_settings->enableShowDesktop(); }
     bool showInPrimary() const { return m_settings->showInPrimary(); }
     void setShowInPrimary(bool value) { m_settings->setShowInPrimary(value); }
     int dockDisplayScope() const { return m_settings->dockDisplayScope(); }
@@ -62,6 +64,7 @@ public:
     void callShow() {}
 
 Q_SIGNALS:
+    void enableShowDesktopChanged();
     void policyChanged();
     void outputsChanged();
     void frontendChanged(const QRect &rect);

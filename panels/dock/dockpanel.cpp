@@ -227,8 +227,22 @@ bool DockPanel::init()
         m_helper = new X11DockHelper(this);
     }
 
-    // TODO: get launchpad status from applet not dbus
-    QDBusConnection::sessionBus().connect("org.deepin.dde.Launcher1", "/org/deepin/dde/Launcher1", "org.deepin.dde.Launcher1", "VisibleChanged", this, SLOT(launcherVisibleChanged(bool)));
+    // Only the panel hosting the active button should stay open.
+    bool localLauncher = false;
+    for (auto child : applets()) {
+        if (child->pluginId() != "org.deepin.ds.dock.launcherapplet"
+            || child->metaObject()->indexOfProperty("launcherActive") < 0)
+            continue;
+        localLauncher = true;
+        connect(child, SIGNAL(launcherActiveChanged()), this, SLOT(refreshLauncherVisibility()));
+        connect(child, &DApplet::aboutToRemove, this, [this] { launcherVisibleChanged(false); });
+        break;
+    }
+    if (!localLauncher) {
+        QDBusConnection::sessionBus().connect("org.deepin.dde.Launcher1", "/org/deepin/dde/Launcher1",
+                                             "org.deepin.dde.Launcher1", "VisibleChanged",
+                                             this, SLOT(launcherVisibleChanged(bool)));
+    }
     connect(qApp, &QGuiApplication::screenRemoved, this, &DockPanel::onScreenRemoved, Qt::UniqueConnection);
 
     return true;
@@ -313,6 +327,12 @@ void DockPanel::setColorTheme(const ColorTheme& theme)
 uint DockPanel::dockSize()
 {
     return SETTINGS->dockSize();
+}
+
+void DockPanel::commitResize(QScreen *source, int size)
+{
+    if (!locked() && isUsableScreen(source) && source == m_dockScreen && window() && window()->screen() == source)
+        setDockSize(qBound(int(MIN_DOCK_SIZE), size, int(MAX_DOCK_SIZE)));
 }
 
 void DockPanel::setDockSize(const uint& size)
@@ -468,6 +488,11 @@ void DockPanel::notifyDockPositionChanged(int offsetX, int offsetY)
 {
     setFrontendWindowRect(offsetX, offsetY);
     Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
+}
+
+void DockPanel::refreshLauncherVisibility()
+{
+    launcherVisibleChanged(sender() && sender()->property("launcherActive").toBool());
 }
 
 void DockPanel::launcherVisibleChanged(bool visible)

@@ -865,6 +865,8 @@ Window {
         parent: dock.useFullWidthWindow ? dockContainer : dock.contentItem
         property point oldMousePos: Qt.point(0, 0)
         property int oldDockSize: 0
+        property var resizeScreen: null
+        property int resizeGeneration: 0
         property list<int> recentDeltas: []
         property int averageCount: 5
         hoverEnabled: true
@@ -882,7 +884,9 @@ Window {
         }
 
         onPressed: function(mouse) {
-            if (Panel.locked) return
+            if (Panel.locked || !Panel.dockScreen || dock.isDragging) return
+            resizeScreen = Panel.dockScreen
+            ++resizeGeneration
             dock.isDragging = true
             oldMousePos = mapToGlobal(mouse.x, mouse.y)
             oldDockSize = dockSize
@@ -894,7 +898,7 @@ Window {
                     : Panel.position === Dock.Bottom ? Qt.TopEdge
                     : Panel.position === Dock.Left ? Qt.RightEdge : Qt.LeftEdge
                 if (!dock.startSystemResize(edge))
-                    finishResize()
+                    finishResize(false)
                 return
             }
             DS.grabMouse(Panel.rootObject, true)
@@ -942,26 +946,33 @@ Window {
             pressedAndDragging(true)
         }
 
-        onReleased: function(mouse) {
-            if (Panel.locked) return
-        
-            if (dock.DLayerShellWindow.resizing) return
-
-            finishResize()
+        onReleased: {
+            if (!dock.DLayerShellWindow.resizing)
+                finishResize(true)
         }
 
         onCanceled: {
             if (!dock.DLayerShellWindow.resizing)
-                finishResize()
+                finishResize(false)
         }
 
-        function finishResize() {
+        function finishResize(commit, finalSize = dock.dockSize) {
             if (!dock.isDragging) return
             dock.isDragging = false
-            Applet.dockSize = dockSize
+            if (commit && resizeScreen && finalSize !== Panel.dockSize)
+                Applet.commitResize(resizeScreen, finalSize)
+            resizeScreen = null
+            dock.dockSize = Panel.dockSize
             itemIconSizeBase = dockItemMaxSize
             pressedAndDragging(false)
-            DS.grabMouse(Panel.rootObject, false)
+            if (!dock.compositorDrivenResize)
+                DS.grabMouse(Panel.rootObject, false)
+        }
+
+        Connections {
+            target: Panel
+            function onDockScreenChanged() { dragArea.finishResize(false) }
+            function onLockedChanged() { if (Panel.locked) dragArea.finishResize(false) }
         }
 
         function anchorToTop() {
@@ -998,11 +1009,15 @@ Window {
     Connections {
         target: dock.DLayerShellWindow
         function onResizeFinished(size) {
-            Applet.dockSize = dock.useColumnLayout ? size.width : size.height
+            dragArea.finishResize(true, dock.useColumnLayout ? size.width : size.height)
         }
         function onResizingChanged() {
             if (!dock.DLayerShellWindow.resizing && dock.isDragging) {
-                dragArea.finishResize()
+                const generation = dragArea.resizeGeneration
+                Qt.callLater(function() {
+                    if (generation === dragArea.resizeGeneration)
+                        dragArea.finishResize(true)
+                })
             }
         }
     }
@@ -1016,13 +1031,13 @@ Window {
             && !dockAnimation.running
         function onWidthChanged() {
             if (dock.useColumnLayout) {
-                Applet.dockSize = dock.width
+                dock.dockSize = dock.width
             }
         }
 
         function onHeightChanged() {
             if (!dock.useColumnLayout) {
-                Applet.dockSize = dock.height
+                dock.dockSize = dock.height
             }
         }
     }
@@ -1088,7 +1103,7 @@ Window {
             }
         }
         function onDockSizeChanged() {
-            dock.dockSize = Panel.dockSize
+            if (!dock.isDragging) dock.dockSize = Panel.dockSize
         }
 
         function onHideStateChanged() {
