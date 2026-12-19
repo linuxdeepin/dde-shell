@@ -25,7 +25,7 @@ Button {
     }
     Drag.supportedActions: Qt.MoveAction
     Drag.onActiveChanged: {
-        DDT.TraySortOrderModel.actionsAlwaysVisible = Drag.active
+        tray.actionsAlwaysVisible = Drag.active
         if (!Drag.active) {
             Panel.contextDragging = false
             // reset position on drop

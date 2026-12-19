@@ -3,12 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "traysortordermodel.h"
-#include "constants.h"
-#include "trayitempositionmanager.h"
-
-#include <QDebug>
-#include <QDBusMessage>
-#include <QDBusConnection>
+#include <dde-dock/constants.h>
+#include <QScopedValueRollback>
 
 #include <DConfig>
 
@@ -46,10 +42,8 @@ TraySortOrderModel::TraySortOrderModel(QObject *parent)
     appendRow(createTrayItem("internal/action-toggle-quick-settings", SECTION_TRAY_ACTION, "action-toggle-quick-settings"));
 
     connect(m_dconfig.get(), &Dtk::Core::DConfig::valueChanged, this, [this](const QString &key){
-        if (key == QLatin1String("hiddenSurfaceIds") || key == QLatin1String("dockHiddenSurfaceIds")) {
-            loadDataFromDConfig();
-            updateVisualIndexes();
-        }
+        if (!m_writing && (m_baseline.contains(key) || key == "isCollapsed"))
+            refreshConfiguration();
     });
 
     connect(this, &TraySortOrderModel::availableSurfacesChanged, this, &TraySortOrderModel::onAvailableSurfacesChanged);
@@ -57,11 +51,10 @@ TraySortOrderModel::TraySortOrderModel(QObject *parent)
     connect(this, &TraySortOrderModel::collapsedChanged, this, [this](){
         qDebug() << "collapsedChanged";
         updateVisualIndexes();
-        saveCollapsedToDConfig();
-    });
-    connect(this, &TraySortOrderModel::actionsAlwaysVisibleChanged, this, [this](){
-        qDebug() << "actionsAlwaysVisibleChanged";
-        updateVisualIndexes();
+        if (m_collapsed != m_dconfig->value("isCollapsed").toBool()) {
+            m_dconfig->setValue("isCollapsed", m_collapsed);
+            refreshConfiguration();
+        }
     });
     updateVisualIndexes();
 }
@@ -71,159 +64,95 @@ TraySortOrderModel::~TraySortOrderModel()
     // dtor
 }
 
-bool TraySortOrderModel::dropToStashTray(const QString &draggedSurfaceId, int dropVisualIndex, bool isBefore)
+QString TraySortOrderModel::sectionForSurface(const QString &id) const
 {
-    Q_UNUSED(dropVisualIndex)
-    Q_UNUSED(isBefore)
-    // Check if the dragged tray surfaceId exists. Reject if not the case
-    QList<QStandardItem *> draggedItems = findItems(draggedSurfaceId);
-    if (draggedItems.isEmpty()) return false;
-    Q_ASSERT(draggedItems.count() == 1);
-    QStandardItem * draggedItem = draggedItems[0];
-    if (draggedItem->data(ForbiddenSectionsRole).toStringList().contains(SECTION_STASHED)) return false;
-    QStringList * sourceSection = getSection(draggedItem->data(SectionTypeRole).toString());
-
-    // Ensure position adjustment will be saved at last
-    auto deferSaveSortOrder = qScopeGuard([this](){saveDataToDConfig();});
-
-    // drag inside the stashed section
-    if (sourceSection == &m_stashedIds) {
-        return false;
-    } else {
-        sourceSection->removeOne(draggedSurfaceId);
-        m_stashedIds.append(draggedSurfaceId);
-        updateVisualIndexes();
-        return true;
-    }
+    const auto items = findItems(id);
+    return items.isEmpty() ? QString() : items.first()->data(SectionTypeRole).toString();
 }
 
-// drop existing item to tray, return true if drop attempt is accepted, false if rejected
-bool TraySortOrderModel::dropToDockTray(const QString &draggedSurfaceId, int dropVisualIndex, bool isBefore)
+bool TraySortOrderModel::dropToStashTray(const QString &id, int, bool)
 {
-    // Check if the dragged tray surfaceId exists. Reject if not the case
-    QList<QStandardItem *> draggedItems = findItems(draggedSurfaceId);
-    if (draggedItems.isEmpty()) return false;
-    Q_ASSERT(draggedItems.count() == 1);
-    QStringList * sourceSection = getSection(draggedItems[0]->data(SectionTypeRole).toString());
-    QStringList forbiddenSections(draggedItems[0]->data(ForbiddenSectionsRole).toStringList());
-
-    // Find the item attempted to drop on
-    QStandardItem * dropOnItem = findItemByVisualIndex(dropVisualIndex, DockTraySection);
-    if (!dropOnItem) return false;
-    QString dropOnSurfaceId(dropOnItem->data(SurfaceIdRole).toString());
-
-    // Ensure position adjustment will be saved at last
-    auto deferSaveSortOrder = qScopeGuard([this](){saveDataToDConfig();});
-
-    // If it's hidden, remove it from the hidden list. updateVisualIndexes() will update the
-    // item's VisibilityRole property.
-    // This is mainly for the drag item from quick settings panel feature.
-    auto deferUpdateVisualIndex = qScopeGuard([this](){updateVisualIndexes();});
-    if (m_hiddenIds.contains(draggedSurfaceId)) {
-        m_hiddenIds.removeOne(draggedSurfaceId);
-        handlePluginVisibleChanged(draggedSurfaceId, true);
-    }
-
-    if (dropOnSurfaceId == QLatin1String("internal/action-show-stash")) {
-        // show stash action is always the first action, drop before it consider as drop into stashed area
-        if (sourceSection != &m_stashedIds) {
-            sourceSection->removeOne(draggedSurfaceId);
-            m_stashedIds.append(draggedSurfaceId);
-            return true;
-        } else {
-            // already in the stashed tray
-            return false;
-        }
-        if (sourceSection == &m_collapsableIds) {
-            // same-section move
-            m_collapsableIds.move(m_collapsableIds.indexOf(draggedSurfaceId), 0);
-        } else {
-            // prepend to collapsable section
-            sourceSection->removeOne(draggedSurfaceId);
-            m_collapsableIds.prepend(draggedSurfaceId);
-        }
-        return true;
-    }
-
-    if (dropOnSurfaceId == QLatin1String("internal/action-toggle-collapse")) {
-        QStringList * targetSection = isBefore ? &m_collapsableIds : &m_pinnedIds;
-        if (isBefore) {
-            // move to the end of collapsable section
-            if (forbiddenSections.contains(SECTION_COLLAPSABLE)) return false;
-            if (targetSection == sourceSection) {
-                m_collapsableIds.move(m_collapsableIds.indexOf(draggedSurfaceId), m_collapsableIds.count() - 1);
-            } else {
-                sourceSection->removeOne(draggedSurfaceId);
-                m_collapsableIds.append(draggedSurfaceId);
-            }
-        } else {
-            // move to the beginning of pinned section
-            if (forbiddenSections.contains(SECTION_PINNED)) return false;
-            if (targetSection == sourceSection) {
-                m_pinnedIds.move(m_pinnedIds.indexOf(draggedSurfaceId), 0);
-            } else {
-                sourceSection->removeOne(draggedSurfaceId);
-                m_pinnedIds.prepend(draggedSurfaceId);
-            }
-        }
-        return true;
-    }
-
-    if (dropOnSurfaceId == QLatin1String("internal/action-toggle-quick-settings")) {
-        if (forbiddenSections.contains(SECTION_PINNED)) return false;
-        if (sourceSection == &m_pinnedIds) {
-            int idx = m_pinnedIds.indexOf(draggedSurfaceId);
-            if (idx >= 0) {
-                m_pinnedIds.move(idx, m_pinnedIds.count() - 1);
-            }
-        } else {
-            sourceSection->removeOne(draggedSurfaceId);
-            m_pinnedIds.append(draggedSurfaceId);
-        }
-        return true;
-    }
-
-    if (dropOnSurfaceId == draggedSurfaceId) {
-        // same item, don't need to do anything
+    if (m_stashedIds.contains(id))
         return false;
-    }
-
-    QString targetSectionName(dropOnItem->data(SectionTypeRole).toString());
-    if (forbiddenSections.contains(targetSectionName)) return false;
-    QStringList * targetSection = getSection(targetSectionName);
-    if (targetSection == sourceSection) {
-        int sourceIndex = targetSection->indexOf(draggedSurfaceId);
-        int targetIndex = targetSection->indexOf(dropOnSurfaceId);
-        if (isBefore) targetIndex--;
-        if (targetIndex < 0) targetIndex = 0;
-        if (sourceIndex == targetIndex) {
-            // same item (draggedSurfaceId != dropOnSurfaceId caused by isBefore).
-            return false;
-        }
-        targetSection->move(sourceIndex, targetIndex);
-    } else {
-        int targetIndex = targetSection->indexOf(dropOnSurfaceId);
-        if (!isBefore) targetIndex++;
-        sourceSection->removeOne(draggedSurfaceId);
-        targetSection->insert(targetIndex, draggedSurfaceId);
-    }
-    return true;
+    return moveSurface(id, SECTION_STASHED, m_stashedIds.size());
 }
 
-void TraySortOrderModel::setSurfaceVisible(const QString &surfaceId, bool visible)
+bool TraySortOrderModel::dropToDockTray(const QString &id, int visualIndex, bool before)
 {
-    if (visible) {
-        if (m_hiddenIds.contains(surfaceId)) {
-            m_hiddenIds.removeOne(surfaceId);
-        }
-    } else {
-        if (!m_hiddenIds.contains(surfaceId)) {
-            m_hiddenIds.append(surfaceId);
-        }
+    const auto hit = getModelIndexByVisualIndex(visualIndex);
+    return hit.isValid() && dropOnSurface(id, hit.data(SurfaceIdRole).toString(), before);
+}
+
+QStringList TraySortOrderModel::visualOrder(bool showActions) const
+{
+    QStringList result(m_visualItemCount, QString());
+    for (int i = 0; i < rowCount(); ++i) {
+        const auto row = item(i);
+        const int position = row->data(VisualIndexRole).toInt();
+        if (position >= 0 && position < result.size() && row->data(SectionTypeRole) != SECTION_STASHED)
+            result[position] = row->text();
     }
-    handlePluginVisibleChanged(surfaceId, visible);
-    updateVisualIndexes();
-    saveHiddenIdsToDConfig();
+    if (showActions) {
+        if (!result.contains("internal/action-show-stash"))
+            result.prepend("internal/action-show-stash");
+        if (!result.contains("internal/action-toggle-collapse"))
+            result.insert(1, "internal/action-toggle-collapse");
+    }
+    return result;
+}
+
+bool TraySortOrderModel::dropOnSurface(const QString &id, const QString &target, bool before)
+{
+    if (target.isEmpty() || target == id)
+        return false;
+    if (target == "internal/action-show-stash")
+        return dropToStashTray(id, 0, false);
+    if (target == "internal/action-toggle-collapse")
+        return before ? moveSurface(id, SECTION_COLLAPSABLE, m_collapsableIds.size())
+                      : moveSurface(id, SECTION_PINNED, 0);
+    if (target == "internal/action-toggle-quick-settings")
+        return moveSurface(id, SECTION_PINNED, m_pinnedIds.size());
+
+    const auto section = sectionForSurface(target);
+    if (section == SECTION_STASHED || !visualOrder(false).contains(target))
+        return false;
+    const auto list = getSection(section);
+    if (!list || !list->contains(target))
+        return false;
+    return moveSurface(id, section, list->indexOf(target) + (before ? 0 : 1));
+}
+
+bool TraySortOrderModel::moveSurface(const QString &id, const QString &section, int position)
+{
+    const auto items = findItems(id);
+    auto source = getSection(sectionForSurface(id));
+    auto destination = getSection(section);
+    if (m_writing || items.size() != 1 || id.startsWith("internal/") || !source || !destination
+        || source == &m_fixedIds || destination == &m_fixedIds || !source->contains(id)
+        || !isDockVisible(id) || items.first()->data(ForbiddenSectionsRole).toStringList().contains(section))
+        return false;
+
+    const int old = source->indexOf(id);
+    if (source == destination && position > old)
+        --position;
+    if (source == destination && position == old && isDisplayedSurface(id))
+        return false;
+
+    source->removeAt(old);
+    destination->insert(position, id);
+    m_hiddenIds.removeAll(id);
+    return commit(section + "SurfaceIds");
+}
+
+void TraySortOrderModel::setSurfaceVisible(const QString &id, bool visible)
+{
+    if (m_writing || isDisplayedSurface(id) == visible || id.startsWith("internal/") || findItems(id).isEmpty())
+        return;
+    if (visible)
+        m_hiddenIds.removeAll(id);
+    else
+        m_hiddenIds.append(id);
+    commit();
 }
 
 bool TraySortOrderModel::isDisplayedSurface(const QString &surfaceId) const
@@ -233,17 +162,13 @@ bool TraySortOrderModel::isDisplayedSurface(const QString &surfaceId) const
 
 void TraySortOrderModel::setDockVisible(const QString &surfaceId, bool visible)
 {
-    if (visible) {
-        if (m_dockHiddenIds.contains(surfaceId)) {
-            m_dockHiddenIds.removeOne(surfaceId);
-        }
-    } else {
-        if (!m_dockHiddenIds.contains(surfaceId)) {
-            m_dockHiddenIds.append(surfaceId);
-        }
-    }
-    updateVisualIndexes();
-    saveDockHiddenIdsToDConfig();
+    if (m_writing || isDockVisible(surfaceId) == visible)
+        return;
+    if (visible)
+        m_dockHiddenIds.removeAll(surfaceId);
+    else
+        m_dockHiddenIds.append(surfaceId);
+    commit();
 }
 
 bool TraySortOrderModel::isDockVisible(const QString &surfaceId) const
@@ -263,7 +188,7 @@ QStandardItem *TraySortOrderModel::findItemByVisualIndex(int visualIndex, Visual
         } else {
             if (section != SECTION_STASHED) continue;
         }
-        if (!data(index, VisibilityRole).toBool()) continue;
+        if (!data(index, VisibilityRole).toBool() || !data(index, DockVisibleRole).toBool()) continue;
 
         result = itemFromIndex(index);
         break;
@@ -288,21 +213,24 @@ QStringList *TraySortOrderModel::getSection(const QString &sectionType)
 
 QString TraySortOrderModel::findSection(const QString &surfaceId, const QString &fallback, const QStringList &forbiddenSections, int pluginFlags)
 {
-    QStringList * found = nullptr;
+    QStringList *found = nullptr;
     QString result(fallback);
-
-    if (m_pinnedIds.contains(surfaceId)) {
-        found = &m_pinnedIds;
-        result = SECTION_PINNED;
-    } else if (m_collapsableIds.contains(surfaceId)) {
-        found = &m_collapsableIds;
-        result = SECTION_COLLAPSABLE;
-    } else if (m_stashedIds.contains(surfaceId)) {
-        found = &m_stashedIds;
-        result = SECTION_STASHED;
-    } else if (m_fixedIds.contains(surfaceId)) {
-        found = &m_fixedIds;
-        result = SECTION_FIXED;
+    // Resolve duplicates only for online surfaces with known constraints.
+    for (const auto &section : {SECTION_PINNED, SECTION_COLLAPSABLE, SECTION_STASHED, SECTION_FIXED}) {
+        auto list = getSection(section);
+        const int index = list->indexOf(surfaceId);
+        if (index < 0)
+            continue;
+        if (found || forbiddenSections.contains(section)) {
+            list->removeAll(surfaceId);
+            continue;
+        }
+        found = list;
+        result = section;
+        for (int i = list->size() - 1; i > index; --i) {
+            if (list->at(i) == surfaceId)
+                list->removeAt(i);
+        }
     }
 
     // 设置默认隐藏
@@ -315,15 +243,6 @@ QString TraySortOrderModel::findSection(const QString &surfaceId, const QString 
     ) {
         if (!m_hiddenIds.contains(surfaceId)) {
             m_hiddenIds.append(surfaceId);
-            handlePluginVisibleChanged(surfaceId, false);
-        }
-    }
-
-    if (forbiddenSections.contains(result)) {
-        Q_ASSERT(result != fallback);
-        if (found) {
-            found->removeOne(surfaceId);
-            result = fallback;
         }
     }
 
@@ -333,6 +252,9 @@ QString TraySortOrderModel::findSection(const QString &surfaceId, const QString 
 void TraySortOrderModel::registerToSection(const QString & surfaceId, const QString & sectionType)
 {
     QStringList * section = getSection(sectionType);
+    if (surfaceId.startsWith("internal/"))
+        return;
+
 
     if (section == nullptr) {
         Q_ASSERT(sectionType == SECTION_TRAY_ACTION);
@@ -388,7 +310,7 @@ void TraySortOrderModel::updateVisualIndexes()
     // the visual index of stashed items are also for their sort order, but the index
     // number is independently from these non-stashed items.
     int stashedVisualIndex = 0;
-    bool showStashActionVisible = m_actionsAlwaysVisible;
+    bool showStashActionVisible = false;
     for (const QString & id : std::as_const(m_stashedIds)) {
         QList<QStandardItem *> results = findItems(id);
         if (results.isEmpty()) continue;
@@ -396,7 +318,7 @@ void TraySortOrderModel::updateVisualIndexes()
         if (stashPlaceholder == results[0]) continue;
         // forcedock and can not setting plugin need always set to visible
         auto pluginFlags = results[0]->data(TraySortOrderModel::PluginFlagsRole).toInt();
-        bool itemVisible = (pluginFlags & Dock::Attribute_ForceDock) || !(pluginFlags & Dock::Attribute_ForceDock) || !m_hiddenIds.contains(id);
+        bool itemVisible = (pluginFlags & Dock::Attribute_ForceDock) || !(pluginFlags & Dock::Attribute_CanSetting) || !m_hiddenIds.contains(id);
         bool dockVisible = !m_dockHiddenIds.contains(id);
         results[0]->setData(SECTION_STASHED, TraySortOrderModel::SectionTypeRole);
         results[0]->setData(itemVisible, TraySortOrderModel::VisibilityRole);
@@ -421,7 +343,7 @@ void TraySortOrderModel::updateVisualIndexes()
     }
 
     // collapsable
-    bool toogleCollapseActionVisible = m_actionsAlwaysVisible;
+    bool toogleCollapseActionVisible = false;
     for (const QString & id : std::as_const(m_collapsableIds)) {
         QList<QStandardItem *> results = findItems(id);
         if (results.isEmpty()) continue;
@@ -435,7 +357,6 @@ void TraySortOrderModel::updateVisualIndexes()
         if (itemVisible && dockVisible) {
             toogleCollapseActionVisible = true;
             if (!m_collapsed) {
-                reserveStagedDropSpace(currentVisualIndex);
                 results[0]->setData(currentVisualIndex++, TraySortOrderModel::VisualIndexRole);
             } else {
                 // When collapsed, collapsable items should be hidden (visualIndex = -1)
@@ -449,7 +370,6 @@ void TraySortOrderModel::updateVisualIndexes()
     Q_ASSERT(!results.isEmpty());
     results[0]->setData(toogleCollapseActionVisible, TraySortOrderModel::VisibilityRole);
     if (toogleCollapseActionVisible) {
-        reserveStagedDropSpace(currentVisualIndex);
         results[0]->setData(currentVisualIndex, TraySortOrderModel::VisualIndexRole);
         currentVisualIndex++;
     }
@@ -466,7 +386,6 @@ void TraySortOrderModel::updateVisualIndexes()
         results[0]->setData(itemVisible, TraySortOrderModel::VisibilityRole);
         results[0]->setData(dockVisible, TraySortOrderModel::DockVisibleRole);
         if (itemVisible && dockVisible) {
-            reserveStagedDropSpace(currentVisualIndex);
             results[0]->setData(currentVisualIndex, TraySortOrderModel::VisualIndexRole);
             currentVisualIndex++;
         }
@@ -476,7 +395,6 @@ void TraySortOrderModel::updateVisualIndexes()
     results = findItems("internal/action-toggle-quick-settings");
     Q_ASSERT(!results.isEmpty());
     results[0]->setData(SECTION_FIXED, TraySortOrderModel::SectionTypeRole);
-    reserveStagedDropSpace(currentVisualIndex);
     results[0]->setData(currentVisualIndex, TraySortOrderModel::VisualIndexRole);
     currentVisualIndex++;
 
@@ -515,21 +433,28 @@ QString TraySortOrderModel::registerSurfaceId(const QVariantMap & surfaceData)
     QString delegateType(surfaceData.value("delegateType", "legacy-tray-plugin").toString());
     QString preferredSection(surfaceData.value("sectionType", "collapsable").toString());
     QStringList forbiddenSections(surfaceData.value("forbiddenSections").toStringList());
-    int pluginFlas(surfaceData.value("pluginFlags").toInt());
+    int pluginFlags(surfaceData.value("pluginFlags").toInt());
 
     QList<QStandardItem *> results = findItems(surfaceId);
     if (!results.isEmpty()) {
         QStandardItem * result = results[0];
-        // check if the item is currently in a forbidden zone
-        QString currentSection(result->data(SectionTypeRole).toString());
-        if (forbiddenSections.contains(currentSection)) {
-            result->setData(findSection(surfaceId, preferredSection, forbiddenSections, pluginFlas), SectionTypeRole);
-        }
+        const auto section = findSection(surfaceId, preferredSection, forbiddenSections, pluginFlags);
+        registerToSection(surfaceId, section);
+        result->setData(section, SectionTypeRole);
+        result->setData(forbiddenSections, ForbiddenSectionsRole);
+        result->setData(pluginFlags, PluginFlagsRole);
         return surfaceId;
     }
 
-    appendRow(createTrayItem(surfaceId, preferredSection, delegateType, forbiddenSections, pluginFlas));
+    appendRow(createTrayItem(surfaceId, preferredSection, delegateType, forbiddenSections, pluginFlags));
     return surfaceId;
+}
+
+QMap<QString, QStringList> TraySortOrderModel::configuration() const
+{
+    return {{"stashedSurfaceIds", m_stashedIds}, {"collapsableSurfaceIds", m_collapsableIds},
+            {"pinnedSurfaceIds", m_pinnedIds}, {"hiddenSurfaceIds", m_hiddenIds},
+            {"dockHiddenSurfaceIds", m_dockHiddenIds}};
 }
 
 void TraySortOrderModel::loadDataFromDConfig()
@@ -540,41 +465,66 @@ void TraySortOrderModel::loadDataFromDConfig()
     m_hiddenIds = m_dconfig->value("hiddenSurfaceIds").toStringList();
     m_dockHiddenIds = m_dconfig->value("dockHiddenSurfaceIds").toStringList();
     m_collapsed = m_dconfig->value("isCollapsed").toBool();
+    m_baseline = configuration();
+    m_stashedIds.removeAll("internal/action-stash-placeholder");
 }
 
-void TraySortOrderModel::saveDataToDConfig()
+void TraySortOrderModel::refreshConfiguration()
 {
-    saveSortOrderToDConfig();
-    saveHiddenDataToDConfig();
-    saveCollapsedToDConfig();
+    const auto previous = m_baseline;
+    const auto collapsed = m_collapsed;
+    loadDataFromDConfig();
+    for (const auto &surface : std::as_const(m_availableSurfaces))
+        registerSurfaceId(surface);
+    if (collapsed != m_collapsed)
+        Q_EMIT collapsedChanged(m_collapsed);
+    else if (previous != m_baseline)
+        updateVisualIndexes();
+    const auto hidden = previous.value("hiddenSurfaceIds");
+    for (int row = 0; row < rowCount(); ++row) {
+        const auto id = item(row)->text();
+        if (hidden.contains(id) != m_hiddenIds.contains(id))
+            Q_EMIT surfaceVisibilityChanged(id, isDisplayedSurface(id));
+    }
 }
 
-void TraySortOrderModel::saveSortOrderToDConfig()
+bool TraySortOrderModel::commit(const QString &destination)
 {
-    m_dconfig->setValue("stashedSurfaceIds", m_stashedIds);
-    m_dconfig->setValue("collapsableSurfaceIds", m_collapsableIds);
-    m_dconfig->setValue("pinnedSurfaceIds", m_pinnedIds);
-}
+    const auto desired = configuration();
+    QStringList keys{"pinnedSurfaceIds", "collapsableSurfaceIds", "stashedSurfaceIds",
+                     "hiddenSurfaceIds", "dockHiddenSurfaceIds"};
+    if (keys.removeOne(destination))
+        keys.prepend(destination);
 
-void TraySortOrderModel::saveHiddenDataToDConfig()
-{
-    saveHiddenIdsToDConfig();
-    saveDockHiddenIdsToDConfig();
-}
-
-void TraySortOrderModel::saveHiddenIdsToDConfig()
-{
-    m_dconfig->setValue("hiddenSurfaceIds", m_hiddenIds);
-}
-
-void TraySortOrderModel::saveDockHiddenIdsToDConfig()
-{
-    m_dconfig->setValue("dockHiddenSurfaceIds", m_dockHiddenIds);
-}
-
-void TraySortOrderModel::saveCollapsedToDConfig()
-{
-    m_dconfig->setValue("isCollapsed", m_collapsed);
+    bool ok = true;
+    {
+        QScopedValueRollback<bool> guard(m_writing, true);
+        QStringList written;
+        for (const auto &key : std::as_const(keys)) {
+            if (m_dconfig->value(key).toStringList() != m_baseline.value(key)) {
+                ok = false;
+                break;
+            }
+            if (desired.value(key) == m_baseline.value(key))
+                continue;
+            m_dconfig->setValue(key, desired.value(key));
+            if (m_dconfig->value(key).toStringList() != desired.value(key)) {
+                ok = false;
+                break;
+            }
+            written.prepend(key);
+        }
+        // Restore only values still owned by this move. Never overwrite an
+        // intervening external edit while recovering a partial write.
+        if (!ok) {
+            for (const auto &key : std::as_const(written)) {
+                if (m_dconfig->value(key).toStringList() == desired.value(key))
+                    m_dconfig->setValue(key, m_baseline.value(key));
+            }
+        }
+    }
+    refreshConfiguration();
+    return ok && m_baseline == desired;
 }
 
 void TraySortOrderModel::onAvailableSurfacesChanged()
@@ -594,111 +544,17 @@ void TraySortOrderModel::onAvailableSurfacesChanged()
         if (surfaceId.startsWith("internal/")) continue;
         removeRow(i);
     }
-    // finally, update visual index
-    updateVisualIndexes();
-    // Save only the data that onAvailableSurfacesChanged may have modified:
-    // - section lists (via registerSurfaceId → findSection → registerToSection)
-    // - hiddenIds (via findSection's default-hide logic)
-    // Do NOT save dockHiddenSurfaceIds here to avoid race conditions with other processes.
-    saveSortOrderToDConfig();
-    saveHiddenIdsToDConfig();
-}
-
-void TraySortOrderModel::handlePluginVisibleChanged(const QString &surfaceId, bool visible)
-{
-    QStringList parts = surfaceId.split("::");
-    if (parts.size() != 2 || parts.at(1).isEmpty()) {
-        qWarning() << "Invalid surfaceId format:" << surfaceId;
-        return;
-    }
-
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        "org.deepin.dde.Dock1",
-        "/org/deepin/dde/Dock1",
-        "org.deepin.dde.Dock1",
-        "setItemOnDock"
-    );
-    
-    const QString DockQuickPlugins = "Dock_Quick_Plugins";
-    msg << DockQuickPlugins
-        << parts.last()
-        << visible;
-    
-    QDBusMessage reply = QDBusConnection::sessionBus().call(msg);
-    
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        qWarning() << "DBus call failed:" << reply.errorMessage();
-    } else {
-        qDebug() << "setItemOnDock call success";
-    }
+    const auto previous = m_baseline;
+    commit();
+    if (previous == m_baseline)
+        updateVisualIndexes();
 }
 
 QModelIndex TraySortOrderModel::getModelIndexByVisualIndex(int visualIndex) const
 {
-    for (int i = 0; i < rowCount(); i++) {
-        QModelIndex index = this->index(i, 0);
-        int itemVisualIndex = data(index, VisualIndexRole).toInt();
-        bool visibility = data(index, VisibilityRole).toBool();
-        
-        if (visibility && itemVisualIndex == visualIndex) {
-            return index;
-        }
-    }
-    return QModelIndex();
-}
-
-void TraySortOrderModel::reserveStagedDropSpace(int &currentVisualIndex)
-{
-    if (!m_stagedSurfaceId.isEmpty() && currentVisualIndex == m_stagedVisualIndex) {
-        currentVisualIndex++;
-    }
-}
-
-void TraySortOrderModel::stageDropPosition(const QString &surfaceId, int visualIndex)
-{
-    if (m_stagedSurfaceId == surfaceId && m_stagedVisualIndex == visualIndex) {
-        return;
-    }
-    
-    m_stagedSurfaceId = surfaceId;
-    m_stagedVisualIndex = visualIndex;
-    emit stagedDropChanged();
-    
-    // Update visual indexes to show preview position
-    updateVisualIndexes();
-}
-
-void TraySortOrderModel::commitStagedDrop()
-{
-    if (m_stagedSurfaceId.isEmpty() || m_stagedVisualIndex < 0) {
-        return;
-    }
-    
-    // Save staged values before clearing
-    QString surfaceId = m_stagedSurfaceId;
-    int visualIndex = m_stagedVisualIndex;
-    
-    m_stagedSurfaceId.clear();
-    m_stagedVisualIndex = -1;
-    emit stagedDropChanged();
-    
-    updateVisualIndexes();
-    dropToDockTray(surfaceId, visualIndex, true);
-}
-
-void TraySortOrderModel::clearStagedDrop()
-{
-    // Avoid redundant work if there is no staged drop
-    if (m_stagedSurfaceId.isEmpty() && m_stagedVisualIndex < 0) {
-        return;
-    }
-    
-    m_stagedSurfaceId.clear();
-    m_stagedVisualIndex = -1;
-    emit stagedDropChanged();
-    
-    // Update visual indexes to remove preview
-    updateVisualIndexes();
+    if (visualIndex < 0)
+        return {};
+    return indexFromItem(findItemByVisualIndex(visualIndex, DockTraySection));
 }
 
 }

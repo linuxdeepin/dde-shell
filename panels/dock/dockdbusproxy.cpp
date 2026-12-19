@@ -90,11 +90,13 @@ QObject *DockDBusProxy::trayApplet()
 
     if (m_trayApplet) {
         QObject::disconnect(m_trayApplet.data(), SIGNAL(pluginsChanged()), this, SIGNAL(pluginsChanged()));
+        QObject::disconnect(m_trayApplet.data(), SIGNAL(pluginVisibleChanged(QString,bool)), this, SIGNAL(pluginVisibleChanged(QString,bool)));
     }
 
     m_trayApplet = currentApplet;
     if (m_trayApplet) {
         QObject::connect(m_trayApplet.data(), SIGNAL(pluginsChanged()), this, SIGNAL(pluginsChanged()), Qt::UniqueConnection);
+        QObject::connect(m_trayApplet.data(), SIGNAL(pluginVisibleChanged(QString,bool)), this, SIGNAL(pluginVisibleChanged(QString,bool)), Qt::UniqueConnection);
     }
     return m_trayApplet.data();
 }
@@ -325,7 +327,10 @@ void DockDBusProxy::callShow()
 void DockDBusProxy::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
 {
     for (auto *dockApplet : dockApplets(m_service->compatibilityPanel())) {
-        if (dockApplet->dockItemInfo().itemKey == itemKey) {
+        const auto info = dockApplet->dockItemInfo();
+        if (info.itemKey == itemKey && info.settingKey == settingKey) {
+            if (info.visible == visible)
+                return;
             dockApplet->setVisible(visible);
             auto pluginsVisible = DockSettings::instance()->pluginsVisible();
             pluginsVisible[itemKey] = visible;
@@ -336,11 +341,8 @@ void DockDBusProxy::setItemOnDock(const QString &settingKey, const QString &item
         }
     }
 
-    if (auto *tray = trayApplet()) {
-        Q_EMIT pluginVisibleChanged(itemKey, visible);
-        QMetaObject::invokeMethod(tray, "setItemOnDock", Qt::QueuedConnection, settingKey, itemKey, visible);
-        logCurrentVisiblePluginList(itemKey, visible);
-    }
+    if (auto *tray = trayApplet())
+        QMetaObject::invokeMethod(tray, "setItemOnDock", Qt::DirectConnection, settingKey, itemKey, visible);
 }
 
 void DockDBusProxy::setPluginVisible(const QString &pluginName, bool visible)

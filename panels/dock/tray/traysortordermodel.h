@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "constants.h"
+#include <dde-dock/constants.h>
 #include <QQmlEngine>
 #include <QStandardItemModel>
 
@@ -23,12 +23,8 @@ class TraySortOrderModel : public QStandardItemModel
 
     Q_PROPERTY(int visualItemCount MEMBER m_visualItemCount NOTIFY visualItemCountChanged)
     Q_PROPERTY(bool collapsed MEMBER m_collapsed NOTIFY collapsedChanged)
-    Q_PROPERTY(bool isCollapsing MEMBER m_isCollapsing NOTIFY isCollapsingChanged)
-    Q_PROPERTY(bool actionsAlwaysVisible MEMBER m_actionsAlwaysVisible NOTIFY actionsAlwaysVisibleChanged)
     Q_PROPERTY(bool isUpdating MEMBER m_isUpdating NOTIFY isUpdatingChanged)
     Q_PROPERTY(QList<QVariantMap> availableSurfaces MEMBER m_availableSurfaces NOTIFY availableSurfacesChanged)
-    Q_PROPERTY(QString stagedSurfaceId MEMBER m_stagedSurfaceId NOTIFY stagedDropChanged)
-    Q_PROPERTY(int stagedVisualIndex MEMBER m_stagedVisualIndex NOTIFY stagedDropChanged)
 public:
     // enum SectionTypes {
     //     TrayAction,
@@ -70,25 +66,20 @@ public:
     Q_INVOKABLE bool isDockVisible(const QString &surfaceId) const;
     Q_INVOKABLE QModelIndex getModelIndexByVisualIndex(int visualIndex) const;
     
-    // Staged drop methods for drag preview
-    Q_INVOKABLE void stageDropPosition(const QString &surfaceId, int visualIndex);
-    Q_INVOKABLE void commitStagedDrop();
-    Q_INVOKABLE void clearStagedDrop();
+    Q_INVOKABLE QStringList visualOrder(bool showActions) const;
+    Q_INVOKABLE bool dropOnSurface(const QString &id, const QString &target, bool before);
+    Q_INVOKABLE QString sectionForSurface(const QString &id) const;
 
 signals:
     void collapsedChanged(bool);
-    void isCollapsingChanged(bool);
-    void actionsAlwaysVisibleChanged(bool);
     void isUpdatingChanged(bool);
     void visualItemCountChanged(int);
     void availableSurfacesChanged(const QList<QVariantMap> &);
-    void stagedDropChanged();
+    void surfaceVisibilityChanged(const QString &id, bool visible);
 
 private:
     int m_visualItemCount = 0;
     bool m_collapsed = false;
-    bool m_isCollapsing = false;
-    bool m_actionsAlwaysVisible = false;
     bool m_isUpdating = false;
     std::unique_ptr<Dtk::Core::DConfig> m_dconfig;
     // this is for the plugins that currently available.
@@ -103,15 +94,17 @@ private:
     // surface IDs that should be hidden from dock tray but keep VisibilityRole true.
     QStringList m_dockHiddenIds;
     
-    // Staged drop state for drag preview
-    QString m_stagedSurfaceId;
-    int m_stagedVisualIndex = -1;
+    bool m_writing = false;
+    QMap<QString, QStringList> m_baseline;
+
+    bool moveSurface(const QString &id, const QString &section, int position);
+    bool commit(const QString &destination = {});
+    void refreshConfiguration();
+    QMap<QString, QStringList> configuration() const;
 
     QStandardItem * findItemByVisualIndex(int visualIndex, VisualSections visualSection) const;
     QStringList * getSection(const QString & sectionType);
     
-    // Helper function for reserving space during staged drop
-    void reserveStagedDropSpace(int &currentVisualIndex);
     QString findSection(const QString &surfaceId, const QString &fallback, const QStringList &forbiddenSections, int pluginFlags);
     void registerToSection(const QString & surfaceId, const QString & sectionType);
     QStandardItem *createTrayItem(const QString &name,
@@ -122,13 +115,6 @@ private:
     void updateVisualIndexes();
     QString registerSurfaceId(const QVariantMap &surfaceData);
     void loadDataFromDConfig();
-    void saveDataToDConfig();
-    void saveSortOrderToDConfig();
-    void saveHiddenDataToDConfig();
-    void saveHiddenIdsToDConfig();
-    void saveDockHiddenIdsToDConfig();
-    void saveCollapsedToDConfig();
-    void handlePluginVisibleChanged(const QString &surfaceId, bool visible);
 
 private slots:
     void onAvailableSurfacesChanged();

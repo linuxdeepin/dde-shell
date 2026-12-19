@@ -176,7 +176,7 @@ AppletItemButton {
     Drag.onActiveChanged: {
         // only drag application-tray plugin can activate application-tray action
         if (model.surfaceId.startsWith("application-tray")) {
-            DDT.TraySortOrderModel.actionsAlwaysVisible = Drag.active
+            tray.actionsAlwaysVisible = Drag.active
         }
 
         if (Qt.platform.pluginName !== "xcb") {

@@ -16,11 +16,16 @@ import org.deepin.ds.dock.tray 1.0 as DDT
 AppletItem {
     id: tray
 
+    property bool actionsAlwaysVisible: false
+    property bool isCollapsing: false
+    readonly property var visualOrder: DDT.TraySortOrderModel.isUpdating
+        ? [] : DDT.TraySortOrderModel.visualOrder(actionsAlwaysVisible)
+
     DDT.TrayLayout {
         id: trayLayout
         orientation: tray.useColumnLayout ? Qt.Vertical : Qt.Horizontal
         dockHeight: trayContainter.trayHeight
-        visualItemCount: Panel.showTray ? DDT.TraySortOrderModel.visualItemCount : trayContainter.displayCount
+        visualItemCount: Panel.showTray ? tray.visualOrder.length : trayContainter.displayCount
     }
 
     // Keep the clock and UOS AI on a secondary panel with other plugins hidden.
@@ -96,7 +101,8 @@ AppletItem {
                     filterRowCallback: (sourceRow, sourceParent) => {
                         let index = sourceModel.index(sourceRow, 0, sourceParent)
                         return sourceModel.data(index, DDT.TraySortOrderModel.SectionTypeRole) === "stashed" &&
-                               sourceModel.data(index, DDT.TraySortOrderModel.VisibilityRole) === true
+                               sourceModel.data(index, DDT.TraySortOrderModel.VisibilityRole) === true &&
+                               sourceModel.data(index, DDT.TraySortOrderModel.DockVisibleRole) === true
                     }
                     sortRole: DDT.TraySortOrderModel.VisualIndexRole
                 }
@@ -120,9 +126,9 @@ AppletItem {
         }
     }
     Connections {
-        target: DDT.TraySortOrderModel
-        function onActionsAlwaysVisibleChanged(val) {
-            if (!val && !Panel.contextDragging && !stashedPopup.dropHover) {
+        target: tray
+        function onActionsAlwaysVisibleChanged() {
+            if (!tray.actionsAlwaysVisible && !Panel.contextDragging && !stashedPopup.dropHover) {
                 closeStashPopupTimer.start()
             }
         }
@@ -151,8 +157,10 @@ AppletItem {
         function onPolicyChanged() {
             if (Panel.compatibility)
                 Qt.callLater(tray.refreshSurfaces)
-            if (!Panel.showTray)
+            if (!Panel.showTray) {
+                tray.actionsAlwaysVisible = false
                 stashedPopup.close()
+            }
         }
         function onContextDraggingChanged() {
             // 拖拽开始时记录面板状态，拖拽结束后据此决定是否自动关闭
@@ -198,6 +206,7 @@ AppletItem {
     function refreshSurfaces() {
         if (!Panel.compatibility)
             return
+        Applet.service.orderModel = DDT.TraySortOrderModel
         Applet.service.trayPluginModel = DockCompositor.trayPluginSurfaces
         Applet.service.quickPluginModel = DockCompositor.quickPluginSurfaces
         Applet.service.fixedPluginModel = DockCompositor.fixedPluginSurfaces

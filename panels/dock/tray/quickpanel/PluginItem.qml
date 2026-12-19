@@ -34,7 +34,7 @@ Control {
         dragItem: root
         dragTextData: `${root.pluginId}::${root.itemKey}`
         fallbackIconSize: traySurface ? Qt.size(traySurface.width, traySurface.height) : Qt.size(16, 16)
-        enabledDrag: canDrag
+        enabledDrag: canDrag && !!root.traySurface && root.itemKey.length > 0
     }
 
     Connections {

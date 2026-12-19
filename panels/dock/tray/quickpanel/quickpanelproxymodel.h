@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QtQml/qqml.h>
+#include <QPointer>
 #include <QSortFilterProxyModel>
 #include <QQmlParserStatus>
 
@@ -74,7 +75,7 @@ private:
     QStringList m_quickPlugins;
     QStringList m_hideInPanelPlugins;
     QString m_trayItemPluginId;
-    QAbstractItemModel *m_trayPluginModel = nullptr;
+    QPointer<QAbstractItemModel> m_trayPluginModel;
 };
 
 }
