@@ -103,19 +103,6 @@ void DockPanel::followScreen(QScreen *screen)
 
 bool DockPanel::init()
 {
-    // Normalize legacy/hand-edited configurations before exporting the state
-    // to D-Bus or creating the QML panel.
-    if (!SETTINGS->fashionModeEnabled()
-        && SETTINGS->itemAlignment() == ItemAlignment::FashionAlignment) {
-        // 时尚模式没有放开时，已保存的时尚模式回退成居中模式
-        SETTINGS->setItemAlignment(ItemAlignment::CenterAlignment);
-    }
-
-    if (SETTINGS->itemAlignment() == ItemAlignment::FashionAlignment
-        && (SETTINGS->position() == Position::Left || SETTINGS->position() == Position::Right)) {
-        SETTINGS->setPosition(Position::Bottom);
-    }
-
     static_cast<DockService *>(service())->panelReady(this);
     connect(this, &DockPanel::rootObjectChanged, this, [this]() {
         connect(window(), &QWindow::screenChanged, this, [=] {
@@ -153,23 +140,7 @@ bool DockPanel::init()
     connect(SETTINGS, &DockSettings::dockSizeChanged, this, &DockPanel::dockSizeChanged);
     connect(SETTINGS, &DockSettings::hideModeChanged, this, &DockPanel::hideModeChanged);
     connect(SETTINGS, &DockSettings::itemAlignmentChanged, this, &DockPanel::itemAlignmentChanged);
-    connect(SETTINGS, &DockSettings::itemAlignmentChanged, this, [this](){
-        // 时尚模式没有放开时不允许切过去，把对齐方式改回居中
-        if (!fashionModeEnabled() && SETTINGS->itemAlignment() == ItemAlignment::FashionAlignment) {
-            SETTINGS->setItemAlignment(ItemAlignment::CenterAlignment);
-            return;
-        }
-
-        // Fashion mode only supports top/bottom positions. If the dock is
-        // currently on the left/right edge when the user switches to fashion
-        // mode, snap it to bottom so the layout stays valid and the value
-        // persisted for the control center is consistent.
-        if (SETTINGS->itemAlignment() == ItemAlignment::FashionAlignment
-            && (position() == Position::Left || position() == Position::Right)) {
-            setPosition(Position::Bottom);
-        }
-        Q_EMIT fashionModeChanged();
-    });
+    connect(SETTINGS, &DockSettings::itemAlignmentChanged, this, &DockPanel::fashionModeChanged);
     connect(SETTINGS, &DockSettings::indicatorStyleChanged, this, &DockPanel::indicatorStyleChanged);
     connect(SETTINGS, &DockSettings::lockedChanged, this, &DockPanel::lockedChanged);
     connect(SETTINGS, &DockSettings::contextMenuEnabledChanged, this, &DockPanel::contextMenuEnabledChanged);

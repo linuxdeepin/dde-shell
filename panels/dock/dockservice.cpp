@@ -27,6 +27,18 @@ DockService::DockService(QObject *parent)
 
 bool DockService::init()
 {
+    // Normalize persisted and live changes once, including periods without a panel.
+    const auto normalizeAlignment = [this] {
+        if (m_settings->itemAlignment() != ItemAlignment::FashionAlignment)
+            return;
+        if (!m_settings->fashionModeEnabled())
+            m_settings->setItemAlignment(ItemAlignment::CenterAlignment);
+        else if (m_settings->position() == Position::Left || m_settings->position() == Position::Right)
+            m_settings->setPosition(Position::Bottom);
+    };
+    normalizeAlignment();
+    connect(m_settings, &DockSettings::itemAlignmentChanged, this, normalizeAlignment);
+    connect(m_settings, &DockSettings::fashionModeEnabledChanged, this, normalizeAlignment);
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &DockService::scheduleRefresh);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &DockService::scheduleRefresh);
     connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, &DockService::scheduleRefresh);
