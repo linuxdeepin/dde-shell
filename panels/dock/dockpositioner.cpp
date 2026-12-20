@@ -125,7 +125,10 @@ void DockPositioner::setScreen(QScreen *screen)
 
 QRect DockPositioner::availableGeometry() const
 {
-    return m_screen ? m_screen->availableGeometry() : QRect();
+    if (!m_screen)
+        return {};
+    const QRect available = m_screen->availableGeometry();
+    return available.isEmpty() ? m_screen->geometry() : available;
 }
 
 QRect DockPositioner::dockGeometry() const

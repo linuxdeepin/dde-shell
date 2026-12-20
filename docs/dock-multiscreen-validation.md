@@ -29,9 +29,9 @@ manager.compose({ds::DAppletData(QStringLiteral("org.deepin.ds.dock"))});
 
 本轮入口适配范围为 dde-shell 内置插件和 dde-launchpad。外部项目的入口及此前已有的压测问题不在验收范围内。
 
-- 入口通过 Panel.presentation 读取布局参数、更新托盘位置和接收本面板的弹窗事件。Dock 持有窗口和 WaylandOutput。共享合成器解析交互来源后，DockService 只向匹配的 Panel 派发弹窗。
+- 入口直接读取 Panel.itemMaxSize、Panel.iconSize 和 Panel.geometry，并监听本面板的弹窗事件。托盘通过 DockCompositor 更新协议几何信息。Dock 持有窗口和 WaylandOutput。共享合成器解析交互来源后，DockService 只向匹配的 Panel 派发弹窗。
 - 任务模型通过 TaskPanel 取得筛选和排序策略。Panel 判断窗口归属并为平台后端解析预览锚点。任务项只提交模型索引和偏移。
-- 启动器入口向 DockPanelAction 注册所属 Panel 和图标，点击时传入 Panel。同一面板再次点击收起，切到其他面板复用窗口。注销后忽略该入口的迟到点击。只有无来源的快捷键调用可以回退到上一次显示成功的输出、主面板或其他存活面板。
+- 启动器按钮在创建时注册回调。鼠标、触摸和左边缘点击在响应事件时将图标位置转换为面板局部坐标，触发回调只传坐标点。Panel.requestPopupPosition 由当前 Dock 视图响应，负责换算输出偏移、边距和 Wayland 保留区。同一按钮再次点击收起，切到其他按钮复用窗口。注销后忽略该入口的迟到点击。只有无来源的快捷键调用可以回退到上一次显示成功的输出、主面板或其他存活面板。
 
 ### 两种 QML 入口
 
@@ -54,7 +54,7 @@ manager.compose({ds::DAppletData(QStringLiteral("org.deepin.ds.dock"))});
 | Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockService.qml 持有 WaylandCompositor、PluginManager、缩放和 XEmbed 分派 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
 | 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor 保留共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
 | 多任务和显示桌面 | 共享系统动作、KWin 特效配置和合成能力监听 | 本屏入口接收事件，调用一次系统动作 |
-| 启动器 | C++ 接入应用模型和 D-Bus。LauncherService.qml 复用唯一窗口宿主，DockPanelAction 选择面板并定位窗口 | launcheritem.qml 处理点击、触摸、移除和高亮，向本屏绑定 launcherShown |
+| 启动器 | C++ 接入应用模型和 D-Bus。LauncherService.qml 复用唯一窗口宿主，管理当前按钮和快捷键回退 | launcheritem.qml 处理点击、触摸、局部坐标转换、移除和高亮，向本屏绑定 launcherShown |
 
 ### 托盘协议
 
@@ -83,6 +83,7 @@ bash tests/panels/dock/docktests/switch-modes.sh
 | X11 进程 | Xvfb 下启用 TaskManager，40 次模式切换成功。Qt 在该环境只报告 1 个逻辑输出，共创建 41 个 Panel，回收 40 个 |
 | 托盘 | loader 的 5 项 CTest 全部通过。Shell 的 Wayland 回环测试使用真实协议客户端和服务端，覆盖错屏、过期序号、重复关闭、子页迁移、重连及 XEmbed 失败回调 |
 | 两端联调 | 真实 trayplugin-loader 接入 DockService 的套接字并加载 libdatetime.so。WAYLAND_DEBUG 显示只创建一个 datetime Surface，在所有屏幕模式收到两路 wl_output 的 geometry。切换时保留上一份主题与位置，没有下发临时默认值。日历数据服务未安装，未核对农历内容 |
+| 启动器与实际 Panel 联调 | 在临时测试包中定时调用两个真实按钮的 toggleLauncher()。窗口模式在 A、B 的左上角分别为 (940,542)、(2540,182)，窗口大小均为 610×480。全屏模式覆盖 A (0,0,1920,1080) 和 B (1920,0,1280,720)。同屏再次触发收起，无来源唤起回到最后显示的屏幕 |
 | 启动器 | 19 项 CTest 全部通过。双输出测试验证 A → B 使用同一窗口、同屏收起、快捷键复用 B、移除 B 后忽略旧点击，快捷键恢复 A |
 | 控制中心 | 两个代理对接实际 DockService，检查配置同步、旧接口和无效值。未运行完整控制中心界面 |
 

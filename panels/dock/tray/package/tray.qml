@@ -52,14 +52,14 @@ AppletItem {
     }
 
     readonly property int nextAppletSpacing: 6
-    property bool useColumnLayout: Panel.presentation.vertical
+    property bool useColumnLayout: (Panel.position % 2 !== 0)
     property int dockOrder: 25
 
     implicitWidth: useColumnLayout ? Panel.dockSize : trayContainter.implicitWidth + nextAppletSpacing
     implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.dockSize
 
     Binding {
-        target: Panel.presentation
+        target: Panel
         property: "traySizeAnimationRunning"
         value: trayContainter.sizeAnimationRunning
     }

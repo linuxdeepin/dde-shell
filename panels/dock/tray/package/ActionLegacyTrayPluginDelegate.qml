@@ -58,7 +58,7 @@ AppletItemButton {
         }
         
         readonly property point itemGlobalPos: surfaceItem.visible
-            ? Panel.presentation.globalPosition(pluginItem, itemGlobalPoint) : Qt.point(0, 0)
+            ? DockCompositor.globalPosition(pluginItem, itemGlobalPoint) : Qt.point(0, 0)
 
         HoverHandler {
             id: hoverHandler
@@ -81,7 +81,7 @@ AppletItemButton {
             if (!pluginItem.plugin || !itemVisible)
                 return
             updatePluginMargins()
-            Panel.presentation.updateSurfaceGeometry(pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
+            DockCompositor.updateSurfaceGeometry(Panel, pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
             pluginItem.plugin.setGlobalPos(pluginItem.itemGlobalPos)
         }
 
@@ -95,7 +95,7 @@ AppletItemButton {
                     return
                 updatePluginMargins()
                 if (pluginItem.itemGlobalPoint.x >= 0 && pluginItem.itemGlobalPoint.y >= 0) {
-                    Panel.presentation.updateSurfaceGeometry(pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
+                    DockCompositor.updateSurfaceGeometry(Panel, pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
                 }
             }
         }

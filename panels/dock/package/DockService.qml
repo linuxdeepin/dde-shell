@@ -43,11 +43,11 @@ Item {
                 const target = popup.panelWindow || backend.owner
                 if (!target || !backend.panels.includes(target)
                         || (popup.popupType === Dock.TrayPopupTypeEmbed && popup.panelWindow
-                            && !target.presentation.quickPanelActive)) {
+                            && DockCompositor.quickPanelOwner !== target.dockPanel)) {
                     popup.close()
                     return
                 }
-                target.presentation.popupCreated(popup)
+                target.dockPanel.popupCreated(popup)
             }
             onRequestShutdown: type => {
                 const shutdown = DS.applet("org.deepin.ds.dde-shutdown")
@@ -55,8 +55,8 @@ Item {
                     shutdown.requestShutdown(type)
             }
             onPluginCloseQuickPanelPopup: panel => {
-                if (panel && backend.panels.includes(panel) && panel.presentation.quickPanelActive)
-                    panel.presentation.popupClosed()
+                if (panel && backend.panels.includes(panel) && DockCompositor.quickPanelOwner === panel.dockPanel)
+                    panel.dockPanel.popupClosed()
             }
             onMoveXEmbedWindowRequested: (wid, pluginId, itemKey, dx, dy, anchor, source) => {
                 if (!backend.panels.includes(source) || !source.dockPanel.moveXEmbedWindow(wid, dx, dy, anchor))

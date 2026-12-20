@@ -70,7 +70,7 @@ Item {
         currentDragPoint: dragItem.DQuickDrag.currentDragPoint
         dragItemSize: Qt.size(dragItem.width, dragItem.height)
         endDragPointArea: {
-            return Panel.presentation.bounds.y - (root.fallbackIconSize.height + dragItem.height) * dragItem.DQuickDrag.hotSpotScale.height
+            return Panel.geometry.y - (root.fallbackIconSize.height + dragItem.height) * dragItem.DQuickDrag.hotSpotScale.height
         }
 
         // Height and position follow linear transformation, y = k * h + b.

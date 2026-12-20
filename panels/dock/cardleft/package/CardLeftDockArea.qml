@@ -18,7 +18,7 @@ AppletDockItem {
     readonly property bool fashionMode: Panel.fashionMode
     readonly property int dockSize: Panel.dockSize
     readonly property int hoverInset: 3
-    readonly property real taskbarRadius: Panel.presentation.cornerRadius
+    readonly property real taskbarRadius: Panel.cornerRadius
     readonly property real hoverBackgroundRadius: taskbarRadius - hoverInset
     readonly property int adaptiveCardLeftWidth: 150 + Math.max(0, dockSize / 4)
 
@@ -332,7 +332,7 @@ AppletDockItem {
                         return
                     }
 
-                    Panel.presentation.updateSurfaceGeometry(plugin, Qt.rect(Math.round(windowPosition.x),
+                    DockCompositor.updateSurfaceGeometry(Panel, plugin, Qt.rect(Math.round(windowPosition.x),
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
                                                         Math.round(height)))
@@ -486,7 +486,7 @@ AppletDockItem {
     }
 
     Connections {
-        target: Panel.presentation
+        target: Panel
 
         function onPopupCreated(popupSurface) {
             const isTooltip = popupSurface.popupType === Dock.TrayPopupTypeTooltip

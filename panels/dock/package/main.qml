@@ -106,8 +106,8 @@ Window {
         + (useColumnLayout ? dockLeftPart.implicitHeight : dockLeftPart.implicitWidth) : 0
     readonly property real centeredAppAreaMinOffset: dockLeftPart.visible
         ? dockLeftPartSizeWithMargin + appAreaSideSpacing : gridLayout.classicSpacing
-    property bool taskOverflowActive: false
-    property bool traySizeAnimationRunning: false
+    readonly property bool taskOverflowActive: Panel.taskOverflowActive
+    readonly property bool traySizeAnimationRunning: Panel.traySizeAnimationRunning
 
     function centeredIconMargin(gridLayoutSize, appAreaSize) {
         const lastPosition = gridLayoutSize - appAreaSize
@@ -1163,44 +1163,53 @@ Window {
         }
     }
 
-    // Publish panel-local layout and interaction state, keeping the native
-    // window and protocol outputs inside the dock.
-    property alias presentation: presentation
-    QtObject {
-        id: presentation
-        readonly property int itemMaxSize: dock.dockItemMaxSize
-        readonly property real iconSize: dock.dockItemIconSize
-        readonly property bool vertical: dock.useColumnLayout
-        readonly property bool dragging: dock.isDragging
-        readonly property real cornerRadius: dock.fashionDock.backgroundRadius
-        readonly property int centerCount: dock.dockCenterPartCount
-        readonly property real centerSpace: dock.dockEffectiveCenterSpace
-        readonly property rect bounds: Qt.rect(dock.x, dock.y, dock.width, dock.height)
-        readonly property rect workArea: Qt.rect(dock.screen.virtualX, dock.screen.virtualY,
-                                                 dock.screen.width, dock.screen.height)
-        property alias taskOverflowActive: dock.taskOverflowActive
-        property alias traySizeAnimationRunning: dock.traySizeAnimationRunning
-        readonly property bool quickPanelActive: DockCompositor.quickPanelOwner === dock
-        signal popupCreated(var popupSurface)
-        signal popupClosed()
-        signal viewDeactivated()
-
-        function openQuickPanel() { DockCompositor.switchQuickPanel(dock) }
-        function closeQuickPanel() { DockCompositor.releaseQuickPanel(dock) }
-        function returnToQuickHome(embed) { DockCompositor.returnToQuickHome(dock, embed) }
-        function globalPosition(anchor, point) {
-            const view = anchor.Window.window
-            return view ? Qt.point(point.x + view.x, point.y + view.y) : Qt.point(0, 0)
+    // The panel owns the output and the layer-shell margins of its popups.
+    function positionPopup(target, anchor, fullscreen, spacing) {
+        if (!target || !dock.screen || !dock.dockPanel.dockScreen)
+            return
+        const output = dock.screen
+        const vertical = dock.useColumnLayout
+        const thickness = vertical ? dock.width : dock.height
+        target.screen = output
+        const wayland = Qt.platform.pluginName === "wayland"
+        if (fullscreen) {
+            if (!wayland) {
+                target.x = output.virtualX
+                target.y = output.virtualY
+                target.width = output.width
+                target.height = output.height
+            }
+            return
         }
-        function updateSurfaceGeometry(surface, rect, anchor) {
-            if (!surface)
-                return
-            if (anchor)
-                surface.setAnchorWindow(anchor.Window.window)
-            surface.updatePluginGeometry(rect, dock)
+        const layer = dock.DLayerShellWindow
+        const margin = vertical ? layer.leftMargin + layer.rightMargin : layer.topMargin + layer.bottomMargin
+        const clearance = spacing + Math.max(0, thickness + margin - (wayland ? layer.exclusionZone : 0))
+        const length = vertical ? output.height : output.width
+        const offset = (length - (vertical ? dock.height : dock.width)) / 2 + (vertical ? anchor.y : anchor.x)
+        const along = Math.max(spacing, Math.min(offset, length - (vertical ? target.height : target.width) - spacing))
+        const edge = dock.dockPanel.position
+        if (wayland) {
+            const shell = target.DLayerShellWindow
+            shell.anchors = (edge === Dock.Right ? DLayerShellWindow.AnchorRight : DLayerShellWindow.AnchorLeft)
+                          | (edge === Dock.Bottom ? DLayerShellWindow.AnchorBottom : DLayerShellWindow.AnchorTop)
+            shell.topMargin = vertical ? along : (edge === Dock.Top ? clearance : 0)
+            shell.leftMargin = vertical ? (edge === Dock.Left ? clearance : 0) : along
+            shell.rightMargin = edge === Dock.Right ? clearance : 0
+            shell.bottomMargin = edge === Dock.Bottom ? clearance : 0
+        } else {
+            target.x = output.virtualX + (vertical ? (edge === Dock.Right ? output.width - target.width - clearance : clearance) : along)
+            target.y = output.virtualY + (vertical ? along : (edge === Dock.Bottom ? output.height - target.height - clearance : clearance))
         }
     }
-    onViewDeactivated: presentation.viewDeactivated()
+
+    onViewDeactivated: dockPanel.viewDeactivated()
+    onDockCenterPartPosChanged: dockPanel.layoutChanged()
+    Binding { target: dock.dockPanel; property: "itemMaxSize"; value: dock.dockItemMaxSize }
+    Binding { target: dock.dockPanel; property: "iconSize"; value: dock.dockItemIconSize }
+    Binding { target: dock.dockPanel; property: "cornerRadius"; value: dock.fashionDock.backgroundRadius }
+    Binding { target: dock.dockPanel; property: "dragging"; value: dock.isDragging }
+    Binding { target: dock.dockPanel; property: "centerCount"; value: dock.dockCenterPartCount }
+    Binding { target: dock.dockPanel; property: "centerSpace"; value: dock.dockEffectiveCenterSpace }
 
     WC.WaylandOutput {
         compositor: DockCompositor.compositor
@@ -1236,6 +1245,9 @@ Window {
     }
     Connections {
         target: Panel
+        function onRequestPopupPosition(popup, anchor, fullscreen, spacing) {
+            dock.positionPopup(popup, anchor, fullscreen, spacing)
+        }
         function onXembedWindowMoveResult(wid, success) {
             DockCompositor.notifyXEmbedWindowMoveResult(wid, success)
         }

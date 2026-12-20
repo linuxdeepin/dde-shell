@@ -88,11 +88,6 @@ bool DockPanel::load()
     return m_dockScreen;
 }
 
-QObject *DockPanel::presentation() const
-{
-    return rootObject() ? rootObject()->property("presentation").value<QObject *>() : nullptr;
-}
-
 int DockPanel::dockDisplayScope() const { return SETTINGS->dockDisplayScope(); }
 int DockPanel::appDisplayScope() const { return multiple() ? SETTINGS->appDisplayScope() : 0; }
 bool DockPanel::primary() const { return appletData().value("Primary").toBool(); }
@@ -165,9 +160,8 @@ bool DockPanel::init()
     QObject::connect(this, &DApplet::rootObjectChanged, this, [this]() {
         if (rootObject()) {
             // those connections need connect after DPanel::init() which create QQuickWindow
-            // xChanged yChanged not worked on wayland, so use above positionChanged instead
-            // connect(window(), &QQuickWindow::xChanged, this, &DockPanel::onWindowGeometryChanged);
-            // connect(window(), &QQuickWindow::yChanged, this, &DockPanel::onWindowGeometryChanged);
+            connect(window(), &QQuickWindow::xChanged, this, &DockPanel::onWindowGeometryChanged);
+            connect(window(), &QQuickWindow::yChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::widthChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
@@ -205,8 +199,7 @@ bool DockPanel::init()
 
 QRect DockPanel::geometry()
 {
-    Q_ASSERT(window());
-    return window()->geometry();
+    return window() ? window()->geometry() : QRect();
 }
 
 QRect DockPanel::contentRectInWindow()

@@ -12,8 +12,8 @@ AppletItem {
     id: appruntimeitem
     property int dockSize: Panel.dockSize
     property int dockOrder: 1
-    implicitWidth: Panel.presentation.vertical ? dockSize : 30
-    implicitHeight: Panel.presentation.vertical ? 30 : dockSize
+    implicitWidth: (Panel.position % 2 !== 0) ? dockSize : 30
+    implicitHeight: (Panel.position % 2 !== 0) ? 30 : dockSize
     property bool shouldVisible: Applet.visible
     property D.Palette toolButtonColor: DockPalette.toolButtonColor
     property D.Palette toolButtonBorderColor: DockPalette.toolButtonBorderColor

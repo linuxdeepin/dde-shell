@@ -33,8 +33,7 @@ PanelPopup {
     readonly property real rowSpacing: 18
     readonly property real cellWidth: hoverWidth + columnSpacing
     readonly property real cellHeight: hoverHeight + rowSpacing
-    readonly property rect workArea: DockPanelPositioner.availableGeometry.width > 0
-        ? DockPanelPositioner.availableGeometry : Panel.presentation.workArea
+    readonly property rect workArea: DockPanelPositioner.availableGeometry
     readonly property real screenWidth: workArea.width
     readonly property real screenHeight: workArea.height
     readonly property real screenX: workArea.x
@@ -43,8 +42,8 @@ PanelPopup {
     // Width follows the actual column count so a sparse folder does not
     // occupy a full four-cell width.
     readonly property real minimumWidth: 0
-    readonly property real maximumWidth: screenWidth - (verticalDock ? Panel.presentation.bounds.width + 30 : 20)
-    readonly property real maximumHeight: screenHeight - (verticalDock ? 20 : Panel.presentation.bounds.height + 30)
+    readonly property real maximumWidth: screenWidth - (verticalDock ? Panel.geometry.width + 30 : 20)
+    readonly property real maximumHeight: screenHeight - (verticalDock ? 20 : Panel.geometry.height + 30)
     width: hasProviderContent
             ? Math.max(1, Math.min(maximumWidth, contentLoader.item ? contentLoader.item.implicitWidth : 320))
             : Math.min(Math.max(minimumWidth, columns * cellWidth + 24), maximumWidth)

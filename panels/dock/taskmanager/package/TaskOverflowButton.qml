@@ -27,7 +27,7 @@ Item {
     // A zero source size loads the original image, which retainWhileLoading
     // can expose for a frame when the overflow button reappears.
     readonly property real overflowIconSize: overflow.buttonExtent > 0
-        ? Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.presentation.iconSize)))
+        ? Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.iconSize)))
         : overflow.fallbackItemExtent
     readonly property int hoverVerticalSpacing: Math.round(overflowIconSize / 8) + 1
     readonly property int hoverHorizontalSpacing: Math.round(overflowIconSize / 8)
@@ -74,8 +74,8 @@ Item {
                 ? -(overflow.showRecent ? overflow.fallbackItemExtent + overflow.spacing : 0) - overflow.separatorPadding
                 : overflow.buttonExtent + overflow.separatorPadding - 1
 
-            width: root.taskManagerItem.useColumnLayout ? Panel.presentation.iconSize : 1
-            height: root.taskManagerItem.useColumnLayout ? 1 : Panel.presentation.iconSize
+            width: root.taskManagerItem.useColumnLayout ? Panel.iconSize : 1
+            height: root.taskManagerItem.useColumnLayout ? 1 : Panel.iconSize
             x: root.taskManagerItem.useColumnLayout ? (root.width - width) / 2 : Math.round(axisPosition)
             y: root.taskManagerItem.useColumnLayout ? Math.round(axisPosition) : (root.height - height) / 2
             color: root.separatorColor

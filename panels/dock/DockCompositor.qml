@@ -18,12 +18,25 @@ Item {
     property QtObject quickPanelOwner: null
     property QtObject quickEmbed: null
 
+    function updateSurfaceGeometry(panel, surface, rect, anchor) {
+        if (!panel?.rootObject || !surface)
+            return
+        if (anchor)
+            surface.setAnchorWindow(anchor.Window.window)
+        surface.updatePluginGeometry(rect, panel.rootObject)
+    }
+
+    function globalPosition(anchor, point) {
+        const view = anchor.Window.window
+        return view ? Qt.point(point.x + view.x, point.y + view.y) : Qt.point(0, 0)
+    }
+
     function switchQuickPanel(panel) {
         if (quickPanelOwner === panel)
             return
         if (quickPanelOwner)
-            pluginManager?.cancelQuickInput(quickPanelOwner)
-        if (quickEmbed && !quickEmbed.moveToPanel(panel)) {
+            pluginManager?.cancelQuickInput(quickPanelOwner.rootObject)
+        if (quickEmbed && !quickEmbed.moveToPanel(panel.rootObject)) {
             quickEmbed.close()
             quickEmbed = null
         }
@@ -33,14 +46,14 @@ Item {
     function returnToQuickHome(panel, embed) {
         if (panel !== quickPanelOwner || embed !== quickEmbed)
             return
-        pluginManager?.cancelQuickInput(panel)
+        pluginManager?.cancelQuickInput(panel.rootObject)
         quickEmbed = null
         if (embed)
             embed.close()
     }
 
     function releaseQuickPanel(panel) {
-        pluginManager?.cancelQuickInput(panel)
+        pluginManager?.cancelQuickInput(panel.rootObject)
         if (quickPanelOwner === panel) {
             returnToQuickHome(panel, quickEmbed)
             quickPanelOwner = null

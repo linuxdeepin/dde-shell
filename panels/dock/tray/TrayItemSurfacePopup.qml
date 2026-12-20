@@ -147,7 +147,7 @@ Item {
     }
 
     Connections {
-        target: Panel.presentation
+        target: Panel
         function onPopupCreated(popupSurface) {
             let surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
             if (surfaceAcceptor && !surfaceAcceptor(surfaceId))

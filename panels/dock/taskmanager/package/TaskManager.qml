@@ -12,7 +12,7 @@ import org.deepin.dtk 1.0 as D
 
 ContainmentItem {
     id: taskmanager
-    property bool useColumnLayout: Panel.presentation.vertical
+    property bool useColumnLayout: (Panel.position % 2 !== 0)
     property int dockOrder: 16
     readonly property bool fashionMode: Panel.fashionMode
 
@@ -20,15 +20,15 @@ ContainmentItem {
     Accessible.name: qsTr("Task Manager")
 
     function calcRemainingSpace(baseSize) {
-        const otherCount = Panel.presentation.centerCount - 1;
+        const otherCount = Panel.centerCount - 1;
         const otherOccupied = otherCount > 0 ? otherCount * baseSize * multitaskViewIconRatio : 0;
-        return Panel.presentation.centerSpace - otherOccupied;
+        return Panel.centerSpace - otherOccupied;
     }
 
     property real remainingSpacesForTaskManager: fashionMode
         ? 0
-        : calcRemainingSpace(Panel.presentation.itemMaxSize)
-    readonly property int appTitleSpacing: Math.max(10, Math.round(Panel.presentation.itemMaxSize * 9 / 14) / 3)
+        : calcRemainingSpace(Panel.itemMaxSize)
+    readonly property int appTitleSpacing: Math.max(10, Math.round(Panel.iconSize) / 3)
     // Start padding for the app container so that the visual gap
     // (multitask icon right edge → first app icon left edge) = appTitleSpacing.
     // Compensates for the multitask view's box being wider than its icon.
@@ -40,7 +40,7 @@ ContainmentItem {
     // Defined in main.qml as dockItemIconSize = dockItemMaxSize * 9 / 14.
     // At default dock size (56), icon = 36px; at min (37), icon ≈ 24px; at max (100), icon ≈ 64px.
     readonly property real iconWidthToMaxSizeRatio: 9 / 14
-    readonly property real startPadding: Math.max(0, appTitleSpacing - (Panel.presentation.itemMaxSize * (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2))
+    readonly property real startPadding: Math.max(0, appTitleSpacing - (Panel.itemMaxSize * (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2))
 
     implicitWidth: {
         // In column layout the width is the cross axis: it is fixed to the dock
@@ -105,8 +105,8 @@ ContainmentItem {
         // Window-split title layout has priority. Otherwise keep the dock-sized
         // icons and move excess tasks into overflow.
         enabled: !textCalculator.enabled || textCalculator.totalWidth <= 0
-        availableExtent: Math.max(0, taskmanager.calcRemainingSpace(Panel.presentation.itemMaxSize) - taskmanager.startPadding)
-        fallbackItemExtent: Math.max(1, Panel.presentation.itemMaxSize * taskmanager.iconWidthToMaxSizeRatio)
+        availableExtent: Math.max(0, taskmanager.calcRemainingSpace(Panel.itemMaxSize) - taskmanager.startPadding)
+        fallbackItemExtent: Math.max(1, Panel.itemMaxSize * taskmanager.iconWidthToMaxSizeRatio)
         spacing: taskmanager.appTitleSpacing
         overflowSidePadding: taskmanager.appTitleSpacing + 1
         visualModel: visualModel
@@ -114,7 +114,7 @@ ContainmentItem {
     }
 
     Binding {
-        target: Panel.presentation
+        target: Panel
         property: "taskOverflowActive"
         value: taskOverflow.popupCount > 0
     }
@@ -204,7 +204,7 @@ ContainmentItem {
                 return modelIndex(items.get(visualIndex).model.index)
             }
             // 1:4 the distance between app : dock height; get width/height≈0.8
-            property real cellWidth: Panel.presentation.itemMaxSize * 0.8
+            property real cellWidth: Panel.itemMaxSize * 0.8
             delegate: Item {
                 id: delegateRoot
                 required property int index
@@ -238,7 +238,7 @@ ContainmentItem {
                     ? taskmanager.implicitWidth
                     : appItem.implicitWidth
                 readonly property real normalDelegateHeight: useColumnLayout
-                    ? Panel.presentation.itemMaxSize * 9 / 14
+                    ? Panel.iconSize
                     : taskmanager.implicitHeight
 
                 ListView.onAdd: NumberAnimation {

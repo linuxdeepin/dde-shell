@@ -21,14 +21,21 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext, public TaskP
     Q_OBJECT
     Q_INTERFACES(dock::TaskPanel)
     Q_PROPERTY(bool localTaskOrder READ localTaskOrder NOTIFY policyChanged FINAL)
-    Q_PROPERTY(QObject *presentation READ presentation NOTIFY rootObjectChanged FINAL)
+    Q_PROPERTY(int itemMaxSize MEMBER m_itemMaxSize NOTIFY itemMaxSizeChanged FINAL)
+    Q_PROPERTY(qreal iconSize MEMBER m_iconSize NOTIFY iconSizeChanged FINAL)
+    Q_PROPERTY(qreal cornerRadius MEMBER m_cornerRadius NOTIFY cornerRadiusChanged FINAL)
+    Q_PROPERTY(bool dragging MEMBER m_dragging NOTIFY draggingChanged FINAL)
+    Q_PROPERTY(int centerCount MEMBER m_centerCount NOTIFY centerCountChanged FINAL)
+    Q_PROPERTY(qreal centerSpace MEMBER m_centerSpace NOTIFY centerSpaceChanged FINAL)
+    Q_PROPERTY(bool taskOverflowActive MEMBER m_taskOverflowActive NOTIFY taskOverflowActiveChanged FINAL)
+    Q_PROPERTY(bool traySizeAnimationRunning MEMBER m_traySizeAnimationRunning NOTIFY traySizeAnimationRunningChanged FINAL)
     Q_PROPERTY(int dockDisplayScope READ dockDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(int appDisplayScope READ appDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool showTray READ showTray NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool primary READ primary NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool multiple READ multiple NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool compatibility READ compatibility NOTIFY policyChanged FINAL)
-    Q_PROPERTY(QRect geometry READ geometry FINAL)
+    Q_PROPERTY(QRect geometry READ geometry NOTIFY geometryChanged FINAL)
     Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
     Q_PROPERTY(QRect frontendWindowRect READ frontendWindowRect NOTIFY frontendWindowRectChanged FINAL)
@@ -65,7 +72,6 @@ public:
 
     bool load() override;
     bool init() override;
-    QObject *presentation() const;
     int dockDisplayScope() const;
     int appDisplayScope() const;
     bool showTray() const;
@@ -174,6 +180,19 @@ private Q_SLOTS:
 
 Q_SIGNALS:
     void policyChanged();
+    void viewDeactivated();
+    void popupCreated(QObject *popup);
+    void popupClosed();
+    void layoutChanged();
+    void requestPopupPosition(QWindow *popup, QPointF anchor, bool fullscreen, int spacing);
+    void itemMaxSizeChanged();
+    void iconSizeChanged();
+    void cornerRadiusChanged();
+    void draggingChanged();
+    void centerCountChanged();
+    void centerSpaceChanged();
+    void taskOverflowActiveChanged();
+    void traySizeAnimationRunningChanged();
     void geometryChanged(QRect geometry);
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
@@ -210,6 +229,14 @@ private:
     void setContainsMouse(bool containsMouse);
     void setCursorPosition(const QPointF &cursorPosition);
 
+    int m_itemMaxSize {};
+    qreal m_iconSize {};
+    qreal m_cornerRadius {};
+    bool m_dragging {};
+    int m_centerCount {};
+    qreal m_centerSpace {};
+    bool m_taskOverflowActive {};
+    bool m_traySizeAnimationRunning {};
     bool m_spotlightTracking = false;
     bool m_containsMouse = false;
     QPointF m_cursorPosition;

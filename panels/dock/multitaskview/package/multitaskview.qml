@@ -29,7 +29,7 @@ AppletDockItem {
         id: icon
         anchors.centerIn: parent
         name: Applet.iconName
-        scale: Panel.presentation.itemMaxSize * 9 / 14 / Dock.MAX_DOCK_TASKMANAGER_ICON_SIZE
+        scale: Panel.iconSize / Dock.MAX_DOCK_TASKMANAGER_ICON_SIZE
         // 9:14 (iconSize/dockHeight)
         sourceSize: Qt.size(Dock.MAX_DOCK_TASKMANAGER_ICON_SIZE, Dock.MAX_DOCK_TASKMANAGER_ICON_SIZE)
     }

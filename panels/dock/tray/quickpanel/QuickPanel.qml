@@ -67,7 +67,7 @@ Item {
         itemMargins: root.trayItemMargins
         onClicked: function () {
             if (!Panel.showTray) return
-            Panel.presentation.openQuickPanel()
+            DockCompositor.switchQuickPanel(Panel)
             if (!popup.popupVisible && DockCompositor.quickEmbed)
                 quickpanelModel.requestShowSubPlugin(DockCompositor.quickEmbed.pluginId, DockCompositor.quickEmbed)
             console.log("show quickpanel")
@@ -86,8 +86,8 @@ Item {
         onPopupVisibleChanged: {
             if (!popupVisible) {
                 popupContent.resetPage()
-                Panel.presentation.closeQuickPanel()
-            } else if (Panel.presentation.quickPanelActive) {
+                DockCompositor.releaseQuickPanel(Panel)
+            } else if (root.quickPanelActive) {
                 root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
         }
@@ -114,7 +114,7 @@ Item {
             }
 
             onPopupMinHeightChanged: function () {
-                if (popup.popupVisible && Panel.presentation.quickPanelActive)
+                if (popup.popupVisible && root.quickPanelActive)
                     root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
         }
@@ -136,8 +136,9 @@ Item {
         }
     }
 
-    readonly property QtObject presentation: Panel.presentation
-    Component.onDestruction: if (presentation) presentation.closeQuickPanel()
+    readonly property QtObject ownerPanel: Panel
+    readonly property bool quickPanelActive: DockCompositor.quickPanelOwner === ownerPanel
+    Component.onDestruction: if (ownerPanel) DockCompositor.releaseQuickPanel(ownerPanel)
 
     QuickPanelModel {
         id: quickpanelModel
@@ -146,14 +147,15 @@ Item {
         trayItemPluginId: root.trayItemPluginId
     }
 
-    Connections {
-        target: Panel.presentation
-        function onQuickPanelActiveChanged() {
-            if (!Panel.presentation.quickPanelActive) {
-                popupContent.resetPage()
-                popup.close()
-            }
+    onQuickPanelActiveChanged: {
+        if (!quickPanelActive) {
+            popupContent.resetPage()
+            popup.close()
         }
+    }
+
+    Connections {
+        target: root.ownerPanel
         function onPopupCreated(popupSurface)
         {
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {
@@ -172,7 +174,7 @@ Item {
         }
 
         function onPopupClosed() {
-            if (Panel.presentation.quickPanelActive) popup.close()
+            if (root.quickPanelActive) popup.close()
         }
     }
 }
