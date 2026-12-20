@@ -21,7 +21,7 @@
 #include "containment.h"
 #include "pluginloader.h"
 #include "appletconfigmanager.h"
-#include "appletloader.h"
+#include "appletmanager.h"
 #include "qmlengine.h"
 #include "shell.h"
 
@@ -47,33 +47,6 @@ static void disableLogOutput()
 {
     QLoggingCategory::setFilterRules("*.debug=false");
 }
-
-class AppletManager
-{
-public:
-    explicit AppletManager(const QStringList &pluginIds, AppletConfigManager *configManager)
-        : m_loader(DPluginLoader::instance()->rootApplet(), configManager)
-        , m_pluginIds(pluginIds)
-    {
-        auto plugins = DPluginLoader::instance();
-        const auto disabled = configManager->disabledPlugins();
-        for (const auto &id : disabled)
-            plugins->setEnabled(id, false);
-        QObject::connect(configManager, &AppletConfigManager::appletEnabledChanged,
-                         plugins, &DPluginLoader::setEnabled);
-    }
-
-    void enableSceneview()
-    {
-        m_loader.applet()->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
-    }
-
-    void exec() { m_loader.exec(m_pluginIds); }
-
-private:
-    DAppletLoader m_loader;
-    QStringList m_pluginIds;
-};
 
 int main(int argc, char *argv[])
 {
@@ -194,15 +167,30 @@ int main(int argc, char *argv[])
     shell.disableQmlCache();
     shell.setFlickableWheelDeceleration(6000);
 
-    AppletManager manager(pluginIds, &appletConfigManager);
-    if (parser.isSet(sceneviewOption))
-        manager.enableSceneview();
+    auto plugins = DPluginLoader::instance();
+    for (const auto &id : appletConfigManager.disabledPlugins())
+        plugins->setEnabled(id, false);
+    QObject::connect(&appletConfigManager, &AppletConfigManager::appletEnabledChanged,
+                     plugins, &DPluginLoader::setEnabled);
 
-    QMetaObject::invokeMethod(&a, [&manager](){
-        manager.exec();
+    auto root = qobject_cast<DContainment *>(plugins->rootApplet());
+    if (!root)
+        return EXIT_FAILURE;
+    if (parser.isSet(sceneviewOption))
+        root->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
+
+    QList<DAppletData> declarations;
+    for (const auto &id : std::as_const(pluginIds))
+        declarations.append(DAppletData(id));
+
+    DAppletManager manager(root, [plugins](DContainment *parent, const DAppletData &data) {
+        return plugins->reconcile(parent, data);
+    });
+    QMetaObject::invokeMethod(&manager, [&manager, declarations] {
+        manager.compose(declarations);
     }, Qt::QueuedConnection);
 
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [&manager]() {
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
         qCInfo(dsLog) << "Exit dde-shell.";
         DPluginLoader::instance()->destroy();
     });

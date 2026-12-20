@@ -3,6 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "appletservice.h"
+#include <QQmlEngine>
+
+#include <QPointer>
+#include <QQmlComponent>
+#include <QQmlContext>
 #include <dobject_p.h>
 
 DS_BEGIN_NAMESPACE
@@ -14,6 +19,7 @@ public:
     explicit DAppletServicePrivate(DAppletService *service)
         : DObjectPrivate(service) {}
     QString id;
+    QPointer<QObject> root;
     D_DECLARE_PUBLIC(DAppletService)
 };
 
@@ -34,6 +40,44 @@ QString DAppletService::pluginId() const
 {
     D_DC(DAppletService);
     return d->id;
+}
+
+QObject *DAppletService::rootObject() const
+{
+    D_DC(DAppletService);
+    return d->root;
+}
+
+bool DAppletService::createRootObject(QQmlEngine *engine, const QString &path)
+{
+    D_D(DAppletService);
+    // Services are published only after their QML entry is ready. No
+    // per-panel Applet or Panel context is inherited by this component.
+    QQmlComponent component(engine, QUrl::fromLocalFile(path), QQmlComponent::PreferSynchronous);
+    auto context = new QQmlContext(engine->rootContext(), this);
+    context->setContextProperty(QStringLiteral("appletService"), this);
+    if (!component.isReady() || !(d->root = component.beginCreate(context))) {
+        qWarning() << "Could not create service QML" << path << component.errors();
+        return false;
+    }
+    QQmlEngine::setObjectOwnership(d->root, QQmlEngine::CppOwnership);
+    d->root->setParent(this);
+    component.completeCreate();
+    if (!d->root || component.isError()) {
+        qWarning() << "Could not complete service QML" << path << component.errors();
+        return false;
+    }
+    Q_EMIT rootObjectChanged();
+    return true;
+}
+
+void DAppletService::destroyRootObject()
+{
+    D_D(DAppletService);
+    if (d->root) {
+        delete d->root.data();
+        Q_EMIT rootObjectChanged();
+    }
 }
 
 bool DAppletService::load() { return true; }

@@ -103,6 +103,12 @@ QString DPluginMetaData::url() const
     return QDir(pluginDir()).absoluteFilePath(url);
 }
 
+QString DPluginMetaData::serviceUrl() const
+{
+    const auto url = value("ServiceUrl").toString();
+    return url.isEmpty() ? QString() : QDir(pluginDir()).absoluteFilePath(url);
+}
+
 DPluginMetaData DPluginMetaData::fromJsonFile(const QString &file)
 {
     QFile f(file);

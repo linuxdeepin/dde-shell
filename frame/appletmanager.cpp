@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "appletloader.h"
-#include "appletconfigmanager.h"
+#include "appletmanager.h"
 #include "pluginloader.h"
 #include "applet.h"
 #include "containment.h"
@@ -16,14 +15,12 @@
 #include <QLoggingCategory>
 #include <QElapsedTimer>
 #include <QTranslator>
-#include <QApplication>
+#include <QCoreApplication>
 #include <QFile>
 #include <QDir>
-#include <DWindowManagerHelper>
 
 DS_BEGIN_NAMESPACE
 DCORE_USE_NAMESPACE;
-DGUI_USE_NAMESPACE
 
 Q_LOGGING_CATEGORY(dsLoaderLog, "org.deepin.dde.shell.loader")
 
@@ -50,10 +47,10 @@ namespace {
     };
 }
 
-class DAppletLoaderPrivate : public DObjectPrivate
+class DAppletManagerPrivate : public DObjectPrivate
 {
 public:
-    explicit DAppletLoaderPrivate(DAppletLoader *qq)
+    explicit DAppletManagerPrivate(DAppletManager *qq)
         : DTK_CORE_NAMESPACE::DObjectPrivate(qq)
     {
     }
@@ -70,7 +67,7 @@ public:
         return groups;
     }
 
-    ~DAppletLoaderPrivate()
+    ~DAppletManagerPrivate()
     {
         for (const auto &tl : std::as_const(m_pluginTranslators)) {
             tl->deleteLater();
@@ -94,36 +91,35 @@ public:
     void removeTranslations(const QString &pluginId);
 
     QPointer<DApplet> m_applet = nullptr;
-    QPointer<AppletConfigManager> m_configManager = nullptr;
+    DAppletManager::CreateApplets create;
+    bool subscribed = false;
     QMap<QString, QTranslator *> m_pluginTranslators;
 
-    D_DECLARE_PUBLIC(DAppletLoader);
+    D_DECLARE_PUBLIC(DAppletManager);
 };
 
-DAppletLoader::DAppletLoader(DApplet *applet, AppletConfigManager *configManager, QObject *parent)
+DAppletManager::DAppletManager(DContainment *root, CreateApplets create, QObject *parent)
     : QObject(parent)
-    , DObject(*new DAppletLoaderPrivate(this))
+    , DObject(*new DAppletManagerPrivate(this))
 {
-    D_D(DAppletLoader);
-    d->m_applet = applet;
-    d->m_configManager = configManager;
-    Q_ASSERT(configManager);
+    D_D(DAppletManager);
+    d->m_applet = root;
+    d->create = std::move(create);
 }
 
-DAppletLoader::~DAppletLoader()
-{
+DAppletManager::~DAppletManager() = default;
 
-}
-
-void DAppletLoader::exec(const QStringList &pluginIds)
+void DAppletManager::compose(const QList<DAppletData> &declarations)
 {
-    D_D(DAppletLoader);
-    for (const auto &id : pluginIds)
-        d->roots.append(DAppletData(id));
+    D_D(DAppletManager);
+    if (!d->create || !d->m_applet || d->subscribed)
+        return;
+    d->subscribed = true;
+    d->roots = declarations;
     // Re-read the latest snapshot outside the service callback. Even when
     // targets are empty the root scope remains subscribed for hotplug.
     connect(DPluginLoader::instance(), &DPluginLoader::targetsChanged, this, [this](const QString &id) {
-        D_D(DAppletLoader);
+        D_D(DAppletManager);
         if (auto root = qobject_cast<DContainment *>(d->m_applet.data())) {
             d->refresh(root, id);
             if (!DPluginLoader::instance()->isEnabled(id))
@@ -133,7 +129,7 @@ void DAppletLoader::exec(const QStringList &pluginIds)
     d->refresh(qobject_cast<DContainment *>(d->m_applet.data()), {});
 }
 
-void DAppletLoaderPrivate::refresh(DContainment *parent, const QString &pluginId)
+void DAppletManagerPrivate::refresh(DContainment *parent, const QString &pluginId)
 {
     if (!parent)
         return;
@@ -141,7 +137,7 @@ void DAppletLoaderPrivate::refresh(DContainment *parent, const QString &pluginId
     QList<DApplet *> added;
     for (const auto &item : groups) {
         if (pluginId.isEmpty() || item.pluginId() == pluginId)
-            added.append(DPluginLoader::instance()->reconcile(parent, item));
+            added.append(create(parent, item));
     }
     // Preload peers before running load/init so cross-plugin lookups work.
     for (auto child : std::as_const(added)) {
@@ -160,27 +156,22 @@ void DAppletLoaderPrivate::refresh(DContainment *parent, const QString &pluginId
     }
 }
 
-DApplet *DAppletLoader::applet() const
-{
-    D_DC(DAppletLoader);
-    return d->m_applet;
-}
-
-void DAppletLoaderPrivate::doCreateRootObject(DApplet *applet)
+void DAppletManagerPrivate::doCreateRootObject(DApplet *applet)
 {
     if (applet->pluginMetaData().url().isEmpty())
         return;
 
+    D_Q(DAppletManager);
     DQmlEngine *engine = new DQmlEngine(applet, applet);
     QObject::connect(applet, &DApplet::aboutToRemove, engine, [engine] {
         engine->disconnect();
         engine->setProperty("_ds_cancelled", true);
         engine->deleteLater();
     });
-    QObject::connect(engine, &DQmlEngine::createFinished, applet, [this, applet, engine]() {
+    QObject::connect(engine, &DQmlEngine::createFinished, q, [this, applet, engine]() {
         auto rootObject = engine->rootObject();
         if (!rootObject) {
-            D_Q(DAppletLoader);
+            D_Q(DAppletManager);
             qCWarning(dsLoaderLog) << "Create root failed:" << applet->pluginId();
             DPluginLoader::instance()->removeInstance(applet);
             Q_EMIT q->failed(applet->pluginId());
@@ -199,9 +190,9 @@ void DAppletLoaderPrivate::doCreateRootObject(DApplet *applet)
     }, Qt::QueuedConnection);
 }
 
-bool DAppletLoaderPrivate::doLoad(DApplet *applet)
+bool DAppletManagerPrivate::doLoad(DApplet *applet)
 {
-    D_Q(DAppletLoader);
+    D_Q(DAppletManager);
     Benchmark benchmark(QString("Load applet %1").arg(applet->pluginId()));
     Q_UNUSED(benchmark);
     if (!applet->load()) {
@@ -213,9 +204,9 @@ bool DAppletLoaderPrivate::doLoad(DApplet *applet)
     return true;
 }
 
-bool DAppletLoaderPrivate::doInit(DApplet *applet)
+bool DAppletManagerPrivate::doInit(DApplet *applet)
 {
-    D_Q(DAppletLoader);
+    D_Q(DAppletManager);
     Benchmark benchmark(QString("Init applet %1").arg(applet->pluginId()));
     Q_UNUSED(benchmark);
     if (!applet->init()) {
@@ -227,18 +218,18 @@ bool DAppletLoaderPrivate::doInit(DApplet *applet)
     return true;
 }
 
-void DAppletLoaderPrivate::createChildren(DApplet *applet)
+void DAppletManagerPrivate::createChildren(DApplet *applet)
 {
     if (auto containment = qobject_cast<DContainment *>(applet)) {
         const auto data = applet->appletData();
         auto groups = groupList(applet, data);
         for (const auto &item : std::as_const(groups)) {
-            DPluginLoader::instance()->reconcile(containment, item);
+            create(containment, item);
         }
     }
 }
 
-bool DAppletLoaderPrivate::load(DApplet *applet)
+bool DAppletManagerPrivate::load(DApplet *applet)
 {
     if (!doLoad(applet)) {
         return false;
@@ -256,7 +247,7 @@ bool DAppletLoaderPrivate::load(DApplet *applet)
     return true;
 }
 
-void DAppletLoaderPrivate::createRootObject(DApplet *applet)
+void DAppletManagerPrivate::createRootObject(DApplet *applet)
 {
     doCreateRootObject(applet);
     if (auto containment = qobject_cast<DContainment *>(applet)) {
@@ -268,7 +259,7 @@ void DAppletLoaderPrivate::createRootObject(DApplet *applet)
     }
 }
 
-bool DAppletLoaderPrivate::init(DApplet *applet)
+bool DAppletManagerPrivate::init(DApplet *applet)
 {
     if (!doInit(applet))
         return false;
@@ -282,12 +273,12 @@ bool DAppletLoaderPrivate::init(DApplet *applet)
     return true;
 }
 
-void DAppletLoaderPrivate::loadTranslation(const DPluginMetaData &pluginData)
+void DAppletManagerPrivate::loadTranslation(const DPluginMetaData &pluginData)
 {
     const QString baseDir = pluginData.pluginDir();
     const QString pluginId = pluginData.pluginId();
 
-    if (!m_configManager->isAppletEnabled(pluginId) || m_pluginTranslators.contains(pluginId))
+    if (!DPluginLoader::instance()->isEnabled(pluginId) || m_pluginTranslators.contains(pluginId))
         return;
 
     const QString pluginTranslationDir(baseDir + "/translations/");
@@ -315,7 +306,7 @@ void DAppletLoaderPrivate::loadTranslation(const DPluginMetaData &pluginData)
     }
 }
 
-void DAppletLoaderPrivate::removeTranslation(const QString &pluginId)
+void DAppletManagerPrivate::removeTranslation(const QString &pluginId)
 {
     if (m_pluginTranslators.contains(pluginId)) {
         qApp->removeTranslator(m_pluginTranslators.value(pluginId));
@@ -324,7 +315,7 @@ void DAppletLoaderPrivate::removeTranslation(const QString &pluginId)
     }
 }
 
-void DAppletLoaderPrivate::removeTranslations(const QString &pluginId)
+void DAppletManagerPrivate::removeTranslations(const QString &pluginId)
 {
     const auto children = DPluginLoader::instance()->childrenPlugin(pluginId);
     for (const auto &child : children)

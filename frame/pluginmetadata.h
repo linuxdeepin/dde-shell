@@ -32,6 +32,7 @@ public:
     QString pluginId() const;
     QString pluginDir() const;
     QString url() const;
+    QString serviceUrl() const;
 
     static DPluginMetaData fromJsonFile(const QString &file);
     static DPluginMetaData fromJsonString(const QByteArray &data);

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "containment.h"
+#include "appletmanager.h"
 #include "pluginloader.h"
 
 #include <QTemporaryDir>
@@ -18,8 +19,17 @@ private Q_SLOTS:
         QVERIFY(packages.isValid());
         QFile metadata(packages.filePath("metadata.json"));
         QVERIFY(metadata.open(QIODevice::WriteOnly));
-        metadata.write(R"({"Plugin":{"Version":"1.0","Id":"org.deepin.ds.test.targets"}})");
+        metadata.write(R"({"Plugin":{"Version":"1.0","Id":"org.deepin.ds.test.targets","ServiceUrl":"Service.qml"}})");
         metadata.close();
+        QFile qml(packages.filePath("Service.qml"));
+        QVERIFY(qml.open(QIODevice::WriteOnly));
+        qml.write(R"(import QtQml
+            QtObject {
+                readonly property string owner: appletService.pluginId
+                property int starts: 0
+                Component.onCompleted: ++starts
+            })");
+        qml.close();
 
         qputenv("DDE_SHELL_PACKAGE_PATH", packages.path().toUtf8());
         qputenv("DDE_SHELL_PLUGIN_PATH", QCoreApplication::applicationDirPath().toUtf8());
@@ -28,9 +38,19 @@ private Q_SLOTS:
         QVERIFY(root);
         const QString plugin = QStringLiteral("org.deepin.ds.test.targets");
         const ds::DAppletData declaration(plugin);
-        QVERIFY(loader->reconcile(root, declaration).isEmpty());
+        int creates = 0;
+        ds::DAppletManager manager(root, [&](ds::DContainment *parent, const ds::DAppletData &data) {
+            ++creates;
+            return loader->reconcile(parent, data);
+        });
+        manager.compose({declaration});
+        QCOMPARE(creates, 1);
+        QVERIFY(root->applets().isEmpty());
         auto service = loader->service(plugin);
         QVERIFY(service);
+        QPointer<QObject> serviceRoot = service->rootObject();
+        QVERIFY(serviceRoot);
+        QCOMPARE(serviceRoot->property("owner").toString(), plugin);
 
         service->setProperty("ids", QStringList{"A", "B"});
         QCOMPARE(loader->reconcile(root, declaration).size(), 2);
@@ -62,7 +82,14 @@ private Q_SLOTS:
         service->setProperty("ids", QStringList{});
         loader->reconcile(root, declaration);
         QVERIFY(root->applets().isEmpty());
+        QCOMPARE(service->rootObject(), serviceRoot.data());
+        QCOMPARE(serviceRoot->property("starts").toInt(), 1);
+        service->setProperty("ids", QStringList{"D"});
+        Q_EMIT service->targetsChanged();
+        QTRY_VERIFY(root->applet("D"));
+        QCOMPARE(service->rootObject(), serviceRoot.data());
         loader->destroy();
+        QVERIFY(!serviceRoot);
     }
 };
 

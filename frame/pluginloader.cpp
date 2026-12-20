@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pluginloader.h"
+#include "qmlengine.h"
 
 #include "applet.h"
 #include "containment.h"
@@ -365,8 +366,11 @@ DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
         return nullptr;
     candidate->setPluginId(id);
     QQmlEngine::setObjectOwnership(candidate.get(), QQmlEngine::CppOwnership);
-    if (!candidate->load() || !candidate->init()) {
+    const auto serviceUrl = metaData.serviceUrl();
+    if (!candidate->load() || !candidate->init()
+        || (!serviceUrl.isEmpty() && !candidate->createRootObject(DQmlEngine().engine(), serviceUrl))) {
         qCWarning(dsLog) << "Failed to initialize applet service" << id;
+        candidate->destroyRootObject();
         candidate->destroy();
         return nullptr;
     }
@@ -563,6 +567,7 @@ void DPluginLoader::destroy()
     while (!d->serviceOrder.isEmpty()) {
         const auto id = d->serviceOrder.takeLast();
         auto service = d->services.take(id);
+        service->destroyRootObject();
         service->destroy();
         delete service;
     }
