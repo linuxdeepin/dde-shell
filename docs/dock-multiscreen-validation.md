@@ -31,7 +31,7 @@ manager.compose({ds::DAppletData(QStringLiteral("org.deepin.ds.dock"))});
 
 - 入口直接读取 Panel.itemMaxSize、Panel.iconSize 和 Panel.geometry，并监听本面板的弹窗事件。托盘通过 DockCompositor 更新协议几何信息。Dock 持有窗口和 WaylandOutput。共享合成器解析交互来源后，DockService 只向匹配的 Panel 派发弹窗。
 - 任务模型通过 TaskPanel 取得筛选和排序策略。Panel 判断窗口归属并为平台后端解析预览锚点。任务项只提交模型索引和偏移。
-- 启动器的各个入口独立持有 LauncherHost、窗口模式和全屏模式的原生窗口。点击仅调用本地 host.toggle()。LauncherService 共享应用模型与 D-Bus，并协调当前入口。无来源唤起优先上次成功显示的输出，其次选主屏或其他可用入口。注销后忽略旧点击。
+- 每屏的 `launcheritem.qml` 独立持有窗口模式和全屏模式的原生窗口。点击只调用本地 `toggleLauncher()`。C++ LauncherService 共享应用模型、D-Bus 和 `activePanelId`。快捷键和 D-Bus 唤起沿用最近的面板 ID，首次或面板移除后由 `Panel.compatibility` 指定的入口响应。注销后忽略旧点击。
 
 ### Panel.screen 与 LayerShell
 
@@ -62,7 +62,7 @@ AppletItem {
 ```
 
 - 默认的 ScreenFromQWindow 策略从窗口取输出。Wayland 在目标输出变化时调度 LayerSurface 重建。X11 使用已有的 LayerShell 模拟层换算窗口几何。
-- 启动器入口将 `Panel.screen` 绑定到本屏 LauncherHost 的 panelScreen，窗口模式和全屏模式共用该绑定。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
+- 启动器的窗口模式和全屏模式直接绑定 `screen: Panel.screen`。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
 - 托盘的 PanelPopup、PanelMenu 和 PanelToolTip 沿用 DPanel 附属窗口及 transientParent 机制。
 
 ### 两种 QML 入口
@@ -86,7 +86,7 @@ AppletItem {
 | Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockService.qml 持有 WaylandCompositor、PluginManager、缩放和 XEmbed 分派 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
 | 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor 保留共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
 | 多任务和显示桌面 | 共享系统动作、KWin 特效配置和合成能力监听 | 本屏入口接收事件，调用一次系统动作 |
-| 启动器 | C++ 接入应用模型和 D-Bus。LauncherService.qml 协调当前入口和快捷键回退 | LauncherHost 持有本屏窗口，LayerShell 根据锚边和边距定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
+| 启动器 | C++ LauncherService 接入应用模型和 D-Bus，记录面板 ID | launcheritem.qml 管理本屏窗口和唤起逻辑，LayerShell 根据锚边和边距定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
 
 ### 托盘协议
 
@@ -100,7 +100,7 @@ AppletItem {
 dbus-run-session -- xvfb-run -a ctest --test-dir build-shell --output-on-failure
 ctest --test-dir build-shell -R 'frame_multitarget|dock_multiscreen|RetiredPanel' --output-on-failure
 env -u DBUS_SESSION_BUS_ADDRESS QT_QPA_PLATFORM=offscreen ctest --test-dir build-tray --output-on-failure
-ctest --test-dir build-launcher -R launcher_host_multiscreen --output-on-failure
+ctest --test-dir build-launcher -R launcher_multiscreen --output-on-failure
 ctest --test-dir build-search-plugin -R search_multiscreen_service --output-on-failure
 bash tests/panels/dock/docktests/switch-modes.sh
 ```
@@ -116,8 +116,8 @@ bash tests/panels/dock/docktests/switch-modes.sh
 | 托盘 | loader 的 5 项 CTest 全部通过。Shell 的 Wayland 回环测试使用真实协议客户端和服务端，覆盖错屏、过期序号、重复关闭、子页迁移、重连及 XEmbed 失败回调 |
 | 两端联调 | 真实 trayplugin-loader 接入 DockService 的套接字并加载 libdatetime.so。WAYLAND_DEBUG 显示只创建一个 datetime Surface，在所有屏幕模式收到两路 wl_output 的 geometry。切换时保留上一份主题与位置，没有下发临时默认值。日历数据服务未安装，未核对农历内容 |
 | Panel.screen | frame_panelscreen 验证首次绑定副屏、换屏、替换根窗口和断开旧窗口通知 |
-| 启动器与实际 Panel 联调 | 临时测试包通过真实 LauncherHost.toggle() 验证双输出归属、窗口独立性、全屏四边锚定和快捷键回退。Qt offscreen 无合成器，验证输出及 LayerShell 参数。另在 Xvfb 的 1280×1024 屏幕测量 610×480 窗口，停靠上、右、左、下时左上角分别为 (636,58)、(612,508)、(58,508)、(636,486)，与 48 像素任务栏间距均为 10 像素 |
-| 启动器 | 19 项 CTest 全部通过。双输出测试验证独立窗口、居中、四边停靠、边界限制、同屏收起、移除后的迟到点击和快捷键回退 |
+| 启动器与实际 Panel 联调 | Qt offscreen 测试通过实际 `toggleLauncher()` 验证双输出归属、窗口独立性、全屏切换和快捷键回退。另在 Xvfb 的 1280×1024 屏幕测量 610×480 窗口，停靠上、右、左、下时左上角分别为 (636,58)、(612,508)、(58,508)、(636,486)，与 48 像素任务栏间距均为 10 像素 |
+| 启动器 | 19 项 CTest 全部通过。双输出测试验证独立窗口、跨屏切换、同屏收起、移除后的迟到点击和快捷键回退 |
 | 控制中心 | 两个代理对接实际 DockService，检查配置同步、旧接口和无效值。未运行完整控制中心界面 |
 
 实测修复了两处进程崩溃。一次来自销毁托盘时重新查询失效的 Panel 上下文，另一次来自旧布局对象销毁后执行的延迟检查。回归测试分别检查视图先于实例销毁，以及复用同一内存地址后旧回调不得触发新对象的布局信号。弹窗的延迟清理也改用窗口自身的 Timer。
