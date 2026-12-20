@@ -40,7 +40,7 @@ AppletDockItem {
         gesturePolicy: TapHandler.WithinBounds
         onTapped: function (eventPoint, buttons) {
             if (buttons === Qt.LeftButton) {
-                Applet.openWorkspace()
+                Applet.service.openWorkspace()
                 toolTip.close()
             }
         }
@@ -51,7 +51,7 @@ AppletDockItem {
         acceptedDevices: PointerDevice.TouchScreen
         gesturePolicy: TapHandler.WithinBounds
         onTapped: function (eventPoint, buttons) {
-            Applet.openWorkspace()
+            Applet.service.openWorkspace()
             toolTip.close()
         }
     }
