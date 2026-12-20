@@ -68,11 +68,21 @@ private Q_SLOTS:
         QCOMPARE(root->applet("A"), first);
         QCOMPARE(removing.count(), 0);
 
+        QPointer<ds::DApplet> retiring = first;
+        QPointer<QObject> view = new QObject;
+        first->setRootObject(view);
+        bool contextAlive = false;
+        connect(view, &QObject::destroyed, retiring, [&] {
+            contextAlive = retiring && retiring->parentApplet() == root;
+        });
         service->setProperty("ids", QStringList{"B", "C"});
         QCOMPARE(loader->reconcile(root, declaration).size(), 1);
         QCOMPARE(removing.count(), 1);
         QVERIFY(!root->applet("A"));
         QCOMPARE(root->applet("B"), second);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!view && !retiring);
+        QVERIFY(contextAlive);
         loader->setEnabled(plugin, false);
         loader->reconcile(root, declaration);
         QVERIFY(root->applets().isEmpty());

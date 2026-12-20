@@ -88,16 +88,23 @@ PopupWindow {
     D.ColorSelector.family: D.Palette.CrystalColor
     color: "transparent"
 
-    onVisibleChanged: DS.singleShot(200, (function () {
-        if(root.visible)
-            return
-        currentItem = null
-        root.requestedWidth = 10
-        root.requestedHeight = 10
-        root.width = 10
-        root.height = 10
-        DS.closeChildrenWindows(root)
-    }))
+    // A popup can disappear with its output during the hide animation.
+    // Keep the delayed reset in the window's own QML lifetime.
+    onVisibleChanged: visible ? resetAfterHide.stop() : resetAfterHide.restart()
+    Timer {
+        id: resetAfterHide
+        interval: 200
+        onTriggered: {
+            if (root.visible)
+                return
+            root.currentItem = null
+            root.requestedWidth = 10
+            root.requestedHeight = 10
+            root.width = 10
+            root.height = 10
+            DS.closeChildrenWindows(root)
+        }
+    }
 
     Connections {
         target: root.transientParent

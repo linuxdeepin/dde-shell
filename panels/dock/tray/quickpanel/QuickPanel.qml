@@ -136,7 +136,8 @@ Item {
         }
     }
 
-    Component.onDestruction: DockCompositor.releaseQuickPanel(Panel.rootObject)
+    readonly property QtObject panelWindow: Panel.rootObject
+    Component.onDestruction: if (panelWindow) DockCompositor.releaseQuickPanel(panelWindow)
 
     QuickPanelModel {
         id: quickpanelModel

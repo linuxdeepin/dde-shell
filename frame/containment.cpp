@@ -71,6 +71,9 @@ void DContainment::removeApplet(DApplet *applet)
     }
     if (auto view = applet->rootObject()) {
         d->model()->remove(view);
+        // Run QML destruction handlers while the attached applet, its context
+        // and its parent panel still exist. Child views retire before parents.
+        view->deleteLater();
     }
     applet->deleteLater();
 }
