@@ -37,6 +37,7 @@
 #include <QtQml/QtQml>
 
 #include <appletbridge.h>
+#include <appletservice.h>
 #include <DSGApplication>
 
 #ifdef BUILD_WITH_X11
@@ -834,6 +835,10 @@ bool TaskManager::triggerFolderMenuAction(const QString &folderType, const QStri
 QObject *TaskManager::folderApplicationBackend() const
 {
     DS_NAMESPACE::DAppletBridge bridge("org.deepin.ds.dock.launcherapplet");
+    if (auto service = bridge.service()) {
+        if (auto backend = service->property("folderApplicationBackend").value<QObject *>())
+            return backend;
+    }
     auto launcher = bridge.applet();
     return launcher ? launcher->property("folderApplicationBackend").value<QObject *>() : nullptr;
 }

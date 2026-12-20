@@ -55,8 +55,6 @@ AppletItem {
     readonly property int nextAppletSpacing: 6
     property bool useColumnLayout: Panel.rootObject.positionForAnimation % 2
     property int dockOrder: 25
-    readonly property string quickpanelTrayItemPluginId: "sound"
-    readonly property var filterTrayPlugins: [quickpanelTrayItemPluginId]
 
     implicitWidth: useColumnLayout ? Panel.rootObject.dockSize : trayContainter.implicitWidth + nextAppletSpacing
     implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.rootObject.dockSize
@@ -155,8 +153,6 @@ AppletItem {
     Connections {
         target: Panel
         function onPolicyChanged() {
-            if (Panel.compatibility)
-                Qt.callLater(tray.refreshSurfaces)
             if (!Panel.showTray) {
                 tray.actionsAlwaysVisible = false
                 stashedPopup.close()
@@ -201,62 +197,6 @@ AppletItem {
         if (DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId))
             return true
         return false
-    }
-
-    function refreshSurfaces() {
-        if (!Panel.compatibility)
-            return
-        Applet.service.orderModel = DDT.TraySortOrderModel
-        Applet.service.trayPluginModel = DockCompositor.trayPluginSurfaces
-        Applet.service.quickPluginModel = DockCompositor.quickPluginSurfaces
-        Applet.service.fixedPluginModel = DockCompositor.fixedPluginSurfaces
-        let surfacesData = []
-        for (let i = 0; i < DockCompositor.trayPluginSurfaces.count; i++) {
-            let item = DockCompositor.trayPluginSurfaces.get(i).shellSurface
-            if (filterTrayPlugins.indexOf(item.pluginId) >= 0)
-                continue;
-            let surfaceId = `${item.pluginId}::${item.itemKey}`
-            let forbiddenSections = ["fixed"]
-            let preferredSection = item.pluginId === "application-tray" ? "stashed" : "collapsable"
-            if (item.pluginSizePolicy === Dock.Custom) {
-                forbiddenSections = ["stashed", "fixed"]
-                preferredSection = "pinned"
-            }
-            if (item.pluginFlags & 0x1000) { // force dock.
-                forbiddenSections = ["stashed", "collapsable", "fixed"]
-                preferredSection = "pinned"
-            }
-            surfacesData.push({"surfaceId": surfaceId, "delegateType": "legacy-tray-plugin", "sectionType": preferredSection, "forbiddenSections": forbiddenSections, "pluginFlags": item.pluginFlags})
-        }
-        // actually only for datetime plugin currently
-        for (let i = 0; i < DockCompositor.fixedPluginSurfaces.count; i++) {
-            let item = DockCompositor.fixedPluginSurfaces.get(i).shellSurface
-            let surfaceId = `${item.pluginId}::${item.itemKey}`
-            let forbiddenSections = ["stashed", "collapsable", "pinned"]
-            let preferredSection = "fixed"
-            surfacesData.push({"surfaceId": surfaceId, "delegateType": "legacy-tray-plugin", "sectionType": preferredSection, "forbiddenSections": forbiddenSections, "pluginFlags": item.pluginFlags})
-        }
-        DDT.TraySortOrderModel.availableSurfaces = surfacesData
-        console.log("onPluginSurfacesUpdated", surfacesData.length)
-        Applet.service.emitPluginsChanged()
-    }
-    Connections {
-        target: DockCompositor
-        Component.onCompleted: Qt.callLater(tray.refreshSurfaces)
-        function onPluginSurfacesUpdated() {
-            tray.refreshSurfaces()
-        }
-
-        function onRequestShutdown(type) {
-            if (!Panel.compatibility)
-                return
-            var shutdown = DS.applet("org.deepin.ds.dde-shutdown")
-            if (shutdown) {
-                shutdown.requestShutdown(type)
-            } else {
-                console.warn("shutdown applet not found")
-            }
-        }
     }
 
     WaylandOutput {

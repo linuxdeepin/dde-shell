@@ -179,10 +179,10 @@ Item {
                     dockCompositor.popupClosed()
             }
             
-            onMoveXEmbedWindowRequested: (wid, pluginId, itemKey, dx, dy, anchorWindow) => {
+            onMoveXEmbedWindowRequested: (wid, pluginId, itemKey, dx, dy, anchorWindow, panelWindow) => {
                 console.log("move xembed window requested:", wid, pluginId, itemKey, dx, dy, "anchorWindow:", anchorWindow)
                 if (typeof dockCompositor.moveXEmbedWindowHandler === 'function') {
-                    var sent = dockCompositor.moveXEmbedWindowHandler(wid, dx, dy, anchorWindow)
+                    var sent = dockCompositor.moveXEmbedWindowHandler(wid, dx, dy, anchorWindow, panelWindow)
                     if (!sent) {
                         // Pre-check failed (e.g. manager not ready) — no wl_callback registered
                         pluginManager.notifyXEmbedWindowMoveResult(wid, false)

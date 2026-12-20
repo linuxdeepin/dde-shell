@@ -28,7 +28,7 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
     Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
     Q_PROPERTY(QRect frontendWindowRect READ frontendWindowRect NOTIFY frontendWindowRectChanged FINAL)
-    Q_PROPERTY(bool compositorReady READ compositorReady WRITE setCompositorReady NOTIFY compositorReadyChanged FINAL)
+    Q_PROPERTY(bool launcherShown READ launcherShown WRITE setLauncherShown NOTIFY launcherShownChanged FINAL)
 
     Q_PROPERTY(HideState hideState READ hideState WRITE setHideState NOTIFY hideStateChanged FINAL)
     Q_PROPERTY(ColorTheme colorTheme READ colorTheme WRITE setColorTheme NOTIFY colorThemeChanged FINAL)
@@ -108,8 +108,8 @@ public:
     IndicatorStyle indicatorStyle();
     void setIndicatorStyle(const IndicatorStyle& style);
 
-    bool compositorReady();
-    void setCompositorReady(bool ready);
+    bool launcherShown() const { return m_launcherShown; }
+    void setLauncherShown(bool visible);
 
     bool debugMode() const;
 
@@ -156,8 +156,6 @@ protected:
 
 private Q_SLOTS:
     void onWindowGeometryChanged();
-    void launcherVisibleChanged(bool visible);
-    void refreshLauncherVisibility();
     void updateDockScreen();
     void onScreenRemoved(QScreen *screen);
     void syncSpotlightTracking();
@@ -168,7 +166,7 @@ Q_SIGNALS:
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
     void colorThemeChanged(ColorTheme theme);
-    void compositorReadyChanged();
+    void launcherShownChanged();
 
     void dockSizeChanged(uint size);
     void hideModeChanged(HideMode mode);
@@ -209,7 +207,6 @@ private:
     QPointer<QScreen> m_dockScreen;
     QMetaObject::Connection m_screenGeometry;
     bool m_retiring = false;
-    bool m_compositorReady;
     bool m_launcherShown;
     bool m_contextDragging;
     bool m_isResizing;

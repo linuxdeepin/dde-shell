@@ -27,6 +27,16 @@ private Q_SLOTS:
         QCOMPARE(loader->reconcile(root, dock).size(), 1);
         auto service = loader->service(dock.pluginId());
         QVERIFY(service);
+        QVERIFY(service->rootObject());
+        QVERIFY(service->rootObject()->property("compositor").value<QObject *>());
+#ifdef TRAY_PACKAGE
+        const ds::DAppletData tray(QStringLiteral("org.deepin.ds.dock.tray"));
+        auto singlePanel = qobject_cast<ds::DContainment *>(root->applet("single"));
+        QCOMPARE(loader->reconcile(singlePanel, tray).size(), 1);
+        auto trayService = loader->service(tray.pluginId());
+        QVERIFY(trayService && trayService->rootObject());
+        QTRY_VERIFY(trayService->property("orderModel").value<QObject *>());
+#endif
         auto bus = QDBusConnection::sessionBus();
         auto request = QDBusMessage::createMethodCall("org.deepin.ds.Dock", "/org/deepin/ds/Dock",
                                                       "org.freedesktop.DBus.Introspectable", "Introspect");
@@ -41,6 +51,12 @@ private Q_SLOTS:
         QTRY_COMPARE(service->targets().size(), 2);
         QCOMPARE(loader->reconcile(root, dock).size(), 2);
         QCOMPARE(root->applets().size(), 2);
+#ifdef TRAY_PACKAGE
+        for (auto panel : root->applets()) {
+            QCOMPARE(loader->reconcile(qobject_cast<ds::DContainment *>(panel), tray).size(), 1);
+            QCOMPARE(loader->service(tray.pluginId()), trayService);
+        }
+#endif
         QVERIFY(!root->applet("single"));
         const auto targets = service->targets();
         QVERIFY(targets[0].id() != targets[1].id());
@@ -88,16 +104,23 @@ int main(int argc, char **argv)
     const auto configs = dir.filePath("configs/org.deepin.dde.shell");
     QFile screens(dir.filePath("screens.json"));
     if (!dir.isValid() || !QDir().mkpath(configs)
+        || !QFile::copy(DOCK_SERVICE_QML, dir.filePath("DockService.qml"))
         || !QFile::copy(DOCK_CONFIG, configs + "/org.deepin.ds.dock.json")
         || !screens.open(QIODevice::WriteOnly))
         return 1;
     screens.write(R"({"screens":[{"name":"A","x":0,"y":0,"width":1920,"height":1080},
                                 {"name":"B","x":1920,"y":0,"width":1280,"height":720}]})");
     screens.close();
+#ifdef TRAY_PACKAGE
+    if (!QDir().mkpath(dir.filePath("tray"))
+        || !QFile::copy(TRAY_PACKAGE "/metadata.json", dir.filePath("tray/metadata.json"))
+        || !QFile::copy(TRAY_PACKAGE "/TrayService.qml", dir.filePath("tray/TrayService.qml")))
+        return 1;
+#endif
     QFile metadata(dir.filePath("metadata.json"));
     if (!metadata.open(QIODevice::WriteOnly))
         return 1;
-    metadata.write(R"({"Plugin":{"Id":"org.deepin.ds.dock","Version":"1.0","ContainmentType":"Panel"}})");
+    metadata.write(R"({"Plugin":{"Id":"org.deepin.ds.dock","Version":"1.0","ServiceUrl":"DockService.qml","ContainmentType":"Panel"}})");
     metadata.close();
     qputenv("DDE_SHELL_PACKAGE_PATH", dir.path().toUtf8());
     qputenv("DDE_SHELL_PLUGIN_PATH", QFileInfo(DOCK_PLUGIN).absolutePath().toUtf8());

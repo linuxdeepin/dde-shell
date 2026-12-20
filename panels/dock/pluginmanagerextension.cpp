@@ -894,7 +894,7 @@ void PluginManager::plugin_manager_v1_move_xembed_window(Resource *resource, uin
     m_pendingXEmbedCallbacks[xembed_winid] = {callback, resource->handle};
     
     // Emit signal with position info and anchor window for QML to handle
-    Q_EMIT moveXEmbedWindowRequested(xembed_winid, plugin_id, item_key, dx, dy, pluginSurface->anchorWindow());
+    Q_EMIT moveXEmbedWindowRequested(xembed_winid, plugin_id, item_key, dx, dy, pluginSurface->anchorWindow(), pluginSurface->panelWindow());
 }
 
 void PluginManager::notifyXEmbedWindowMoveResult(uint32_t wid, bool success)

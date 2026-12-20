@@ -241,11 +241,19 @@ if(DBUS_RUN_SESSION AND TARGET dockpanel)
     add_executable(dockservice_tests dockservicetests.cpp)
     target_link_libraries(dockservice_tests PRIVATE dde-shell-frame Qt6::Test Qt6::DBus)
     add_dependencies(dockservice_tests dockpanel)
+    if(TARGET trayitem AND TARGET dock-tray)
+        add_dependencies(dockservice_tests trayitem dock-tray)
+        target_compile_definitions(dockservice_tests PRIVATE
+            TRAY_PACKAGE="${CMAKE_SOURCE_DIR}/panels/dock/tray/package")
+    endif()
     target_compile_definitions(dockservice_tests PRIVATE
+        DOCK_SERVICE_QML="${CMAKE_SOURCE_DIR}/panels/dock/package/DockService.qml"
         DOCK_CONFIG="${CMAKE_SOURCE_DIR}/panels/dock/dconfig/org.deepin.ds.dock.json"
         DOCK_PLUGIN="$<TARGET_FILE:dockpanel>"
     )
     add_test(NAME dock_multiscreen_service COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:dockservice_tests>)
+    set_tests_properties(dock_multiscreen_service PROPERTIES
+        ENVIRONMENT "QML_IMPORT_PATH=${PROJECT_BINARY_DIR}/plugins:${CMAKE_INSTALL_FULL_LIBDIR}/qt6/qml")
 endif()
 
 if(DBUS_RUN_SESSION AND TARGET trayitem AND TARGET dock-tray)

@@ -129,7 +129,7 @@ Q_SIGNALS:
     void requestShutdown(const QString &type);
     // Signal emitted when XEmbed window move is requested
     // Parameters: wid (window ID), pluginId, itemKey, dx, dy, anchorWindow (the window containing the plugin item)
-    void moveXEmbedWindowRequested(uint32_t wid, const QString &pluginId, const QString &itemKey, double dx, double dy, QQuickWindow *anchorWindow);
+    void moveXEmbedWindowRequested(uint32_t wid, const QString &pluginId, const QString &itemKey, double dx, double dy, QQuickWindow *anchorWindow, QQuickWindow *panelWindow);
 
 private Q_SLOTS:
     void onFontChanged();

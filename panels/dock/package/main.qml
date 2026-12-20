@@ -1162,60 +1162,21 @@ Window {
         }
     }
 
-    // can not move into DockCompositor
-    // Panel get a object instead of ds::dock::DockPanel during DockCompositor creating
-    Binding {
+    readonly property var dockPanel: Panel
+    readonly property var backend: Applet.service.rootObject
+    readonly property size compositorSize: Qt.size(Math.round(dockContainer.width * Panel.devicePixelRatio),
+                                                   Math.round(dockContainer.height * Panel.devicePixelRatio))
+    Connections {
+        target: Applet
+        function onAboutToRemove() { if (dock.backend) dock.backend.detach(dock) }
+    }
+    Connections {
         target: Panel
-        property: "compositorReady"
-        value: DockCompositor.compositor.created
-        when: DockCompositor.compositor.created
+        function onXembedWindowMoveResult(wid, success) {
+            DockCompositor.notifyXEmbedWindowMoveResult(wid, success)
+        }
     }
-
-    // The plugin protocol has a single set of dock properties. Transfer
-    // ownership when the primary output changes, without restoring stale values.
-    Binding {
-        target: DockCompositor
-        when: Panel.compatibility
-        restoreMode: Binding.RestoreNone
-        property: "dockColorTheme"
-        value: Panel.colorTheme
-    }
-    Binding {
-        target: DockCompositor
-        when: Panel.compatibility
-        restoreMode: Binding.RestoreNone
-        property: "dockPosition"
-        value: dock.positionForAnimation
-    }
-    Binding {
-        target: DockCompositor
-        when: Panel.compatibility
-        restoreMode: Binding.RestoreNone
-        property: "dockSize"
-        value: Qt.size(Math.round(dockContainer.width * Panel.devicePixelRatio),
-                       Math.round(dockContainer.height * Panel.devicePixelRatio))
-    }
-    Binding {
-        target: DockCompositor
-        when: Panel.compatibility
-        restoreMode: Binding.RestoreNone
-        property: "fashionMode"
-        value: dock.fashionDock.enabled
-    }
-    Binding {
-        target: DockCompositor
-        when: Panel.compatibility
-        restoreMode: Binding.RestoreNone
-        property: "panelScale"
-        value: Panel.devicePixelRatio
-    }
-    Binding {
-        target: DockCompositor
-        when: Panel.compatibility
-        restoreMode: Binding.RestoreNone
-        property: "moveXEmbedWindowHandler"
-        value: (wid, dx, dy, anchorWindow) => Panel.moveXEmbedWindow(wid, dx, dy, anchorWindow)
-    }
+    Component.onDestruction: if (backend) backend.detach(dock)
 
     Component.onCompleted: {
         Panel.toolTipWindow.D.DWindow.themeType = Qt.binding(function(){
@@ -1226,10 +1187,7 @@ Window {
             return Panel.colorTheme
         })
 
-        Panel.xembedWindowMoveResult.connect(function(wid, success) {
-            DockCompositor.notifyXEmbedWindowMoveResult(wid, success)
-        })
-
+        backend.attach(dock)
         dock.itemIconSizeBase = dock.dockItemMaxSize
         changeDragAreaAnchor()
         if (!fashionDock.enabled)

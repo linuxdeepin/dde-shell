@@ -57,7 +57,6 @@ DockPanel::DockPanel(QObject *parent)
     , m_theme(ColorTheme::Dark)
     , m_hideState(Show)
     , m_dockScreen(nullptr)
-    , m_compositorReady(false)
     , m_launcherShown(false)
     , m_contextDragging(false)
     , m_isResizing(false)
@@ -66,10 +65,6 @@ DockPanel::DockPanel(QObject *parent)
     connect(this, &DockPanel::hideStateChanged, this, &DockPanel::syncSpotlightTracking);
     connect(this, &DockPanel::rootObjectChanged, this, &DockPanel::syncSpotlightTracking);
 
-    connect(this, &DockPanel::compositorReadyChanged, this, [this] {
-        if (m_compositorReady)
-            static_cast<DockService *>(service())->compositorReady();
-    });
 }
 
 bool DockPanel::load()
@@ -227,22 +222,6 @@ bool DockPanel::init()
         m_helper = new X11DockHelper(this);
     }
 
-    // Only the panel hosting the active button should stay open.
-    bool localLauncher = false;
-    for (auto child : applets()) {
-        if (child->pluginId() != "org.deepin.ds.dock.launcherapplet"
-            || child->metaObject()->indexOfProperty("launcherActive") < 0)
-            continue;
-        localLauncher = true;
-        connect(child, SIGNAL(launcherActiveChanged()), this, SLOT(refreshLauncherVisibility()));
-        connect(child, &DApplet::aboutToRemove, this, [this] { launcherVisibleChanged(false); });
-        break;
-    }
-    if (!localLauncher) {
-        QDBusConnection::sessionBus().connect("org.deepin.dde.Launcher1", "/org/deepin/dde/Launcher1",
-                                             "org.deepin.dde.Launcher1", "VisibleChanged",
-                                             this, SLOT(launcherVisibleChanged(bool)));
-    }
     connect(qApp, &QGuiApplication::screenRemoved, this, &DockPanel::onScreenRemoved, Qt::UniqueConnection);
 
     return true;
@@ -417,21 +396,6 @@ void DockPanel::onWindowGeometryChanged()
     Q_EMIT geometryChanged(geometry());
 }
 
-bool DockPanel::compositorReady()
-{
-    return m_compositorReady;
-}
-
-void DockPanel::setCompositorReady(bool ready)
-{
-    if (ready == m_compositorReady) {
-        return;
-    }
-
-    m_compositorReady = ready;
-    Q_EMIT compositorReadyChanged();
-}
-
 HideState DockPanel::hideState()
 {
     if (m_launcherShown) {
@@ -490,17 +454,13 @@ void DockPanel::notifyDockPositionChanged(int offsetX, int offsetY)
     Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
 }
 
-void DockPanel::refreshLauncherVisibility()
-{
-    launcherVisibleChanged(sender() && sender()->property("launcherActive").toBool());
-}
-
-void DockPanel::launcherVisibleChanged(bool visible)
+void DockPanel::setLauncherShown(bool visible)
 {
     if (visible == m_launcherShown) return;
 
     const HideState oldHideState = hideState();
     m_launcherShown = visible;
+    Q_EMIT launcherShownChanged();
     const HideState newHideState = hideState();
 
     if (newHideState != oldHideState) {

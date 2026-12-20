@@ -9,7 +9,6 @@
 #include "dockfrontadaptor.h"
 #include "legacydockadaptor.h"
 #include "pluginloader.h"
-#include "qmlengine.h"
 
 #include <QCursor>
 #include <QDBusConnection>
@@ -69,16 +68,6 @@ bool DockService::init()
         }
     }
     notifyPolicy();
-    // Start the socket even if there is no output yet.
-    QTimer::singleShot(0, this, [this] {
-        auto engine = ds::DQmlEngine().engine();
-        auto singleton = engine->singletonInstance<QObject *>("org.deepin.ds.dock", "DockCompositor");
-        if (singleton) {
-            auto compositor = singleton->property("compositor").value<QObject *>();
-            if (compositor && compositor->property("created").toBool())
-                compositorReady();
-        }
-    });
     return true;
 }
 

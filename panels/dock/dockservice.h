@@ -39,7 +39,7 @@ public:
     QScreen *screenFor(const QString &id) const { return m_outputs.value(id); }
     bool multiple() const { return m_targets.size() > 1; }
     void follow(QScreen *screen);
-    void compositorReady();
+    Q_INVOKABLE void compositorReady();
     DockPanel *compatibilityPanel() const;
     void panelReady(DockPanel *panel);
     QRect geometry() const;
