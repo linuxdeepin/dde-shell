@@ -6,8 +6,6 @@ set(URI "org.deepin.ds")
 add_library(dde-shell-plugin SHARED
     qmlplugin.h
     qmlplugin.cpp
-    panelwindow.h
-    panelwindow.cpp
     qmldir
 )
 

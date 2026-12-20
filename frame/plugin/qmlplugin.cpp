@@ -10,7 +10,6 @@
 #include "layershell/dlayershellwindow.h"
 #include "models/listtotableproxymodel.h"
 #include "panel.h"
-#include "panelwindow.h"
 #include "popupwindow.h"
 #include "private/dsqmlglobal_p.h"
 #include "quick/dsquickdrag_p.h"
@@ -43,7 +42,6 @@ void QmlpluginPlugin::registerTypes(const char *uri)
     qmlRegisterType<DContainmentItem>(uri, 1, 0, "ContainmentItem");
     qmlRegisterUncreatableType<DContainmentItem>(uri, 1, 0, "Containment", "Containment Attached");
     qmlRegisterUncreatableType<DPanel>(uri, 1, 0, "Panel", "Panel Attached");
-    qmlRegisterUncreatableType<PanelWindow>(uri, 1, 0, "PanelWindow", "PanelWindow is an attached property");
     qmlRegisterSingletonInstance(uri, 1, 0, "DS", DQmlGlobal::instance());
     qmlRegisterType<DLayerShellWindow>(uri, 1, 0, "DLayerShellWindow");
     qmlRegisterUncreatableType<DLayerShellWindow>(uri, 1, 0, "DLayerShellWindow","LayerShell Attached");

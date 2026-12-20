@@ -173,11 +173,11 @@ add_test(NAME frame_multitarget COMMAND multitarget_tests)
 list(APPEND FRAME_TEST_TARGETS multitarget_tests)
 
 if(TARGET dde-shell-plugin)
-    add_executable(panelwindow_tests panelwindowtests.cpp)
-    target_link_libraries(panelwindow_tests PRIVATE Qt6::Quick Qt6::Test)
-    add_dependencies(panelwindow_tests dde-shell-plugin)
-    add_test(NAME frame_panelwindow COMMAND panelwindow_tests)
-    set_tests_properties(frame_panelwindow PROPERTIES
+    add_executable(panelscreen_tests panelscreentests.cpp)
+    target_link_libraries(panelscreen_tests PRIVATE dde-shell-frame Qt6::Quick Qt6::Test)
+    add_dependencies(panelscreen_tests dde-shell-plugin)
+    add_test(NAME frame_panelscreen COMMAND panelscreen_tests)
+    set_tests_properties(frame_panelscreen PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${PROJECT_BINARY_DIR}/plugins:${CMAKE_INSTALL_FULL_LIBDIR}/qt6/qml")
 endif()
 

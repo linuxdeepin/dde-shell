@@ -21,6 +21,7 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext, public TaskP
     Q_OBJECT
     Q_INTERFACES(dock::TaskPanel)
     Q_PROPERTY(bool localTaskOrder READ localTaskOrder NOTIFY policyChanged FINAL)
+    Q_PROPERTY(int popupOffset MEMBER m_popupOffset NOTIFY popupOffsetChanged FINAL)
     Q_PROPERTY(int itemMaxSize MEMBER m_itemMaxSize NOTIFY itemMaxSizeChanged FINAL)
     Q_PROPERTY(qreal iconSize MEMBER m_iconSize NOTIFY iconSizeChanged FINAL)
     Q_PROPERTY(qreal cornerRadius MEMBER m_cornerRadius NOTIFY cornerRadiusChanged FINAL)
@@ -183,6 +184,8 @@ Q_SIGNALS:
     void viewDeactivated();
     void popupCreated(QObject *popup);
     void popupClosed();
+    void popupOffsetChanged();
+    void centerLayoutChanged();
     void itemMaxSizeChanged();
     void iconSizeChanged();
     void cornerRadiusChanged();
@@ -227,6 +230,7 @@ private:
     void setContainsMouse(bool containsMouse);
     void setCursorPosition(const QPointF &cursorPosition);
 
+    int m_popupOffset {};
     int m_itemMaxSize {};
     qreal m_iconSize {};
     qreal m_cornerRadius {};

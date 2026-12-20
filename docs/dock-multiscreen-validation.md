@@ -33,25 +33,27 @@ manager.compose({ds::DAppletData(QStringLiteral("org.deepin.ds.dock"))});
 - 任务模型通过 TaskPanel 取得筛选和排序策略。Panel 判断窗口归属并为平台后端解析预览锚点。任务项只提交模型索引和偏移。
 - 启动器的各个入口独立持有 LauncherHost、窗口模式和全屏模式的原生窗口。点击仅调用本地 host.toggle()。LauncherService 共享应用模型与 D-Bus，并协调当前入口。无来源唤起优先上次成功显示的输出，其次选主屏或其他可用入口。注销后忽略旧点击。
 
-### PanelWindow 与 LayerShell
+### Panel.screen 与 LayerShell
 
-`org.deepin.ds 1.0` 的 `PanelWindow` 是附加属性。Applet 保留已有的 Window 或 ApplicationWindow，指定锚点和期望间距即可。下面的例子在每个 Panel 实例内各创建一个窗口。
+`DPanel.screen` 转发面板根窗口的 Qt Quick 屏幕对象和变更通知。Applet 内的独立窗口可以直接绑定 `screen: Panel.screen`。Dock 原有的 `dockScreen` 是给 C++ 使用的 QScreen 指针，在 Qt 6.8 上直接赋给 Window.screen 未能选中副屏。
+
+下面示例适用于底部 Dock 上的独立窗口。
 
 ```qml
 import QtQuick
 import org.deepin.ds 1.0
 
 AppletItem {
-    id: button
     Window {
         id: popup
         width: 360
         height: 420
         transientParent: null
+        screen: Panel.screen
         DLayerShellWindow.scope: "example/panel-popup"
         DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityOnDemand
-        PanelWindow.anchorItem: button
-        PanelWindow.spacing: 10
+        DLayerShellWindow.anchors: DLayerShellWindow.AnchorBottom
+        DLayerShellWindow.bottomMargin: Panel.popupOffset + 10
     }
     TapHandler {
         onTapped: popup.visible = !popup.visible
@@ -59,9 +61,9 @@ AppletItem {
 }
 ```
 
-- 锚点是当前 Panel 视图内的 Item。框架沿 Applet 父链确定 Panel，跟踪锚点及祖先的位置、所属窗口和输出变化。普通 Qt 测试宿主缺少 Applet 上下文时，使用锚点所在的窗口。
-- 读取面板现有 LayerShell 锚边。单边锚定时沿边居中，三边锚定时按起始边距定位。窗口模式限制沿边偏移，Wayland 使用锚边和边距并扣除已保留空间，X11 使用输出原点和逻辑坐标。目标窗口已有四边锚定时遵循全屏布局。保留窗口的 scope、层级、焦点策略和排他区设置。
-- 托盘使用的 PanelPopup、PanelMenu 和 PanelToolTip 继续由 DPanel 的附属窗口承载。它们使用 transientParent 和各自的弹出协议。
+- 默认的 ScreenFromQWindow 策略从窗口取输出。Wayland 在目标输出变化时调度 LayerSurface 重建。X11 使用已有的 LayerShell 模拟层换算窗口几何。
+- 启动器入口将 `Panel.screen` 绑定到本屏 LauncherHost 的 panelScreen，窗口模式和全屏模式共用该绑定。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
+- 托盘的 PanelPopup、PanelMenu 和 PanelToolTip 沿用 DPanel 附属窗口及 transientParent 机制。
 
 ### 两种 QML 入口
 
@@ -84,7 +86,7 @@ AppletItem {
 | Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockService.qml 持有 WaylandCompositor、PluginManager、缩放和 XEmbed 分派 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
 | 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor 保留共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
 | 多任务和显示桌面 | 共享系统动作、KWin 特效配置和合成能力监听 | 本屏入口接收事件，调用一次系统动作 |
-| 启动器 | C++ 接入应用模型和 D-Bus。LauncherService.qml 协调当前入口和快捷键回退 | LauncherHost 持有本屏窗口，PanelWindow 根据图标定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
+| 启动器 | C++ 接入应用模型和 D-Bus。LauncherService.qml 协调当前入口和快捷键回退 | LauncherHost 持有本屏窗口，LayerShell 根据锚边和边距定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
 
 ### 托盘协议
 
@@ -113,9 +115,9 @@ bash tests/panels/dock/docktests/switch-modes.sh
 | X11 进程 | Xvfb 下启用 TaskManager，40 次模式切换成功。Qt 在该环境只报告 1 个逻辑输出，共创建 41 个 Panel，回收 40 个 |
 | 托盘 | loader 的 5 项 CTest 全部通过。Shell 的 Wayland 回环测试使用真实协议客户端和服务端，覆盖错屏、过期序号、重复关闭、子页迁移、重连及 XEmbed 失败回调 |
 | 两端联调 | 真实 trayplugin-loader 接入 DockService 的套接字并加载 libdatetime.so。WAYLAND_DEBUG 显示只创建一个 datetime Surface，在所有屏幕模式收到两路 wl_output 的 geometry。切换时保留上一份主题与位置，没有下发临时默认值。日历数据服务未安装，未核对农历内容 |
-| PanelWindow | frame_panelwindow 验证同时弹出、边界限制、单屏销毁不影响另一窗口 |
-| 启动器与实际 Panel 联调 | 临时测试包依次调用两屏的 LauncherHost.toggle()，窗口模式的两个 610×480 窗口分别跟随各自图标，全屏覆盖 A (0,0,1920,1080) 和 B (1920,0,1280,720)。两种模式均核对了窗口对象不同和输出归属 |
-| 启动器 | 19 项 CTest 全部通过。双输出测试验证 A → B 窗口独立、祖先移动、居中、右侧停靠、同屏收起、快捷键复用 B、移除 B 后忽略旧点击，快捷键恢复 A |
+| Panel.screen | frame_panelscreen 验证首次绑定副屏、换屏、替换根窗口和断开旧窗口通知 |
+| 启动器与实际 Panel 联调 | 临时测试包通过真实 LauncherHost.toggle() 验证双输出归属、窗口独立性、全屏四边锚定和快捷键回退。Qt offscreen 无合成器，验证输出及 LayerShell 参数。另在 Xvfb 的 1280×1024 屏幕测量 610×480 窗口，停靠上、右、左、下时左上角分别为 (636,58)、(612,508)、(58,508)、(636,486)，与 48 像素任务栏间距均为 10 像素 |
+| 启动器 | 19 项 CTest 全部通过。双输出测试验证独立窗口、居中、四边停靠、边界限制、同屏收起、移除后的迟到点击和快捷键回退 |
 | 控制中心 | 两个代理对接实际 DockService，检查配置同步、旧接口和无效值。未运行完整控制中心界面 |
 
 实测修复了两处进程崩溃。一次来自销毁托盘时重新查询失效的 Panel 上下文，另一次来自旧布局对象销毁后执行的延迟检查。回归测试分别检查视图先于实例销毁，以及复用同一内存地址后旧回调不得触发新对象的布局信号。弹窗的延迟清理也改用窗口自身的 Timer。
