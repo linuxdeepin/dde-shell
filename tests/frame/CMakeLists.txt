@@ -163,7 +163,10 @@ add_library(multitarget_fixture MODULE multitargetfixture.cpp)
 set_property(TARGET multitarget_fixture APPEND PROPERTY AUTOMOC_MACRO_NAMES "D_APPLET_SERVICE")
 target_link_libraries(multitarget_fixture PRIVATE dde-shell-frame)
 set_target_properties(multitarget_fixture PROPERTIES PREFIX "" OUTPUT_NAME "org.deepin.ds.test.targets")
-add_executable(multitarget_tests multitargettests.cpp)
+add_executable(multitarget_tests multitargettests.cpp
+    ${CMAKE_SOURCE_DIR}/shell/appletmanager.cpp
+    ${CMAKE_SOURCE_DIR}/shell/appletmanager.h)
+target_include_directories(multitarget_tests PRIVATE ${CMAKE_SOURCE_DIR}/shell)
 target_link_libraries(multitarget_tests PRIVATE dde-shell-frame Qt${QT_VERSION_MAJOR}::Test)
 add_dependencies(multitarget_tests multitarget_fixture)
 add_test(NAME frame_multitarget COMMAND multitarget_tests)

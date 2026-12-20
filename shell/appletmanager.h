@@ -15,7 +15,7 @@ DS_BEGIN_NAMESPACE
 class DApplet;
 class DContainment;
 class DAppletManagerPrivate;
-class DS_SHARE DAppletManager : public QObject, public DTK_CORE_NAMESPACE::DObject
+class DAppletManager : public QObject, public DTK_CORE_NAMESPACE::DObject
 {
     Q_OBJECT
     D_DECLARE_PRIVATE(DAppletManager)

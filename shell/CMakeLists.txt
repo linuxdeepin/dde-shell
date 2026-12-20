@@ -15,6 +15,8 @@ endif()
 
 add_executable(dde-shell
     main.cpp
+    appletmanager.h
+    appletmanager.cpp
     appletconfigmanager.h
     appletconfigmanager.cpp
     shell.h
