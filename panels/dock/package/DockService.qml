@@ -3,11 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import QtWayland.Compositor
+import org.deepin.ds 1.0
 import org.deepin.ds.dock 1.0
 
 Item {
     id: backend
-    readonly property var compositor: DockCompositor.compositor
+    property alias compositor: waylandCompositor
+    property alias manager: pluginManager
     property var panels: []
     readonly property var owner: panels.find(window => window && window.dockPanel.compatibility) || null
 
@@ -20,48 +23,69 @@ Item {
         panels = panels.filter(other => other && other !== window)
     }
 
-    function moveXEmbed(wid, dx, dy, anchor, source) {
-        return panels.includes(source) && source.dockPanel.moveXEmbedWindow(wid, dx, dy, anchor)
+    Binding {
+        target: DockCompositor
+        property: "backend"
+        value: backend
     }
 
-    Component.onCompleted: {
-        DockCompositor.moveXEmbedWindowHandler = backend.moveXEmbed
-        if (compositor.created)
-            appletService.compositorReady()
-    }
-    Component.onDestruction: DockCompositor.moveXEmbedWindowHandler = null
-    Connections {
-        target: backend.compositor
-        function onCreatedChanged() { if (backend.compositor.created) appletService.compositorReady() }
+    WaylandCompositor {
+        id: waylandCompositor
+        socketName: "dockplugin-v2"
+        onCreatedChanged: if (created) appletService.compositorReady()
+
+        PluginManager {
+            id: pluginManager
+            onPluginSurfaceCreated: surface => DockCompositor.updateSurface(surface, true)
+            onPluginSurfaceDestroyed: surface => DockCompositor.updateSurface(surface, false)
+            onPluginPopupCreated: popup => {
+                DockCompositor.popupWindowOwner = popup.panelWindow
+                DockCompositor.popupCreated(popup)
+            }
+            onRequestShutdown: type => {
+                const shutdown = DS.applet("org.deepin.ds.dde-shutdown")
+                if (shutdown)
+                    shutdown.requestShutdown(type)
+            }
+            onPluginCloseQuickPanelPopup: panel => {
+                if (panel && panel === DockCompositor.quickPanelOwner)
+                    DockCompositor.popupClosed()
+            }
+            onMoveXEmbedWindowRequested: (wid, pluginId, itemKey, dx, dy, anchor, source) => {
+                if (!backend.panels.includes(source) || !source.dockPanel.moveXEmbedWindow(wid, dx, dy, anchor))
+                    pluginManager.notifyXEmbedWindowMoveResult(wid, false)
+            }
+        }
+
+        PluginScaleManager {
+            pluginScale: Math.round(backend.panelScale * 120)
+        }
+        XdgActivationManager {}
     }
 
     // Legacy clients receive a single geometry. Render shared buffers at the
     // highest participating output scale so secondary views stay sharp.
+    readonly property real panelScale: panels.reduce((scale, window) => Math.max(scale, window.dockPanel.devicePixelRatio), 1)
     Binding {
-        target: DockCompositor
-        property: "panelScale"
-        value: backend.panels.reduce((scale, window) => Math.max(scale, window.dockPanel.devicePixelRatio), 1)
-    }
-    Binding {
-        target: DockCompositor
+        target: pluginManager
         property: "dockColorTheme"
         when: !!backend.owner
         value: backend.owner?.dockPanel.colorTheme
     }
     Binding {
-        target: DockCompositor
+        target: pluginManager
         property: "dockPosition"
         when: !!backend.owner
         value: backend.owner?.positionForAnimation
     }
     Binding {
-        target: DockCompositor
+        target: pluginManager
         property: "dockSize"
         when: !!backend.owner
         value: backend.owner?.compositorSize
     }
     Binding {
-        target: DockCompositor
+        target: pluginManager
         property: "fashionMode"
         when: !!backend.owner
         value: backend.owner?.fashionDock.enabled

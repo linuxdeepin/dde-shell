@@ -11,7 +11,7 @@ QuickPanel {
     id: root
     property bool isHorizontal: false
     useColumnLayout: !isHorizontal
-    trayItemPluginId: Applet.rootObject.quickpanelTrayItemPluginId
+    trayItemPluginId: Applet.service.rootObject.quickpanelTrayItemPluginId
     trayItemMargins: itemPadding
 
     Accessible.role: Accessible.Button

@@ -28,7 +28,9 @@ private Q_SLOTS:
         auto service = loader->service(dock.pluginId());
         QVERIFY(service);
         QVERIFY(service->rootObject());
-        QVERIFY(service->rootObject()->property("compositor").value<QObject *>());
+        QPointer<QObject> compositor = service->rootObject()->property("compositor").value<QObject *>();
+        QVERIFY(compositor);
+        QTRY_VERIFY(compositor->property("created").toBool());
 #ifdef TRAY_PACKAGE
         const ds::DAppletData tray(QStringLiteral("org.deepin.ds.dock.tray"));
         auto singlePanel = qobject_cast<ds::DContainment *>(root->applet("single"));
@@ -95,6 +97,9 @@ private Q_SLOTS:
             QCOMPARE(root->applets().size(), 1);
             QCOMPARE(loader->service(dock.pluginId()), service);
         }
+        QCOMPARE(service->rootObject()->property("compositor").value<QObject *>(), compositor.data());
+        loader->destroy();
+        QVERIFY(!compositor);
     }
 };
 

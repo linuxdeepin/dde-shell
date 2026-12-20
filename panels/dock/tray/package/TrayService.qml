@@ -55,14 +55,5 @@ Item {
         function onPluginSurfacesUpdated() {
             backend.refreshSurfaces()
         }
-
-        function onRequestShutdown(type) {
-            var shutdown = DS.applet("org.deepin.ds.dde-shutdown")
-            if (shutdown) {
-                shutdown.requestShutdown(type)
-            } else {
-                console.warn("shutdown applet not found")
-            }
-        }
     }
 }
