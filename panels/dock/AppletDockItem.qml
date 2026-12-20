@@ -12,7 +12,7 @@ AppletItem {
     property int dockOrder: 0
     property bool shouldVisible: Applet.visible && Applet.supported
     property bool useColumnLayout: Panel.position % 2
-    implicitWidth: useColumnLayout ? Panel.rootObject.dockSize : Panel.rootObject.dockItemMaxSize * 0.8
-    implicitHeight: useColumnLayout ? Panel.rootObject.dockItemMaxSize * 0.8 : Panel.rootObject.dockSize
+    implicitWidth: useColumnLayout ? Panel.dockSize : Panel.presentation.itemMaxSize * 0.8
+    implicitHeight: useColumnLayout ? Panel.presentation.itemMaxSize * 0.8 : Panel.dockSize
 
 }

@@ -4,7 +4,6 @@
 
 import QtQuick
 import QtQuick.Controls
-import QtWayland.Compositor
 import Qt.labs.platform 1.1 as LP
 import org.deepin.dtk 1.0 as D
 
@@ -53,14 +52,14 @@ AppletItem {
     }
 
     readonly property int nextAppletSpacing: 6
-    property bool useColumnLayout: Panel.rootObject.positionForAnimation % 2
+    property bool useColumnLayout: Panel.presentation.vertical
     property int dockOrder: 25
 
-    implicitWidth: useColumnLayout ? Panel.rootObject.dockSize : trayContainter.implicitWidth + nextAppletSpacing
-    implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.rootObject.dockSize
+    implicitWidth: useColumnLayout ? Panel.dockSize : trayContainter.implicitWidth + nextAppletSpacing
+    implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.dockSize
 
     Binding {
-        target: Panel.rootObject
+        target: Panel.presentation
         property: "traySizeAnimationRunning"
         value: trayContainter.sizeAnimationRunning
     }
@@ -175,7 +174,7 @@ AppletItem {
         isHorizontal: !tray.useColumnLayout
         model: Panel.showTray ? DDT.TraySortOrderModel : compactTray
         collapsed: DDT.TraySortOrderModel.collapsed
-        trayHeight: Panel.rootObject.dockSize
+        trayHeight: Panel.dockSize
         surfaceAcceptor: isTrayPluginPopup
         color: "transparent"
         Component.onCompleted: {
@@ -197,29 +196,5 @@ AppletItem {
         if (DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId))
             return true
         return false
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.rootObject
-        sizeFollowsWindow: true
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.popupWindow
-        sizeFollowsWindow: false
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.toolTipWindow
-        sizeFollowsWindow: false
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.menuWindow
-        sizeFollowsWindow: false
     }
 }

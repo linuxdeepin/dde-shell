@@ -88,6 +88,11 @@ bool DockPanel::load()
     return m_dockScreen;
 }
 
+QObject *DockPanel::presentation() const
+{
+    return rootObject() ? rootObject()->property("presentation").value<QObject *>() : nullptr;
+}
+
 int DockPanel::dockDisplayScope() const { return SETTINGS->dockDisplayScope(); }
 int DockPanel::appDisplayScope() const { return multiple() ? SETTINGS->appDisplayScope() : 0; }
 bool DockPanel::primary() const { return appletData().value("Primary").toBool(); }
@@ -305,7 +310,7 @@ void DockPanel::setHideMode(const HideMode& mode)
     Q_EMIT hideStateChanged(hideState());
 }
 
-Position DockPanel::position()
+Position DockPanel::position() const
 {
     return SETTINGS->position();
 }
@@ -395,9 +400,47 @@ bool DockPanel::debugMode() const
 #endif
 }
 
-QObject *DockPanel::dockPreviewContext(QObject *anchor)
+TaskPanel::Policy DockPanel::taskPolicy() const
 {
-    return m_helper ? m_helper->dockPreviewContext(qobject_cast<QWindow *>(anchor)) : nullptr;
+    const int scope = appDisplayScope();
+    const bool isPrimary = primary();
+    Policy policy;
+    policy.showAll = scope == 0 || (scope == 1 && isPrimary);
+    policy.includePinned = isPrimary;
+    policy.includeGroupMembers = scope == 1;
+    policy.localOrder = scope == 2;
+    policy.writeSharedOrder = scope == 0 || isPrimary;
+    return policy;
+}
+
+QString DockPanel::taskOrderKey() const
+{
+    return appletData().value("OutputId").toString();
+}
+
+bool DockPanel::containsOutput(const QScreen *output) const
+{
+    return !m_retiring && output && output == m_dockScreen;
+}
+
+bool DockPanel::acceptsIconGeometry(const QScreen *output) const
+{
+    return !m_retiring && m_dockScreen && (!multiple() || containsOutput(output));
+}
+
+QWindow *DockPanel::taskAnchor() const
+{
+    return m_retiring ? nullptr : window();
+}
+
+uint DockPanel::previewDirection() const
+{
+    return position();
+}
+
+QObject *DockPanel::dockPreviewContext()
+{
+    return m_helper && taskAnchor() ? m_helper->dockPreviewContext(taskAnchor()) : nullptr;
 }
 
 void DockPanel::openDockSettings()

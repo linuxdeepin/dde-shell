@@ -16,9 +16,9 @@ AppletDockItem {
     id: root
 
     readonly property bool fashionMode: Panel.fashionMode
-    readonly property int dockSize: Panel.rootObject.dockSize
+    readonly property int dockSize: Panel.dockSize
     readonly property int hoverInset: 3
-    readonly property real taskbarRadius: Panel.rootObject.fashionDock.backgroundRadius
+    readonly property real taskbarRadius: Panel.presentation.cornerRadius
     readonly property real hoverBackgroundRadius: taskbarRadius - hoverInset
     readonly property int adaptiveCardLeftWidth: 150 + Math.max(0, dockSize / 4)
 
@@ -328,14 +328,14 @@ AppletDockItem {
                 }
 
                 function updateSurfaceGeometry() {
-                    if (!plugin || !SwipeView.isCurrentItem || !surfaceHost.Window.window) {
+                    if (!plugin || !SwipeView.isCurrentItem) {
                         return
                     }
 
-                    plugin.updatePluginGeometry(Qt.rect(Math.round(windowPosition.x),
+                    Panel.presentation.updateSurfaceGeometry(plugin, Qt.rect(Math.round(windowPosition.x),
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
-                                                        Math.round(height)), Panel.rootObject)
+                                                        Math.round(height)))
                     const globalPosition = surfaceHost.mapToGlobal(0, 0)
                     plugin.setGlobalPos(Qt.point(Math.round(globalPosition.x),
                                                  Math.round(globalPosition.y)))
@@ -486,11 +486,9 @@ AppletDockItem {
     }
 
     Connections {
-        target: DockCompositor
+        target: Panel.presentation
 
         function onPopupCreated(popupSurface) {
-            if (!DockCompositor.acceptsPopup(Panel.rootObject, Panel.compatibility))
-                return
             const isTooltip = popupSurface.popupType === Dock.TrayPopupTypeTooltip
             const isMenu = popupSurface.popupType === Dock.TrayPopupTypeMenu
             if (!isTooltip && !isMenu) {

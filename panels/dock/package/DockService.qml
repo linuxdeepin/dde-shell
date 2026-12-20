@@ -39,8 +39,15 @@ Item {
             onPluginSurfaceCreated: surface => DockCompositor.updateSurface(surface, true)
             onPluginSurfaceDestroyed: surface => DockCompositor.updateSurface(surface, false)
             onPluginPopupCreated: popup => {
-                DockCompositor.popupWindowOwner = popup.panelWindow
-                DockCompositor.popupCreated(popup)
+                // Only origin-less external activation may use the compatibility panel.
+                const target = popup.panelWindow || backend.owner
+                if (!target || !backend.panels.includes(target)
+                        || (popup.popupType === Dock.TrayPopupTypeEmbed && popup.panelWindow
+                            && !target.presentation.quickPanelActive)) {
+                    popup.close()
+                    return
+                }
+                target.presentation.popupCreated(popup)
             }
             onRequestShutdown: type => {
                 const shutdown = DS.applet("org.deepin.ds.dde-shutdown")
@@ -48,8 +55,8 @@ Item {
                     shutdown.requestShutdown(type)
             }
             onPluginCloseQuickPanelPopup: panel => {
-                if (panel && panel === DockCompositor.quickPanelOwner)
-                    DockCompositor.popupClosed()
+                if (panel && backend.panels.includes(panel) && panel.presentation.quickPanelActive)
+                    panel.presentation.popupClosed()
             }
             onMoveXEmbedWindowRequested: (wid, pluginId, itemKey, dx, dy, anchor, source) => {
                 if (!backend.panels.includes(source) || !source.dockPanel.moveXEmbedWindow(wid, dx, dy, anchor))

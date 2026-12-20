@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "taskpanel.h"
 #include "containment.h"
 #include "pluginloader.h"
 
@@ -63,6 +64,21 @@ private Q_SLOTS:
         const auto targets = service->targets();
         QVERIFY(targets[0].id() != targets[1].id());
         QVERIFY(targets[0].value("Primary").toBool() != targets[1].value("Primary").toBool());
+        for (int scope : {1, 2, 0}) {
+            QVERIFY(service->setProperty("appDisplayScope", scope));
+            for (const auto &target : targets) {
+                auto panel = qobject_cast<dock::TaskPanel *>(root->applet(target.id()));
+                QVERIFY(panel);
+                const bool primary = target.value("Primary").toBool();
+                const auto policy = panel->taskPolicy();
+                QCOMPARE(policy.showAll, scope == 0 || (scope == 1 && primary));
+                QCOMPARE(policy.includePinned, primary);
+                QCOMPARE(policy.includeGroupMembers, scope == 1);
+                QCOMPARE(policy.localOrder, scope == 2);
+                QCOMPARE(policy.writeSharedOrder, scope == 0 || primary);
+                QCOMPARE(panel->taskOrderKey(), target.value("OutputId").toString());
+            }
+        }
         QCOMPARE(changes.size(), 1);
         QVERIFY(!service->property("showInPrimary").toBool());
         service->setProperty("dockDisplayScope", 9);

@@ -18,6 +18,7 @@
 #include "itemmodel.h"
 #include "pluginfactory.h"
 #include "taskmanager.h"
+#include "../taskpanel.h"
 #include "taskmanageradaptor.h"
 #include "taskoverflowcontroller.h"
 #include "taskmanagersettings.h"
@@ -153,7 +154,7 @@ class ScreenFilterModel : public QSortFilterProxyModel, public AbstractTaskManag
     Q_OBJECT
 public:
     ScreenFilterModel(QAbstractItemModel *model, AbstractWindowMonitor *monitor, QObject *panel, QObject *parent)
-        : QSortFilterProxyModel(parent), AbstractTaskManagerInterface(this), m_monitor(monitor), m_panel(panel)
+        : QSortFilterProxyModel(parent), AbstractTaskManagerInterface(this), m_monitor(monitor), m_panel(qobject_cast<TaskPanel *>(panel))
     {
         setSourceModel(model);
         connect(panel, SIGNAL(policyChanged()), this, SLOT(refresh()));
@@ -195,16 +196,15 @@ public:
 
     void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &rect, QObject *delegate) const override
     {
-        auto screen = m_panel->property("dockScreen").value<QScreen *>();
         auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
-        if (window && (!m_panel->property("multiple").toBool() || window->ownerScreen() == screen))
+        if (window && m_panel->acceptsIconGeometry(window->ownerScreen()))
             AbstractTaskManagerInterface::requestUpdateWindowIconGeometry(index, rect, delegate);
     }
 
 public Q_SLOTS:
     void scheduleRefresh()
     {
-        if (m_pending || !m_panel->property("appDisplayScope").toInt())
+        if (m_pending || m_panel->taskPolicy().showAll)
             return;
         m_pending = true;
         QTimer::singleShot(0, this, &ScreenFilterModel::refresh);
@@ -226,16 +226,15 @@ public Q_SLOTS:
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override
     {
-        const auto scope = m_panel->property("appDisplayScope").toInt();
-        const bool primary = m_panel->property("primary").toBool();
-        if (!scope || (primary && scope == 1))
+        const auto policy = m_panel->taskPolicy();
+        if (policy.showAll)
             return true;
 
         auto source = sourceModel()->index(row, 0, parent);
         if (local(source))
             return true;
-        const bool pinned = primary && source.data(TaskManager::DockedRole).toBool();
-        const bool combined = scope == 1 && !Settings->isWindowSplit();
+        const bool pinned = policy.includePinned && source.data(TaskManager::DockedRole).toBool();
+        const bool combined = policy.includeGroupMembers && !Settings->isWindowSplit();
         if (!pinned && !combined)
             return false;
 
@@ -259,17 +258,17 @@ private:
     bool local(const QModelIndex &index) const
     {
         auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
-        return window && window->ownerScreen() == m_panel->property("dockScreen").value<QScreen *>();
+        return window && m_panel->containsOutput(window->ownerScreen());
     }
 
     bool placeholder(const QModelIndex &index) const
     {
-        return index.isValid() && m_panel->property("appDisplayScope").toInt() == 2
+        return index.isValid() && m_panel->taskPolicy().localOrder
             && index.data(TaskManager::WinIdRole).toUInt() && !local(index);
     }
 
     AbstractWindowMonitor *m_monitor;
-    QObject *m_panel;
+    TaskPanel *m_panel;
     bool m_pending = false;
 };
 
@@ -315,7 +314,7 @@ bool TaskManagerService::load()
 {
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
-        m_windowMonitor.reset(new TreeLandWindowMonitor(nullptr));
+        m_windowMonitor.reset(new TreeLandWindowMonitor);
     }
 
 #ifdef BUILD_WITH_X11
@@ -409,6 +408,9 @@ bool TaskManagerService::ensureModels()
 
 bool TaskManager::load()
 {
+    m_taskPanel = qobject_cast<TaskPanel *>(parentApplet());
+    if (!m_taskPanel)
+        return false;
     auto shared = qobject_cast<TaskManagerService *>(service());
     if (!shared)
         return false;
@@ -479,10 +481,11 @@ void TaskManager::requestClose(const QModelIndex &index, bool force) const
 
 void TaskManager::requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate) const
 {
-    dataModel()->requestUpdateWindowIconGeometry(index, geometry, delegate);
+    Q_UNUSED(delegate)
+    dataModel()->requestUpdateWindowIconGeometry(index, geometry, parentApplet());
 }
 
-void TaskManager::requestPreview(const QModelIndex &index, QObject *relativePositionItem, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction)
+void TaskManager::requestPreview(const QModelIndex &index, int32_t previewXoffset, int32_t previewYoffset)
 {
     if (!m_hoverPreviewModel) {
         qCWarning(taskManagerLog) << "TaskManager::requestPreview: m_hoverPreviewModel is null";
@@ -509,9 +512,7 @@ void TaskManager::requestPreview(const QModelIndex &index, QObject *relativePosi
     if (shared->m_previewOwner && shared->m_previewOwner != this)
         shared->m_previewOwner->hideItemPreview();
     shared->m_previewOwner = this;
-    if (auto monitor = qobject_cast<TreeLandWindowMonitor *>(m_windowMonitor))
-        monitor->setPreviewPanel(parentApplet());
-    m_windowMonitor->requestPreview(m_hoverPreviewModel, qobject_cast<QWindow *>(relativePositionItem), previewXoffset, previewYoffset, direction);
+    m_windowMonitor->requestPreview(m_hoverPreviewModel, m_taskPanel, previewXoffset, previewYoffset);
 }
 
 void TaskManager::requestWindowsView(const QModelIndexList &indexes) const
@@ -732,13 +733,12 @@ bool TaskManager::fashionMode()
 
 void TaskManager::refreshFullscreen()
 {
-    auto screen = parentApplet()->property("dockScreen").value<QScreen *>();
     bool fullscreen = false;
-    for (int row = 0; screen && row < m_windowMonitor->rowCount(); ++row) {
+    for (int row = 0; row < m_windowMonitor->rowCount(); ++row) {
         auto id = m_windowMonitor->index(row, 0).data(WinIdRole).toUInt();
         auto window = m_windowMonitor->getWindowByWindowId(id);
         if (window && window->isActive() && !window->isMinimized() && window->isFullscreen()
-            && window->ownerScreen() == screen) {
+            && m_taskPanel->containsOutput(window->ownerScreen())) {
             fullscreen = true;
             break;
         }
@@ -766,8 +766,7 @@ void TaskManager::activateWindow(uint32_t windowID)
 
 QString TaskManager::sessionOrderKey() const
 {
-    auto output = parentApplet()->appletData().value("OutputId").toString();
-    return output + (Settings->isWindowSplit() ? "/split" : "/group");
+    return m_taskPanel->taskOrderKey() + (Settings->isWindowSplit() ? "/split" : "/group");
 }
 
 QStringList TaskManager::sessionOrder() const
@@ -777,14 +776,14 @@ QStringList TaskManager::sessionOrder() const
 
 void TaskManager::saveSessionOrder(const QStringList &keys)
 {
-    if (parentApplet()->property("appDisplayScope").toInt() == 2)
+    if (m_taskPanel->taskPolicy().localOrder)
         static_cast<TaskManagerService *>(service())->m_sessionOrders.insert(sessionOrderKey(), keys);
 }
 
 void TaskManager::saveDockElementsOrder(const QStringList &appIds)
 {
     if (!Settings->dockedApplicationsEnabled()
-        || (parentApplet()->property("appDisplayScope").toInt() && !parentApplet()->property("primary").toBool()))
+        || !m_taskPanel->taskPolicy().writeSharedOrder)
         return;
 
     const QStringList &dockedElements = TaskManagerSettings::instance()->dockedElements();

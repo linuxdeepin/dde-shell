@@ -15,7 +15,6 @@ Item {
     readonly property var compositor: backend?.compositor ?? null
     readonly property var pluginManager: backend?.manager ?? null
 
-    property QtObject popupWindowOwner: null
     property QtObject quickPanelOwner: null
     property QtObject quickEmbed: null
 
@@ -40,11 +39,6 @@ Item {
             embed.close()
     }
 
-    function acceptsPopup(window, compatibility) {
-        return popupWindowOwner ? popupWindowOwner === window : compatibility
-    }
-
-
     function releaseQuickPanel(panel) {
         pluginManager?.cancelQuickInput(panel)
         if (quickPanelOwner === panel) {
@@ -66,8 +60,6 @@ Item {
     property ListModel cardPluginSurfaces: ListModel {}
 
     signal pluginSurfacesUpdated()
-    signal popupCreated(var popup)
-    signal popupClosed()
 
     function registerDockPluginSurface(model, source) {
         for (let i = 0; i < model.count; ++i) {

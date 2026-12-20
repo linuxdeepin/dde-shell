@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "treelandwindowmonitor.h"
+#include "../taskpanel.h"
 #include "abstractwindow.h"
 #include "abstractwindowmonitor.h"
 #include "appitem.h"
@@ -31,9 +32,8 @@ void ForeignToplevelManager::treeland_foreign_toplevel_manager_v3_toplevel(struc
     connect(handle, &ForeignToplevelHandle::handlerIsReady, m_monitor, &TreeLandWindowMonitor::handleForeignToplevelHandleAdded, Qt::UniqueConnection);
 }
 
-TreeLandWindowMonitor::TreeLandWindowMonitor(QObject *panel, QObject *parent)
+TreeLandWindowMonitor::TreeLandWindowMonitor(QObject *parent)
     :AbstractWindowMonitor(parent)
-    , m_panel(panel)
     , m_fullscreenState(false)
 {
 }
@@ -84,12 +84,9 @@ void TreeLandWindowMonitor::hideItemPreview()
         QMetaObject::invokeMethod(m_dockPreview, "hideWindowsPreview", Qt::DirectConnection);
 }
 
-void TreeLandWindowMonitor::ensureDockPreviewContext(QWindow *anchor)
+void TreeLandWindowMonitor::ensureDockPreviewContext(TaskPanel *panel)
 {
-    QObject *context = nullptr;
-    if (m_panel)
-        QMetaObject::invokeMethod(m_panel, "dockPreviewContext", Qt::DirectConnection,
-                                  Q_RETURN_ARG(QObject *, context), Q_ARG(QObject *, anchor));
+    auto context = panel->dockPreviewContext();
     if (m_dockPreview == context)
         return;
 
@@ -110,10 +107,7 @@ void TreeLandWindowMonitor::releaseDockPreviewContext()
 }
 
 void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
-                                           QWindow *relativePositionItem,
-                                           int32_t previewXoffset,
-                                           int32_t previewYoffset,
-                                           uint32_t direction)
+                                           TaskPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
 {
     if (!sourceModel || !m_foreignToplevelManager || !m_foreignToplevelManager->isActive()) {
         return;
@@ -131,7 +125,8 @@ void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
     if (array.isEmpty())
         return;
 
-    ensureDockPreviewContext(relativePositionItem);
+    const auto direction = panel->previewDirection();
+    ensureDockPreviewContext(panel);
     if (!m_dockPreview)
         return;
 
@@ -145,9 +140,9 @@ void TreeLandWindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &i
 {
     uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
     auto window = m_windows.value(winId, nullptr);
-    if (window) {
-        window->setWindowIconGeometry(qobject_cast<QWindow *>(delegate), geometry);
-    }
+    auto panel = qobject_cast<TaskPanel *>(delegate);
+    if (window && panel && panel->taskAnchor())
+        window->setWindowIconGeometry(panel->taskAnchor(), geometry);
 }
 
 void TreeLandWindowMonitor::handleForeignToplevelHandleAdded()

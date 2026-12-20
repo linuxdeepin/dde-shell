@@ -8,6 +8,7 @@ import QtQuick.Layouts 2.15
 import QtQuick.Window 2.15
 
 import QtQml
+import QtWayland.Compositor as WC
 import Qt.labs.platform as LP
 
 import org.deepin.ds 1.0
@@ -1160,6 +1161,69 @@ Window {
         case Dock.Left:
             return DLayerShellWindow.AnchorTop | DLayerShellWindow.AnchorBottom | DLayerShellWindow.AnchorLeft
         }
+    }
+
+    // Publish panel-local layout and interaction state, keeping the native
+    // window and protocol outputs inside the dock.
+    property alias presentation: presentation
+    QtObject {
+        id: presentation
+        readonly property int itemMaxSize: dock.dockItemMaxSize
+        readonly property real iconSize: dock.dockItemIconSize
+        readonly property bool vertical: dock.useColumnLayout
+        readonly property bool dragging: dock.isDragging
+        readonly property real cornerRadius: dock.fashionDock.backgroundRadius
+        readonly property int centerCount: dock.dockCenterPartCount
+        readonly property real centerSpace: dock.dockEffectiveCenterSpace
+        readonly property rect bounds: Qt.rect(dock.x, dock.y, dock.width, dock.height)
+        readonly property rect workArea: Qt.rect(dock.screen.virtualX, dock.screen.virtualY,
+                                                 dock.screen.width, dock.screen.height)
+        property alias taskOverflowActive: dock.taskOverflowActive
+        property alias traySizeAnimationRunning: dock.traySizeAnimationRunning
+        readonly property bool quickPanelActive: DockCompositor.quickPanelOwner === dock
+        signal popupCreated(var popupSurface)
+        signal popupClosed()
+        signal viewDeactivated()
+
+        function openQuickPanel() { DockCompositor.switchQuickPanel(dock) }
+        function closeQuickPanel() { DockCompositor.releaseQuickPanel(dock) }
+        function returnToQuickHome(embed) { DockCompositor.returnToQuickHome(dock, embed) }
+        function globalPosition(anchor, point) {
+            const view = anchor.Window.window
+            return view ? Qt.point(point.x + view.x, point.y + view.y) : Qt.point(0, 0)
+        }
+        function updateSurfaceGeometry(surface, rect, anchor) {
+            if (!surface)
+                return
+            if (anchor)
+                surface.setAnchorWindow(anchor.Window.window)
+            surface.updatePluginGeometry(rect, dock)
+        }
+    }
+    onViewDeactivated: presentation.viewDeactivated()
+
+    WC.WaylandOutput {
+        compositor: DockCompositor.compositor
+        window: dock
+        sizeFollowsWindow: true
+    }
+
+    WC.WaylandOutput {
+        compositor: DockCompositor.compositor
+        window: Panel.popupWindow
+        sizeFollowsWindow: false
+    }
+
+    WC.WaylandOutput {
+        compositor: DockCompositor.compositor
+        window: Panel.toolTipWindow
+        sizeFollowsWindow: false
+    }
+
+    WC.WaylandOutput {
+        compositor: DockCompositor.compositor
+        window: Panel.menuWindow
+        sizeFollowsWindow: false
     }
 
     readonly property var dockPanel: Panel

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "panel.h"
+#include "taskpanel.h"
 #include "dsglobal.h"
 #include "constants.h"
 
@@ -15,9 +16,12 @@
 namespace dock {
 class DockHelper;
 
-class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
+class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext, public TaskPanel
 {
     Q_OBJECT
+    Q_INTERFACES(dock::TaskPanel)
+    Q_PROPERTY(bool localTaskOrder READ localTaskOrder NOTIFY policyChanged FINAL)
+    Q_PROPERTY(QObject *presentation READ presentation NOTIFY rootObjectChanged FINAL)
     Q_PROPERTY(int dockDisplayScope READ dockDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(int appDisplayScope READ appDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool showTray READ showTray NOTIFY policyChanged FINAL)
@@ -61,6 +65,7 @@ public:
 
     bool load() override;
     bool init() override;
+    QObject *presentation() const;
     int dockDisplayScope() const;
     int appDisplayScope() const;
     bool showTray() const;
@@ -91,7 +96,7 @@ public:
     HideMode hideMode();
     void setHideMode(const HideMode& mode);
 
-    Position position();
+    Position position() const;
     void setPosition(const Position& position);
 
     ItemAlignment itemAlignment();
@@ -116,7 +121,14 @@ public:
     Q_INVOKABLE void openDockSettings();
 
     // All dock applets share the panel's Wayland tooltip/preview context.
-    Q_INVOKABLE QObject *dockPreviewContext(QObject *anchor);
+    Policy taskPolicy() const override;
+    bool localTaskOrder() const { return taskPolicy().localOrder; }
+    QString taskOrderKey() const override;
+    bool containsOutput(const QScreen *output) const override;
+    bool acceptsIconGeometry(const QScreen *output) const override;
+    QWindow *taskAnchor() const override;
+    QObject *dockPreviewContext() override;
+    uint previewDirection() const override;
 
     Q_INVOKABLE void notifyDockPositionChanged(int offsetX, int offsetY);
     

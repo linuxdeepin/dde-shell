@@ -239,6 +239,7 @@ add_custom_target(dock_coverage
 find_program(DBUS_RUN_SESSION dbus-run-session)
 if(DBUS_RUN_SESSION AND TARGET dockpanel)
     add_executable(dockservice_tests dockservicetests.cpp)
+    target_include_directories(dockservice_tests PRIVATE ${CMAKE_SOURCE_DIR}/panels/dock)
     target_link_libraries(dockservice_tests PRIVATE dde-shell-frame Qt6::Test Qt6::DBus)
     add_dependencies(dockservice_tests dockpanel)
     if(TARGET trayitem AND TARGET dock-tray)

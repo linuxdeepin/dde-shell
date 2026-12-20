@@ -26,6 +26,7 @@ file(
     dockservice.h
     dockservice.cpp
     dockpanel.h
+    taskpanel.h
     docksettings.cpp
     docksettings.h
     dockhelper.h
@@ -156,6 +157,7 @@ qt_add_qml_module(dock-plugin
     SHARED
     SOURCES ${plugin_sources}
     QML_FILES DockCompositor.qml OverflowContainer.qml MenuHelper.qml DockPalette.qml
+    DockPanelAction.qml
     ShellSurfaceItemProxy.qml
     AppletItemButton.qml
     AppletItemBackground.qml

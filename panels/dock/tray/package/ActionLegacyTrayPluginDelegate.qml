@@ -57,23 +57,8 @@ AppletItemButton {
             return Qt.point(x, y)
         }
         
-        property var itemGlobalPos: {
-            var a = pluginItem
-            var x = 0, y = 0
-
-            if (a.Window.window && surfaceItem.visible) {
-                while (a.parent) {
-                    x += a.x
-                    y += a.y
-                    a = a.parent
-                }
-                x += pluginItem.Window.window.x
-                y += pluginItem.Window.window.y
-
-            }
-
-            return Qt.point(x, y)
-        }
+        readonly property point itemGlobalPos: surfaceItem.visible
+            ? Panel.presentation.globalPosition(pluginItem, itemGlobalPoint) : Qt.point(0, 0)
 
         HoverHandler {
             id: hoverHandler
@@ -96,8 +81,7 @@ AppletItemButton {
             if (!pluginItem.plugin || !itemVisible)
                 return
             updatePluginMargins()
-            pluginItem.plugin.setAnchorWindow(pluginItem.Window.window)
-            pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), Panel.rootObject)
+            Panel.presentation.updateSurfaceGeometry(pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
             pluginItem.plugin.setGlobalPos(pluginItem.itemGlobalPos)
         }
 
@@ -110,9 +94,8 @@ AppletItemButton {
                 if (!pluginItem.plugin || !itemVisible)
                     return
                 updatePluginMargins()
-                pluginItem.plugin.setAnchorWindow(pluginItem.Window.window)
                 if (pluginItem.itemGlobalPoint.x >= 0 && pluginItem.itemGlobalPoint.y >= 0) {
-                    pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), Panel.rootObject)
+                    Panel.presentation.updateSurfaceGeometry(pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
                 }
             }
         }

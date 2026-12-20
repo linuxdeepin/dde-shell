@@ -36,9 +36,8 @@ class TreeLandWindowMonitor : public AbstractWindowMonitor
     Q_OBJECT
 
 public:
-    explicit TreeLandWindowMonitor(QObject *panel, QObject *parent = nullptr);
+    explicit TreeLandWindowMonitor(QObject *parent = nullptr);
     ~TreeLandWindowMonitor() override;
-    void setPreviewPanel(QObject *panel) { m_panel = panel; }
     virtual void start() override;
     virtual void stop() override;
     virtual void clear() override;
@@ -49,7 +48,7 @@ public:
     virtual void hideItemPreview() override;
 
     void
-    requestPreview(QAbstractItemModel *sourceModel, QWindow *relativePositionItem, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction) override;
+    requestPreview(QAbstractItemModel *sourceModel, TaskPanel *panel, int32_t previewXoffset, int32_t previewYoffset) override;
     void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate = nullptr) const override;
 
 private Q_SLOTS:
@@ -60,10 +59,9 @@ private Q_SLOTS:
     void updateFullscreenState();
 
 private:
-    void ensureDockPreviewContext(QWindow *anchor);
+    void ensureDockPreviewContext(TaskPanel *panel);
     void releaseDockPreviewContext();
 
-    QPointer<QObject> m_panel;
     QPointer<QObject> m_dockPreview;
     QHash<ulong, QSharedPointer<TreeLandWindow>> m_windows;
     QScopedPointer<ForeignToplevelManager> m_foreignToplevelManager;

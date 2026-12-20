@@ -147,10 +147,8 @@ Item {
     }
 
     Connections {
-        target: DockCompositor
+        target: Panel.presentation
         function onPopupCreated(popupSurface) {
-            if (!DockCompositor.acceptsPopup(Panel.rootObject, Panel.compatibility))
-                return
             let surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
             if (surfaceAcceptor && !surfaceAcceptor(surfaceId))
                 return

@@ -67,7 +67,7 @@ Item {
         itemMargins: root.trayItemMargins
         onClicked: function () {
             if (!Panel.showTray) return
-            DockCompositor.switchQuickPanel(Panel.rootObject)
+            Panel.presentation.openQuickPanel()
             if (!popup.popupVisible && DockCompositor.quickEmbed)
                 quickpanelModel.requestShowSubPlugin(DockCompositor.quickEmbed.pluginId, DockCompositor.quickEmbed)
             console.log("show quickpanel")
@@ -86,8 +86,8 @@ Item {
         onPopupVisibleChanged: {
             if (!popupVisible) {
                 popupContent.resetPage()
-                DockCompositor.releaseQuickPanel(Panel.rootObject)
-            } else if (DockCompositor.quickPanelOwner === Panel.rootObject) {
+                Panel.presentation.closeQuickPanel()
+            } else if (Panel.presentation.quickPanelActive) {
                 root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
         }
@@ -114,7 +114,7 @@ Item {
             }
 
             onPopupMinHeightChanged: function () {
-                if (popup.popupVisible && DockCompositor.quickPanelOwner === Panel.rootObject)
+                if (popup.popupVisible && Panel.presentation.quickPanelActive)
                     root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
         }
@@ -136,8 +136,8 @@ Item {
         }
     }
 
-    readonly property QtObject panelWindow: Panel.rootObject
-    Component.onDestruction: if (panelWindow) DockCompositor.releaseQuickPanel(panelWindow)
+    readonly property QtObject presentation: Panel.presentation
+    Component.onDestruction: if (presentation) presentation.closeQuickPanel()
 
     QuickPanelModel {
         id: quickpanelModel
@@ -147,20 +147,18 @@ Item {
     }
 
     Connections {
-        target: DockCompositor
-        function onQuickPanelOwnerChanged() {
-            if (DockCompositor.quickPanelOwner !== Panel.rootObject) {
+        target: Panel.presentation
+        function onQuickPanelActiveChanged() {
+            if (!Panel.presentation.quickPanelActive) {
                 popupContent.resetPage()
                 popup.close()
             }
         }
         function onPopupCreated(popupSurface)
         {
-            if (!DockCompositor.acceptsPopup(Panel.rootObject, Panel.compatibility))
-                return
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {
                 console.log("popup created", popupSurface.popupType, popupSurface.pluginId)
-                if (!Panel.showTray || (popupSurface.panelWindow && DockCompositor.quickPanelOwner !== Panel.rootObject)) {
+                if (!Panel.showTray) {
                     popupSurface.close()
                     return
                 }
@@ -174,7 +172,7 @@ Item {
         }
 
         function onPopupClosed() {
-            if (DockCompositor.quickPanelOwner === Panel.rootObject) popup.close()
+            if (Panel.presentation.quickPanelActive) popup.close()
         }
     }
 }
