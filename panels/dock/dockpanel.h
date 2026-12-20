@@ -183,8 +183,6 @@ Q_SIGNALS:
     void viewDeactivated();
     void popupCreated(QObject *popup);
     void popupClosed();
-    void layoutChanged();
-    void requestPopupPosition(QWindow *popup, QPointF anchor, bool fullscreen, int spacing);
     void itemMaxSizeChanged();
     void iconSizeChanged();
     void cornerRadiusChanged();
