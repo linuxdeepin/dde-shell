@@ -9,6 +9,7 @@
 #include <QSize>
 #include <QTimer>
 #include <QTest>
+#include <optional>
 
 #include "trayitempositionmanager.h"
 
@@ -432,6 +433,20 @@ TEST(TrayItemPositionManager, ClearRegisteredSizesIdempotent)
 }
 
 // =================== layoutHealthCheck ===================
+
+TEST(TrayLayout, RetiredPanelCannotRelayoutReplacement)
+{
+    // Reuse the same address so a stale callback would affect the new panel.
+    std::optional<TrayLayout> panel(std::in_place);
+    panel->layoutHealthCheck(0);
+    panel.emplace();
+    panel->m_dockHeight = 50;
+    panel->m_visualItemCount = 1;
+    panel->m_visualSize = QSize(0, 0);
+    QSignalSpy changed(&*panel, &TrayItemPositionManager::orientationChanged);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(changed.count(), 0);
+}
 
 TEST(TrayItemPositionManager, LayoutHealthCheckDockHeightZero)
 {
