@@ -66,28 +66,34 @@ Item {
     // Legacy clients receive a single geometry. Render shared buffers at the
     // highest participating output scale so secondary views stay sharp.
     readonly property real panelScale: panels.reduce((scale, window) => Math.max(scale, window.dockPanel.devicePixelRatio), 1)
+    // A replacement panel can take a frame to attach. Do not publish default
+    // color, edge or dimensions during that handoff.
     Binding {
         target: pluginManager
         property: "dockColorTheme"
         when: !!backend.owner
+        restoreMode: Binding.RestoreNone
         value: backend.owner?.dockPanel.colorTheme
     }
     Binding {
         target: pluginManager
         property: "dockPosition"
         when: !!backend.owner
+        restoreMode: Binding.RestoreNone
         value: backend.owner?.positionForAnimation
     }
     Binding {
         target: pluginManager
         property: "dockSize"
         when: !!backend.owner
+        restoreMode: Binding.RestoreNone
         value: backend.owner?.compositorSize
     }
     Binding {
         target: pluginManager
         property: "fashionMode"
         when: !!backend.owner
+        restoreMode: Binding.RestoreNone
         value: backend.owner?.fashionDock.enabled
     }
 }

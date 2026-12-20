@@ -75,6 +75,7 @@ bash tests/panels/dock/docktests/switch-modes.sh
 | 双输出 Shell 进程 | 运行 10 轮 2 → 1 → 2 → 0，40 次属性写入及回读成功。共创建 61 个 Panel，回收 60 个，最终只保留 1 个。另行验证切换前后 Launcher1.Show、Visible、Hide |
 | X11 进程 | Xvfb 下启用 TaskManager，40 次模式切换成功。Qt 在该环境只报告 1 个逻辑输出，共创建 41 个 Panel，回收 40 个 |
 | 托盘 | loader 的 5 项 CTest 全部通过。Shell 的 Wayland 回环测试使用真实协议客户端和服务端，覆盖错屏、过期序号、重复关闭、子页迁移、重连及 XEmbed 失败回调 |
+| 两端联调 | 真实 trayplugin-loader 接入 DockService 的套接字并加载 libdatetime.so。WAYLAND_DEBUG 显示只创建一个 datetime Surface，在所有屏幕模式收到两路 wl_output 的 geometry。切换时保留上一份主题与位置，没有下发临时默认值。日历数据服务未安装，未核对农历内容 |
 | 启动器 | 19 项 CTest 全部通过。双输出测试验证 A → B 使用同一窗口、同屏收起、快捷键复用 B、移除 B 后恢复 A |
 | 全局搜索 | 插件在隔离总线上用测试窗口验证切屏和服务退出。另用编译出的 GUI 和两个虚拟输出实测 D-Bus，启动时隐藏，显示 A、切换 B、拒绝不存在的屏幕并保留 B、关闭退出 |
 | 控制中心 | 两个代理对接实际 DockService，检查配置同步、旧接口和无效值。未运行完整控制中心界面 |
