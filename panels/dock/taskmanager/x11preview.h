@@ -108,6 +108,7 @@ private:
     QVariantAnimation *m_geometryAnimation;
     QSize m_targetSize;
     QRect m_previewFrame;
+    QRect m_paintedFrame; // last frame painted, in widget coordinates
     QRect m_startFrame;
     QRect m_targetFrame;
     bool m_useFixedSurface = false;
@@ -117,6 +118,7 @@ private:
     DIconButton* m_closeAllButton;
 
     QTimer* m_hideTimer;
+    QTimer* m_layoutTimer;
     QTimer* m_previewDelayTimer;
     uint32_t m_pendingPreviewWinId;
 

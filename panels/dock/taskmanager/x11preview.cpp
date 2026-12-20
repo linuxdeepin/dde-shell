@@ -19,7 +19,9 @@
 
 #include <DIconButton>
 #include <QByteArray>
-#include <QDBusInterface>
+#include <QDateTime>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
 #include <QEvent>
@@ -36,7 +38,6 @@
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QWindow>
-#include <QtConcurrent>
 
 #include <DStyle>
 #include <DPlatformHandle>
@@ -69,7 +70,36 @@ DGUI_USE_NAMESPACE
 
 namespace dock {
 
+static QSize calSize(const QSize &imageSize);
+
+// Captures are stored already scaled to their thumbnail size: full-resolution
+// pixmaps cost tens of MB each and were rescaled on every paint.
 static QHash<uint32_t, QPixmap> s_windowPreviewCache;
+// Failed captures are remembered briefly so paint()/sizeHint() don't issue a
+// blocking D-Bus call (up to the pipe timeout) on every repaint.
+static QHash<uint32_t, qint64> s_failedPreviewCache;
+static QHash<QString, QPixmap> s_placeholderCache;
+static constexpr qint64 kFailedPreviewRetryMs = 1000;
+
+static QSize logicalSize(const QPixmap &pixmap)
+{
+    return pixmap.size() / pixmap.devicePixelRatio();
+}
+
+static void removeCachedPreview(uint32_t winId)
+{
+    s_windowPreviewCache.remove(winId);
+    s_failedPreviewCache.remove(winId);
+}
+
+static void clearPreviewCaches()
+{
+    s_windowPreviewCache.clear();
+    s_failedPreviewCache.clear();
+    s_placeholderCache.clear();
+}
+
+static QPixmap captureWindowPreview(uint32_t winId);
 
 QPixmap fetchWindowPreview(const uint32_t &winId)
 {
@@ -77,10 +107,27 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
     if (!WM_HELPER->hasComposite())
         return QPixmap();
 
-    if (s_windowPreviewCache.contains(winId)) {
-        return s_windowPreviewCache.value(winId);
-    }
+    const auto cached = s_windowPreviewCache.constFind(winId);
+    if (cached != s_windowPreviewCache.cend())
+        return cached.value();
 
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const auto failed = s_failedPreviewCache.constFind(winId);
+    if (failed != s_failedPreviewCache.cend() && now - failed.value() < kFailedPreviewRetryMs)
+        return QPixmap();
+
+    QPixmap pixmap = captureWindowPreview(winId);
+    if (pixmap.isNull()) {
+        s_failedPreviewCache.insert(winId, now);
+    } else {
+        s_failedPreviewCache.remove(winId);
+        s_windowPreviewCache.insert(winId, pixmap);
+    }
+    return pixmap;
+}
+
+static QPixmap captureWindowPreview(uint32_t winId)
+{
     // pipe read write fd
     int fd[2];
 
@@ -89,20 +136,21 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
         return QPixmap();
     }
 
-    QDBusInterface interface(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/ScreenShot2"), QStringLiteral("org.kde.KWin.ScreenShot2"));
-    // 第一个参数，winID或者UUID
-    QList<QVariant> args;
-    args << QVariant::fromValue(QString::number(winId));
+    // A plain method call avoids the synchronous introspection QDBusInterface
+    // performs every time it is constructed.
+    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"),
+                                                  QStringLiteral("/org/kde/KWin/ScreenShot2"),
+                                                  QStringLiteral("org.kde.KWin.ScreenShot2"),
+                                                  QStringLiteral("CaptureWindow"));
     // 第二个参数，需要截图的选项
     QVariantMap option;
     option["include-decoration"] = true;
     option["include-cursor"] = false;
     option["native-resolution"] = true;
-    args << QVariant::fromValue(option);
-    // 第三个参数，文件描述符
-    args << QVariant::fromValue(QDBusUnixFileDescriptor(fd[1]));
+    // 参数：winID或者UUID、截图选项、文件描述符
+    message << QString::number(winId) << option << QVariant::fromValue(QDBusUnixFileDescriptor(fd[1]));
 
-    QDBusReply<QVariantMap> reply = interface.callWithArgumentList(QDBus::Block, QStringLiteral("CaptureWindow"), args);
+    QDBusReply<QVariantMap> reply = QDBusConnection::sessionBus().call(message, QDBus::Block);
 
     // close write
     ::close(fd[1]);
@@ -167,14 +215,18 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
         return QPixmap();
     }
 
-    QImage image(reinterpret_cast<const uchar *>(fileContent.constData()),
-                 imageWidth, imageHeight, imageStride, qimageFormat);
-    auto pixmap = QPixmap::fromImage(image);
+    const QImage image(reinterpret_cast<const uchar *>(fileContent.constData()),
+                       imageWidth, imageHeight, imageStride, qimageFormat);
+    if (image.isNull())
+        return QPixmap();
 
-    if (!pixmap.isNull()) {
-        s_windowPreviewCache.insert(winId, pixmap);
-    }
-
+    // Scale once to the size the thumbnail is drawn at (in device pixels).
+    const qreal dpr = qApp->devicePixelRatio();
+    const QSize thumbnailSize = calSize(image.size()) * dpr;
+    QPixmap pixmap = QPixmap::fromImage(image.size() == thumbnailSize
+        ? image.copy()
+        : image.scaled(thumbnailSize, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    pixmap.setDevicePixelRatio(dpr);
     return pixmap;
 }
 
@@ -200,15 +252,25 @@ static QPixmap previewPlaceholderPixmap(const QModelIndex &index)
     if (iconString.isEmpty())
         return {};
 
+    // Decoding base64 / looking up the icon theme is too slow to repeat per paint.
+    const auto cached = s_placeholderCache.constFind(iconString);
+    if (cached != s_placeholderCache.cend())
+        return cached.value();
+
     const QSize placeholderSize(PREVIEW_CONTENT_HEIGHT / 2, PREVIEW_CONTENT_HEIGHT / 2);
-    const QStringList parts = iconString.split("base64,");
-    if (parts.size() == 2) {
-        QPixmap pixmap;
-        if (!pixmap.loadFromData(QByteArray::fromBase64(parts.at(1).toLatin1())))
-            return {};
-        return pixmap.scaled(placeholderSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QPixmap pixmap;
+    const int base64Pos = iconString.indexOf(QLatin1String("base64,"));
+    if (base64Pos >= 0) {
+        if (pixmap.loadFromData(QByteArray::fromBase64(iconString.mid(base64Pos + 7).toLatin1()))) {
+            const qreal dpr = qApp->devicePixelRatio();
+            pixmap = pixmap.scaled(placeholderSize * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            pixmap.setDevicePixelRatio(dpr);
+        }
+    } else {
+        pixmap = QIcon::fromTheme(iconString).pixmap(placeholderSize);
     }
-    return QIcon::fromTheme(iconString).pixmap(placeholderSize);
+    s_placeholderCache.insert(iconString, pixmap);
+    return pixmap;
 }
 
 static void paintThumbnail(QPainter *painter, const QRect &rect, const QPixmap &pixmap, int radius, bool dark)
@@ -221,7 +283,7 @@ static void paintThumbnail(QPainter *painter, const QRect &rect, const QPixmap &
                                            -PREVIEW_HOVER_BORDER, -PREVIEW_HOVER_BORDER), radius, radius);
 
     if (!pixmap.isNull()) {
-        const QSize size = calSize(pixmap.size());
+        const QSize size = calSize(logicalSize(pixmap));
         const QRect imageRect(rect.topLeft() + QPoint((rect.width() - size.width()) / 2,
                                                       (rect.height() - size.height()) / 2), size);
         QPainterPath clip;
@@ -546,7 +608,7 @@ public:
 
         uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
         auto pixmap = fetchWindowPreview(winId);
-        int width = qBound(PREVIEW_CONTENT_MIN_WIDTH, calSize(pixmap.size()).width(), PREVIEW_CONTENT_MAX_WIDTH);
+        int width = qBound(PREVIEW_CONTENT_MIN_WIDTH, calSize(logicalSize(pixmap)).width(), PREVIEW_CONTENT_MAX_WIDTH);
         return QSize(width, PREVIEW_CONTENT_HEIGHT) + QSize(PREVIEW_HOVER_BORDER * 2, PREVIEW_HOVER_BORDER * 2);
     }
 
@@ -576,7 +638,7 @@ public:
         connect(closeButton, &DToolButton::clicked, this, [this, index]() {
             uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
 
-            s_windowPreviewCache.remove(winId);
+            removeCachedPreview(winId);
             X11Utils::instance()->closeWindow(winId);
 
             // 给一点时间让窗口关闭事件传播
@@ -632,6 +694,15 @@ X11WindowPreviewContainer::X11WindowPreviewContainer(X11WindowMonitor *monitor, 
     m_hideTimer->setSingleShot(true);
     m_hideTimer->setInterval(500);
 
+    m_layoutTimer = new QTimer(this);
+    m_layoutTimer->setSingleShot(true);
+    m_layoutTimer->setInterval(0);
+    connect(m_layoutTimer, &QTimer::timeout, this, [this]() {
+        // updateSize() hides the container when no windows are left.
+        if (m_sourceModel)
+            updateSize(m_sourceModel->rowCount());
+    });
+
     m_previewDelayTimer = new QTimer(this);
     m_previewDelayTimer->setSingleShot(true);
     m_previewDelayTimer->setInterval(PREVIEW_WINDOW_DELAY);
@@ -672,7 +743,7 @@ X11WindowPreviewContainer::X11WindowPreviewContainer(X11WindowMonitor *monitor, 
         }
 
         for (auto windowId : windowIds) {
-            s_windowPreviewCache.remove(windowId);
+            removeCachedPreview(windowId);
             X11Utils::instance()->closeWindow(windowId);
         }
 
@@ -722,17 +793,9 @@ void X11WindowPreviewContainer::showPreviewWithModel(QAbstractItemModel *sourceM
 
         // 建立模型变化监听（只在模型真正变化时建立）
         if (sourceModel) {
-            auto refreshLayout = [this]() {
-                // 延迟调用，确保视图完全更新后再计算大小
-                QTimer::singleShot(0, this, [this]() {
-                    if (!m_sourceModel)
-                        return;
-                    // 强制视图立即更新几何信息
-                    m_view->updateGeometry();
-                    m_view->adjustSize();
-                    updateSize(m_sourceModel->rowCount());
-                });
-            };
+            // 延迟到事件循环，确保视图完全更新后再计算大小；同一轮中的多个
+            // 模型变化合并为一次布局，避免重复计算尺寸和重启动画。
+            auto refreshLayout = [this]() { m_layoutTimer->start(); };
 
             connect(sourceModel, &QAbstractItemModel::rowsAboutToBeRemoved, this,
                     [this](const QModelIndex &, int first, int last) {
@@ -744,27 +807,11 @@ void X11WindowPreviewContainer::showPreviewWithModel(QAbstractItemModel *sourceM
                         continue;
                     const uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
                     if (winId != 0)
-                        s_windowPreviewCache.remove(winId);
+                        removeCachedPreview(winId);
                 }
             });
 
-            connect(sourceModel, &QAbstractItemModel::rowsRemoved, this, [this]() {
-                // 延迟调用，确保视图完全更新后再计算大小
-                QTimer::singleShot(0, this, [this]() {
-                    if (!m_sourceModel)
-                        return;
-                    if (m_sourceModel->rowCount() > 0) {
-                        // 强制视图立即更新几何信息
-                        m_view->updateGeometry();
-                        m_view->adjustSize();
-                        updateSize(m_sourceModel->rowCount());
-                    } else {
-                        // 如果没有窗口了，隐藏预览容器
-                        hide();
-                    }
-                });
-            });
-
+            connect(sourceModel, &QAbstractItemModel::rowsRemoved, this, refreshLayout);
             connect(sourceModel, &QAbstractItemModel::rowsInserted, this, refreshLayout);
             connect(sourceModel, &QAbstractItemModel::rowsMoved, this, refreshLayout);
             connect(sourceModel, &QAbstractItemModel::layoutChanged, this, refreshLayout);
@@ -809,7 +856,7 @@ void X11WindowPreviewContainer::callHide()
     if (m_isDockPreviewCount > 0) return;
 
     hide();
-    s_windowPreviewCache.clear();
+    clearPreviewCaches();
 }
 
 void X11WindowPreviewContainer::hidePreView()
@@ -982,7 +1029,10 @@ void X11WindowPreviewContainer::setPreviewFrame(const QRect &frame)
                              XCB_CLIP_ORDERING_UNSORTED, winId(), 0, 0, 1, &input);
         xcb_flush(connection);
     }
-    update();
+    // The fixed surface spans the whole screen edge; repaint only what the
+    // frame covered before and covers now instead of the entire window.
+    update(m_paintedFrame.united(visible));
+    m_paintedFrame = visible;
 }
 
 void X11WindowPreviewContainer::setUseFixedSurface(bool enabled)
@@ -1123,41 +1173,28 @@ void X11WindowPreviewContainer::updateSize(int windowCount)
     m_view->adjustSize();
     m_view->updateGeometry();
 
-    auto screenSize = screen()->size();
+    const QSize screenSize = screen()->size();
+    // viewportSizeHint() walks every row (and its delegate sizeHint), so compute it once.
+    const QSize listSize = m_view->viewportSizeHint();
 
-    auto calFixHeight = [=]()-> int {
-        int resHeight = screenSize.height();
+    // ListView的高度 + Title下边距 + Container上下边距
+    const bool beyondHeight = listSize.height() + 2 * PREVIEW_CONTENT_MARGIN + PREVIEW_TITLE_HEIGHT > screenSize.height();
+    const int listviewContainerHeight = listSize.height() + PREVIEW_TITLE_BOTTOMMARGIN - PREVIEW_HOVER_BORDER
+        + 2 * (PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER) + PREVIEW_TITLE_HEIGHT;
+    int height = listviewContainerHeight;
+    if (beyondHeight) {
+        // 2D模式下Listview纵向排列, 需要去掉任务栏高度, 所以减去 m_baseWindow->height()
+        height = screenSize.height() - 2 * PREVIEW_CONTENT_MARGIN;
+        if (m_direction % 2 == 0)
+            height -= m_baseWindow->height();
+    }
 
-        bool beyondEdge = m_view->viewportSizeHint().height() + 2 * PREVIEW_CONTENT_MARGIN + PREVIEW_TITLE_HEIGHT > screenSize.height();
-        // ListView的高度 + Title下边距 + Container上下边距
-        int listviewContainerHeight = m_view->viewportSizeHint().height() + PREVIEW_TITLE_BOTTOMMARGIN - PREVIEW_HOVER_BORDER + 2 * (PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER) + PREVIEW_TITLE_HEIGHT;
+    const bool beyondWidth = listSize.width() + 2 * (PREVIEW_CONTENT_MARGIN + PREVIEW_CONTAINER_MARGIN) > screenSize.width();
+    int width = listSize.width() + 2 * (PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER);
+    if (m_direction % 2 == 0 && beyondWidth)
+        width = screenSize.width() - 2 * PREVIEW_CONTENT_MARGIN;
 
-        if (m_direction % 2 == 0) {
-            // 2D模式下Listview纵向排列, 需要去掉任务栏高度, 所以减去 m_baseWindow->height()
-            resHeight = beyondEdge ? screenSize.height() - 2 * PREVIEW_CONTENT_MARGIN - m_baseWindow->height() : listviewContainerHeight;
-        } else {
-            resHeight = beyondEdge ? screenSize.height() - 2 * PREVIEW_CONTENT_MARGIN : listviewContainerHeight;
-        }
-
-        return resHeight;
-    };
-
-    auto calFixWidth = [=]()-> int {
-        int resWidth = screenSize.width();
-
-        bool beyondEdge = m_view->viewportSizeHint().width() + 2 * (PREVIEW_CONTENT_MARGIN + PREVIEW_CONTAINER_MARGIN) > screenSize.width();
-        int listviewContainerWidth = m_view->viewportSizeHint().width() + 2 * (PREVIEW_CONTENT_MARGIN - PREVIEW_HOVER_BORDER);
-
-        if (m_direction % 2 == 0) {
-            resWidth = beyondEdge ? screenSize.width() - 2 * PREVIEW_CONTENT_MARGIN : listviewContainerWidth;
-        } else {
-            resWidth = listviewContainerWidth;
-        }
-
-        return resWidth;
-    };
-
-    m_targetSize = QSize(calFixWidth(), calFixHeight());
+    m_targetSize = QSize(width, height);
     m_titleWidget->setFixedWidth(m_view->width());
     if (m_targetSize.width() < PREVIEW_MINI_WIDTH && m_view->width() + m_contentWidget->contentsMargins().left() * 2 <= PREVIEW_MINI_WIDTH)
         m_targetSize.setWidth(qBound(m_targetSize.width(), m_contentWidget->sizeHint().width(), PREVIEW_MINI_WIDTH));
