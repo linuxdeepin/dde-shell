@@ -297,10 +297,21 @@ ContainmentItem {
                     function preparePosition() {
                         if (hiddenByOverflow || !delegateRoot.ListView.view)
                             return
-                        // Lay out and center the returning icon before revealing it.
+                        // forceLayout can remove this delegate. Let its timer own
+                        // the remaining work so it is cancelled with the delegate.
+                        revealPositionTimer.start()
                         delegateRoot.ListView.view.forceLayout()
-                        appItem.syncIconPosition()
-                        positionAnimationEnabled = true
+                    }
+
+                    Timer {
+                        id: revealPositionTimer
+                        interval: 0
+                        onTriggered: {
+                            if (appItemRect.hiddenByOverflow || !delegateRoot.ListView.view)
+                                return
+                            appItem.syncIconPosition()
+                            appItemRect.positionAnimationEnabled = true
+                        }
                     }
 
                     Behavior on x {

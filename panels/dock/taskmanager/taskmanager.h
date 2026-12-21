@@ -37,7 +37,7 @@ public:
 Q_SIGNALS:
     void windowSplitChanged();
     void allowedForceQuitChanged();
-    void outputsChanged();
+    void outputsChanged(const QString &windowId);
 
 private Q_SLOTS:
     void handleWindowAdded(QPointer<AbstractWindow> window);

@@ -6,6 +6,8 @@
 
 #include "panel.h"
 
+#include <QScreen>
+
 namespace dock
 {
 struct TaskPolicy {
@@ -17,6 +19,13 @@ struct TaskPolicy {
         includePinned = primary;
         includeGroupMembers = scope == 1;
         localOrder = scope == 2;
+    }
+
+    static bool belongsToPanel(const ds::DPanel *panel, QScreen *owner)
+    {
+        // A minimized window may still belong to a mirrored output without a panel.
+        auto screen = panel->property("dockScreen").value<QScreen *>();
+        return screen && owner && screen->geometry() == owner->geometry();
     }
 
     // Replace only slots represented on this panel, keeping hidden entries in place.

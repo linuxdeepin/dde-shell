@@ -110,6 +110,7 @@ void DockService::refresh()
 {
     m_pending = false;
     QMap<QString, QPointer<QScreen>> outputs;
+    QList<QRect> geometries;
     const auto screens = qGuiApp->screens();
     for (auto screen : screens) {
         connect(screen, &QScreen::physicalDotsPerInchChanged, this, &DockService::outputScaleChanged, Qt::UniqueConnection);
@@ -119,8 +120,11 @@ void DockService::refresh()
             if (!native || !native->output())
                 continue;
         }
-        if (!screen->handle() || screen->geometry().isEmpty())
+        // Qt lists the primary screen first. Keep one panel per mirrored desktop.
+        const auto geometry = screen->geometry();
+        if (!screen->handle() || geometry.isEmpty() || geometries.contains(geometry))
             continue;
+        geometries.append(geometry);
         auto id = m_outputs.key(screen);
         if (id.isEmpty())
             id = screen->property("_ds_outputUuid").toString();

@@ -147,11 +147,6 @@ private:
     int m_role;
 };
 
-static bool belongsToPanel(const ds::DPanel *panel, QScreen *screen)
-{
-    return screen && screen == panel->property("dockScreen").value<QScreen *>();
-}
-
 // Keep the action forwarding chain intact. Grouping and preview both consume
 // this projection, so a split item cannot expose windows from another output.
 class ScreenFilterModel : public QSortFilterProxyModel, public AbstractTaskManagerInterface
@@ -206,8 +201,7 @@ public:
     void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &rect, QObject *delegate) const override
     {
         auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
-        auto screen = m_panel->property("dockScreen").value<QScreen *>();
-        if (window && screen && (!m_panel->property("multiple").toBool() || screen == window->ownerScreen()))
+        if (window && (!m_panel->property("multiple").toBool() || TaskPolicy::belongsToPanel(m_panel, window->ownerScreen())))
             AbstractTaskManagerInterface::requestUpdateWindowIconGeometry(index, rect, delegate);
     }
 
@@ -270,7 +264,7 @@ private:
     bool local(const QModelIndex &index) const
     {
         auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
-        return window && belongsToPanel(m_panel, window->ownerScreen());
+        return window && TaskPolicy::belongsToPanel(m_panel, window->ownerScreen());
     }
 
     bool placeholder(const QModelIndex &index) const
@@ -534,8 +528,11 @@ void TaskManager::requestWindowsView(const QModelIndexList &indexes) const
 
 void TaskManagerService::handleWindowAdded(QPointer<AbstractWindow> window)
 {
-    if (window)
-        connect(window, &AbstractWindow::outputsChanged, this, &TaskManagerService::outputsChanged);
+    if (window) {
+        connect(window, &AbstractWindow::ownerScreenChanged, this, [this, window] {
+            Q_EMIT outputsChanged(QString::number(window->id()));
+        });
+    }
     if (!window || window->shouldSkip() || window->getAppItem() != nullptr) return;
 
     // TODO: remove below code and use use model replaced.
@@ -749,7 +746,7 @@ void TaskManager::refreshFullscreen()
     for (int row = 0; row < m_windowMonitor->rowCount(); ++row) {
         auto id = m_windowMonitor->index(row, 0).data(WinIdRole).toUInt();
         auto window = m_windowMonitor->getWindowByWindowId(id);
-        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen() && belongsToPanel(m_panel, window->ownerScreen())) {
+        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen() && TaskPolicy::belongsToPanel(m_panel, window->ownerScreen())) {
             fullscreen = true;
             break;
         }

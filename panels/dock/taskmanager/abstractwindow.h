@@ -78,7 +78,19 @@ protected:
       */
     AbstractWindow(QObject *parent = nullptr) : QObject(parent)
     {
-        auto invalidate = [this] { m_ownerDirty = true; };
+        auto invalidate = [this] {
+            if (m_ownerDirty)
+                return;
+            m_ownerDirty = true;
+            // Coalesce configure events and avoid re-entering X11 state initialization.
+            QMetaObject::invokeMethod(
+                this,
+                [this, previous = m_owner] {
+                    if (ownerScreen() != previous)
+                        Q_EMIT ownerScreenChanged();
+                },
+                Qt::QueuedConnection);
+        };
         connect(this, &AbstractWindow::outputsChanged, this, invalidate);
         connect(this, &AbstractWindow::stateChanged, this, invalidate);
     }
@@ -90,6 +102,7 @@ private:
 
 Q_SIGNALS:
     void outputsChanged();
+    void ownerScreenChanged();
     void pidChanged();
     void identityChanged();
     void iconChanged();

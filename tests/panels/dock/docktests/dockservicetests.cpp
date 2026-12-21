@@ -12,6 +12,7 @@
 #include <QDBusReply>
 #include <QGuiApplication>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -28,7 +29,7 @@ private Q_SLOTS:
 
     void scopeChanges()
     {
-        QCOMPARE(qGuiApp->screens().size(), 2);
+        QCOMPARE(qGuiApp->screens().size(), 3);
         auto loader = ds::DPluginLoader::instance();
         auto root = qobject_cast<ds::DContainment *>(loader->rootApplet());
         QVERIFY(root);
@@ -84,6 +85,16 @@ private Q_SLOTS:
         const auto targets = service->targets();
         QVERIFY(targets[0].id() != targets[1].id());
         QVERIFY(targets[0].value("Primary").toBool() != targets[1].value("Primary").toBool());
+        for (const auto &target : targets) {
+            auto panel = qobject_cast<ds::DPanel *>(root->applet(target.id()));
+            QVERIFY(panel && panel->load());
+            auto screen = panel->property("dockScreen").value<QScreen *>();
+            QVERIFY(screen);
+            const bool primary = target.value("Primary").toBool();
+            QCOMPARE(screen->name(), primary ? QStringLiteral("A") : QStringLiteral("B"));
+            for (auto output : qGuiApp->screens())
+                QCOMPARE(dock::TaskPolicy::belongsToPanel(panel, output), primary == (output->name() != "B"));
+        }
         for (int scope : {1, 2, 0}) {
             QVERIFY(service->setProperty("appDisplayScope", scope));
             for (const auto &target : targets) {
@@ -91,7 +102,6 @@ private Q_SLOTS:
                 QVERIFY(panel);
                 QVERIFY(panel->metaObject()->indexOfSignal("policyChanged()") >= 0);
                 QVERIFY(panel->metaObject()->indexOfMethod("dockPreviewContext()") >= 0);
-                QVERIFY(panel->property("dockScreen").isValid());
                 const bool primary = target.value("Primary").toBool();
                 const dock::TaskPolicy policy(panel);
                 QCOMPARE(policy.showAll, scope == 0 || (scope == 1 && primary));
@@ -152,6 +162,7 @@ int main(int argc, char **argv)
         || !screens.open(QIODevice::WriteOnly))
         return 1;
     screens.write(R"({"screens":[{"name":"A","x":0,"y":0,"width":1920,"height":1080},
+                                {"name":"mirror","x":0,"y":0,"width":1920,"height":1080},
                                 {"name":"B","x":1920,"y":0,"width":1280,"height":720}]})");
     screens.close();
 #ifdef TRAY_PACKAGE

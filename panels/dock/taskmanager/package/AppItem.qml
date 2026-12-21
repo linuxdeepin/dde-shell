@@ -113,6 +113,14 @@ Item {
         }
     }
 
+    Connections {
+        target: Service
+        function onOutputsChanged(windowId) {
+            if (root.updateIconGeometry && root.windows.includes(windowId))
+                updateWindowIconGeometryTimer.start()
+        }
+    }
+
     AppItemPalette {
         Accessible.role: Accessible.Pane
         Accessible.id: "ItemPalette"
