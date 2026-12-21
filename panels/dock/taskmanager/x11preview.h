@@ -101,7 +101,7 @@ private:
     int32_t m_isDockPreviewCount;
 
     QPointer<X11WindowMonitor> m_monitor;
-    QAbstractItemModel *m_sourceModel;
+    QPointer<QAbstractItemModel> m_sourceModel; // may be destroyed while a layout pass is pending
     PreviewsListView* m_view;
     QWidget *m_contentWidget;
     QWidget *m_titleWidget;
