@@ -111,14 +111,16 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
     if (cached != s_windowPreviewCache.cend())
         return cached.value();
 
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const auto failed = s_failedPreviewCache.constFind(winId);
-    if (failed != s_failedPreviewCache.cend() && now - failed.value() < kFailedPreviewRetryMs)
+    if (failed != s_failedPreviewCache.cend()
+        && QDateTime::currentMSecsSinceEpoch() - failed.value() < kFailedPreviewRetryMs)
         return QPixmap();
 
     QPixmap pixmap = captureWindowPreview(winId);
     if (pixmap.isNull()) {
-        s_failedPreviewCache.insert(winId, now);
+        // Stamp after the capture: a failure can take up to the pipe timeout,
+        // which would otherwise already exceed the retry delay.
+        s_failedPreviewCache.insert(winId, QDateTime::currentMSecsSinceEpoch());
     } else {
         s_failedPreviewCache.remove(winId);
         s_windowPreviewCache.insert(winId, pixmap);
@@ -897,6 +899,9 @@ void X11WindowPreviewContainer::hideEvent(QHideEvent*)
     m_isPreviewEntered = false;
     m_previewDelayTimer->stop();
     m_pendingPreviewWinId = 0;
+    // Every hide path (click, last window closed, hide timer) ends here, so
+    // release the cached captures and icons here rather than only in callHide().
+    clearPreviewCaches();
 
     // 只通知监视器清空预览状态，让 TaskManager 统一管理模型清理
     // 不要在这里断开模型连接，因为 clearPreviewState 信号会触发 TaskManager 的 clearFilter
