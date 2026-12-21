@@ -55,12 +55,14 @@ private:
     void recreateWindow();
     void flushRecreate();
     void scheduleRecreate();
+    void syncConfigureSize();
     void finishResize();
 
     QPointer<DLayerShellWindow> m_dlayerShellWindow;
     QScopedPointer<TreeLandLayerShellExtensionObject> m_shellExtension;
     QSize m_pendingSize;
     QSize m_requestSize;
+    Qt::Edges m_resizeEdges;
     wl_output *m_output = nullptr;
     bool m_configured = false;
     bool m_applyingConfigure = false;
