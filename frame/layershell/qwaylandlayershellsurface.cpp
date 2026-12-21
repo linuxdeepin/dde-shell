@@ -206,17 +206,30 @@ void QWaylandLayerShellSurface::zwlr_layer_surface_v1_configure(uint32_t serial,
     }
 }
 
+void QWaylandLayerShellSurface::syncConfigureSize()
+{
+    // A queued configure can predate a newer client resize. Applying it would
+    // let the next width change re-submit an old height (and vice versa).
+    // Only zero-size requests and actively dragged axes are compositor-sized.
+    const Qt::Edges edges = m_interactiveResize ? m_resizeEdges : Qt::Edges{};
+    if (!(edges & (Qt::LeftEdge | Qt::RightEdge)) && m_requestSize.width() > 0)
+        m_pendingSize.setWidth(m_requestSize.width());
+    if (!(edges & (Qt::TopEdge | Qt::BottomEdge)) && m_requestSize.height() > 0)
+        m_pendingSize.setHeight(m_requestSize.height());
+
+    if (!m_interactiveResize)
+        return;
+
+    // Keep margin and exclusive-zone commits in sync without echoing replies.
+    const QSize previousRequest = m_requestSize;
+    calcAndSetRequestSize(m_pendingSize);
+    if (m_requestSize != previousRequest)
+        trySetAnchorsAndSize();
+}
+
 void QWaylandLayerShellSurface::applyConfigure()
 {
-    if (m_interactiveResize) {
-        // Keep layer layout in step with the size Qt is about to render. In
-        // particular, margin/exclusive-zone commits must not re-anchor the
-        // surface using its pre-drag size. Do not echo unchanged replies.
-        const QSize previousRequest = m_requestSize;
-        calcAndSetRequestSize(m_pendingSize);
-        if (m_requestSize != previousRequest)
-            trySetAnchorsAndSize();
-    }
+    syncConfigureSize();
 
     QScopedValueRollback<bool> applyingConfigure(m_applyingConfigure, true);
     window()->resizeFromApplyConfigure(m_pendingSize);
@@ -227,11 +240,11 @@ void QWaylandLayerShellSurface::finishResize()
     // An interactive resize can end before Qt applies its last configure.
     // Adopt it before clients persist their size or restore geometry bindings.
     if (m_interactiveResize && m_configured) {
-        calcAndSetRequestSize(m_pendingSize);
-        trySetAnchorsAndSize();
+        syncConfigureSize();
         Q_EMIT m_dlayerShellWindow->resizeFinished(QHighDpi::fromNativePixels(m_pendingSize, windowHandle()));
     }
     m_interactiveResize = false;
+    m_resizeEdges = {};
     m_dlayerShellWindow->setResizing(false);
 }
 
@@ -272,6 +285,7 @@ bool QWaylandLayerShellSurface::resize(QtWaylandClient::QWaylandInputDevice *inp
 
     const QSize minSize = window()->windowMinimumSize();
     const QSize maxSize = window()->windowMaximumSize();
+    m_resizeEdges = edges;
     m_shellExtension->begin_resize(inputDevice->wl_seat(), inputDevice->serial(), protocolEdges,
                                   qMax(0, minSize.width()), qMax(0, minSize.height()),
                                   maxSize.width() == QWINDOWSIZE_MAX ? 0 : qMax(0, maxSize.width()),
