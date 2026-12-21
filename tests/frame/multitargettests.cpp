@@ -19,7 +19,7 @@ private Q_SLOTS:
         QVERIFY(packages.isValid());
         QFile metadata(packages.filePath("metadata.json"));
         QVERIFY(metadata.open(QIODevice::WriteOnly));
-        metadata.write(R"({"Plugin":{"Version":"1.0","Id":"org.deepin.ds.test.targets","ServiceUrl":"Service.qml"}})");
+        metadata.write(R"({"Plugin":{"Version":"1.0","Id":"org.deepin.ds.test.targets","Url":"Applet.qml","ServiceUrl":"Service.qml"}})");
         metadata.close();
         QFile qml(packages.filePath("Service.qml"));
         QVERIFY(qml.open(QIODevice::WriteOnly));
@@ -34,6 +34,12 @@ private Q_SLOTS:
                 }
             })");
         qml.close();
+        QFile applet(packages.filePath("Applet.qml"));
+        QVERIFY(applet.open(QIODevice::WriteOnly));
+        applet.write(R"(import QtQuick
+            import org.deepin.ds 1.0
+            Item { readonly property QtObject sharedRoot: Service.rootObject })");
+        applet.close();
 
         qputenv("DDE_SHELL_PACKAGE_PATH", packages.path().toUtf8());
         qputenv("DDE_SHELL_PLUGIN_PATH", QCoreApplication::applicationDirPath().toUtf8());
@@ -61,6 +67,10 @@ private Q_SLOTS:
         QVERIFY(first && second && first != second);
         QCOMPARE(first->service(), service);
         QCOMPARE(second->service(), service);
+        for (auto instance : {first, second}) {
+            QTRY_VERIFY(instance->rootObject());
+            QCOMPARE(instance->rootObject()->property("sharedRoot").value<QObject *>(), serviceRoot.data());
+        }
         QSignalSpy removing(first, &ds::DApplet::aboutToRemove);
         QVERIFY(ds::DAppletManager::reconcile(root, declaration).isEmpty());
 
@@ -71,8 +81,7 @@ private Q_SLOTS:
         QCOMPARE(removing.count(), 0);
 
         QPointer<ds::DApplet> retiring = first;
-        QPointer<QObject> view = new QObject;
-        first->setRootObject(view);
+        QPointer<QObject> view = first->rootObject();
         bool contextAlive = false;
         connect(view, &QObject::destroyed, retiring, [&] {
             contextAlive = retiring && retiring->parentApplet() == root;

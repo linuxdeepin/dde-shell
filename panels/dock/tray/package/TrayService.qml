@@ -9,21 +9,24 @@ import org.deepin.ds.dock.tray 1.0 as DDT
 
 ServiceItem {
     id: backend
+    readonly property var dockService: DS.service("org.deepin.ds.dock")?.rootObject ?? null
     readonly property string quickpanelTrayItemPluginId: "sound"
     readonly property var filterTrayPlugins: [quickpanelTrayItemPluginId]
 
     Component.onCompleted: {
         Service.orderModel = DDT.TraySortOrderModel
-        Service.trayPluginModel = DockCompositor.trayPluginSurfaces
-        Service.quickPluginModel = DockCompositor.quickPluginSurfaces
-        Service.fixedPluginModel = DockCompositor.fixedPluginSurfaces
+        if (!dockService)
+            return
+        Service.trayPluginModel = dockService.trayPluginSurfaces
+        Service.quickPluginModel = dockService.quickPluginSurfaces
+        Service.fixedPluginModel = dockService.fixedPluginSurfaces
         refreshSurfaces()
     }
 
     function refreshSurfaces() {
         let surfacesData = []
-        for (let i = 0; i < DockCompositor.trayPluginSurfaces.count; i++) {
-            let item = DockCompositor.trayPluginSurfaces.get(i).shellSurface
+        for (let i = 0; i < dockService.trayPluginSurfaces.count; i++) {
+            let item = dockService.trayPluginSurfaces.get(i).shellSurface
             if (!item || filterTrayPlugins.indexOf(item.pluginId) >= 0)
                 continue;
             let surfaceId = `${item.pluginId}::${item.itemKey}`
@@ -40,8 +43,8 @@ ServiceItem {
             surfacesData.push({"surfaceId": surfaceId, "delegateType": "legacy-tray-plugin", "sectionType": preferredSection, "forbiddenSections": forbiddenSections, "pluginFlags": item.pluginFlags})
         }
         // actually only for datetime plugin currently
-        for (let i = 0; i < DockCompositor.fixedPluginSurfaces.count; i++) {
-            let item = DockCompositor.fixedPluginSurfaces.get(i).shellSurface
+        for (let i = 0; i < dockService.fixedPluginSurfaces.count; i++) {
+            let item = dockService.fixedPluginSurfaces.get(i).shellSurface
             if (!item)
                 continue
             let surfaceId = `${item.pluginId}::${item.itemKey}`
@@ -53,7 +56,7 @@ ServiceItem {
         Service.emitPluginsChanged()
     }
     Connections {
-        target: DockCompositor
+        target: dockService
         function onPluginSurfacesUpdated() {
             backend.refreshSurfaces()
         }

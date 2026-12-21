@@ -34,9 +34,10 @@ private Q_SLOTS:
             import QtQuick
             import org.deepin.ds 1.0
             Window {
-                screen: Panel.screen
+                screen: Panel.rootObject.screen
                 DLayerShellWindow.scope: "test/panel-screen"
-            })", QUrl());
+            })",
+                      QUrl());
         QScopedPointer<QQuickWindow> window(qobject_cast<QQuickWindow *>(popup.create()));
         QVERIFY2(window, qPrintable(popup.errorString()));
         QCOMPARE(window->screen(), screens.last());
@@ -45,9 +46,9 @@ private Q_SLOTS:
         second->setScreen(screens.last());
         panel.setRootObject(second);
         QTRY_COMPARE(window->screen(), screens.last());
-        QSignalSpy changed(&panel, &ds::DPanel::screenChanged);
         first->setScreen(screens.last());
-        QCOMPARE(changed.size(), 0);
+        first->setScreen(screens.first());
+        QCOMPARE(window->screen(), screens.last());
         delete first;
     }
 };

@@ -7,7 +7,7 @@ Build-Depends:
  cmake,
  dde-application-manager-api (>= 1.2.48),
  dde-api-dev (>> 6.0.39),
- dde-tray-loader-dev (>> 2.0.24),
+ dde-tray-loader-dev (>= 6.3.1),
  extra-cmake-modules,
  libdtk6core-bin,
  libdtk6core-dev,
@@ -74,7 +74,7 @@ Package: dde-shell
 Architecture: any
 Depends:
  dde-session (>= 2.0.33),
- dde-tray-loader (>= 2.0.41),
+ dde-tray-loader (>= 6.3.1),
  libdde-shell (= ${binary:Version}),
  libdde-shell-dock (= ${binary:Version}),
  libdtk6declarative,

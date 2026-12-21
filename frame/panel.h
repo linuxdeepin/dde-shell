@@ -19,7 +19,6 @@ class DS_SHARE DPanel : public DContainment
 {
     Q_OBJECT
     D_DECLARE_PRIVATE(DPanel)
-    Q_PROPERTY(QObject *screen READ screen NOTIFY screenChanged FINAL)
     Q_PROPERTY(QQuickWindow *popupWindow READ popupWindow NOTIFY popupWindowChanged)
     Q_PROPERTY(QQuickWindow *toolTipWindow READ toolTipWindow NOTIFY toolTipWindowChanged)
     Q_PROPERTY(QQuickWindow *menuWindow READ menuWindow NOTIFY menuWindowChanged)
@@ -28,7 +27,6 @@ public:
     virtual ~DPanel() override;
 
     QQuickWindow *window() const;
-    QObject *screen() const;
 
     QQuickWindow *popupWindow() const;
     QQuickWindow *toolTipWindow() const;
@@ -42,7 +40,6 @@ public:
     static DPanel *qmlAttachedProperties(QObject *object);
 
 Q_SIGNALS:
-    void screenChanged();
     void popupWindowChanged();
     void toolTipWindowChanged();
     void menuWindowChanged();

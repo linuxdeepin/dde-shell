@@ -109,6 +109,7 @@ bool DQmlEngine::create()
 
     auto context = new QQmlContext(engine(), d->m_applet);
     context->setContextProperty("_ds_applet", d->m_applet);
+    context->setContextProperty("_ds_service", d->m_applet->service());
     d->m_context = context;
     d->m_component = component.release();
     if (d->m_component->isLoading()) {

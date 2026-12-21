@@ -59,7 +59,7 @@ Item {
             id: tapHandler
             onLongPressed: {
                 if (tapHandler.point.device.type === PointerDevice.TouchScreen) {
-                    DockCompositor.sendRightClickForSurface()
+                    Panel.service.rootObject.sendRightClickForSurface()
                 }
             }
         }
@@ -77,7 +77,7 @@ Item {
         function closeShellSurface()
         {
             if (surface && shellSurface) {
-                DockCompositor.closeShellSurface(shellSurface)
+                Panel.service.rootObject.closeShellSurface(shellSurface)
             }
         }
 

@@ -55,7 +55,7 @@ Item {
 
     function updatePopupMinHeight(value)
     {
-        DockCompositor.updatePopupMinHeight(value)
+        dockService.updatePopupMinHeight(value)
     }
 
     PanelTrayItem {
@@ -67,9 +67,9 @@ Item {
         itemMargins: root.trayItemMargins
         onClicked: function () {
             if (!Panel.showTray) return
-            DockCompositor.switchQuickPanel(Panel)
-            if (!popup.popupVisible && DockCompositor.quickEmbed)
-                quickpanelModel.requestShowSubPlugin(DockCompositor.quickEmbed.pluginId, DockCompositor.quickEmbed)
+            dockService.switchQuickPanel(ownerWindow)
+            if (!popup.popupVisible && dockService.quickEmbed)
+                quickpanelModel.requestShowSubPlugin(dockService.quickEmbed.pluginId, dockService.quickEmbed)
             console.log("show quickpanel")
             popup.DockPanelPositioner.bounding = Qt.binding(function () {
                 var point = panelTrayItem.mapToItem(null, panelTrayItem.width / 2, panelTrayItem.height / 2)
@@ -86,7 +86,7 @@ Item {
         onPopupVisibleChanged: {
             if (!popupVisible) {
                 popupContent.resetPage()
-                DockCompositor.releaseQuickPanel(Panel)
+                dockService.releaseQuickPanel(ownerWindow)
             } else if (root.quickPanelActive) {
                 root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
@@ -136,14 +136,15 @@ Item {
         }
     }
 
-    readonly property QtObject ownerPanel: Panel
-    readonly property bool quickPanelActive: DockCompositor.quickPanelOwner === ownerPanel
-    Component.onDestruction: if (ownerPanel) DockCompositor.releaseQuickPanel(ownerPanel)
+    readonly property QtObject dockService: Panel.service.rootObject
+    readonly property QtObject ownerWindow: Panel.rootObject
+    readonly property bool quickPanelActive: dockService.quickPanelOwner === ownerWindow
+    Component.onDestruction: if (ownerWindow) dockService?.releaseQuickPanel(ownerWindow)
 
     QuickPanelModel {
         id: quickpanelModel
-        sourceModel: DockCompositor.quickPluginSurfaces
-        trayPluginModel: DockCompositor.trayPluginSurfaces
+        sourceModel: dockService.quickPluginSurfaces
+        trayPluginModel: dockService.trayPluginSurfaces
         trayItemPluginId: root.trayItemPluginId
     }
 
@@ -155,7 +156,7 @@ Item {
     }
 
     Connections {
-        target: root.ownerPanel.rootObject
+        target: root.ownerWindow
         function onPopupCreated(popupSurface)
         {
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {
@@ -166,9 +167,9 @@ Item {
                 }
                 if (!popup.popupVisible && !popup.openPending)
                     panelTrayItem.clicked()
-                if (DockCompositor.quickEmbed && DockCompositor.quickEmbed !== popupSurface)
-                    DockCompositor.quickEmbed.close()
-                DockCompositor.quickEmbed = popupSurface
+                if (dockService.quickEmbed && dockService.quickEmbed !== popupSurface)
+                    dockService.quickEmbed.close()
+                dockService.quickEmbed = popupSurface
                 quickpanelModel.requestShowSubPlugin(popupSurface.pluginId, popupSurface)
             }
         }

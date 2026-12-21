@@ -7,7 +7,6 @@
 #include "containmentitem.h"
 
 #include <QLoggingCategory>
-#include <QMetaProperty>
 
 #include <QDir>
 #include <QQmlContext>
@@ -23,20 +22,12 @@ DPanel::DPanel(QObject *parent)
     QObject::connect(this, &DPanel::rootObjectChanged, this, [this]() {
 
         D_D(DPanel);
-        disconnect(d->m_screenConnection);
-        if (auto window = this->window()) {
-            // Forward the QML property's notifier. Qt Quick shadows the
-            // QWindow::screen property with its own screen object and signal.
-            const auto meta = window->metaObject();
-            const auto property = meta->property(meta->indexOfProperty("screen"));
-            d->m_screenConnection = connect(window, property.notifySignal(), this,
-                                            QMetaMethod::fromSignal(&DPanel::screenChanged));
+        if (auto window = qobject_cast<QWindow *>(d->m_rootObject)) {
             // set a default title if not set
             if (window->title().isEmpty()) {
                 window->setTitle(pluginId());
             }
         }
-        Q_EMIT screenChanged();
         d->ensurePopupWindow();
         d->ensureToolTipWindow();
         d->ensureMenuWindow();
@@ -85,12 +76,6 @@ DPanel *DPanel::qmlAttachedProperties(QObject *object)
         applet = applet->parentApplet();
     }
     return nullptr;
-}
-
-QObject *DPanel::screen() const
-{
-    auto view = window();
-    return view ? view->property("screen").value<QObject *>() : nullptr;
 }
 
 QQuickWindow *DPanel::popupWindow() const

@@ -10,9 +10,15 @@
 
 DS_BEGIN_NAMESPACE
 
+class DAppletService;
+
 class DServiceItem : public QQuickItem
 {
     Q_OBJECT
+public:
+    static DAppletService *qmlAttachedProperties(QObject *object);
 };
 
 DS_END_NAMESPACE
+
+QML_DECLARE_TYPEINFO(DS_NAMESPACE::DServiceItem, QML_HAS_ATTACHED_PROPERTIES)

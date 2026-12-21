@@ -114,7 +114,7 @@ Control {
                 if (!shellSurface || !(shellSurface.updatePluginGeometry))
                     return
                 shellSurface.margins = root.itemMargins
-                DockCompositor.updateSurfaceGeometry(Panel, shellSurface, Qt.rect(itemGlobalPoint.x, itemGlobalPoint.y, 0, 0))
+                Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(itemGlobalPoint.x, itemGlobalPoint.y, 0, 0))
             }
         }
     }
@@ -129,7 +129,7 @@ Control {
         onPressAndHold: {
             if (isTouchSource) {
                 longPressTriggered = true
-                DockCompositor.sendRightClickForSurface()
+                Panel.service.rootObject.sendRightClickForSurface()
             }
         }
         onClicked: {

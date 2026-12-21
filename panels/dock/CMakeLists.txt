@@ -113,7 +113,7 @@ add_subdirectory(frame)
 
 #add_subdirectory(appruntimeitem)
 
-# dock qml element(include Dock.xx defines and DockCompositor)
+# dock qml element(include Dock.xx defines)
 file(
     GLOB plugin_sources
     constants.h
@@ -127,10 +127,6 @@ file(
     dockpositioner.cpp
     xdgactivationmanager_p.h
     xdgactivationmanager.cpp
-)
-
-set_source_files_properties(DockCompositor.qml PROPERTIES
-    QT_QML_SINGLETON_TYPE TRUE
 )
 
 set_source_files_properties(MenuHelper.qml PROPERTIES
@@ -147,7 +143,7 @@ qt_add_qml_module(dock-plugin
     VERSION "1.0"
     SHARED
     SOURCES ${plugin_sources}
-    QML_FILES DockCompositor.qml OverflowContainer.qml MenuHelper.qml DockPalette.qml
+    QML_FILES OverflowContainer.qml MenuHelper.qml DockPalette.qml
     ShellSurfaceItemProxy.qml
     AppletItemButton.qml
     AppletItemBackground.qml

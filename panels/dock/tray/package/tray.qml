@@ -189,11 +189,11 @@ AppletItem {
     function isTrayPluginPopup(surfaceId) {
         if (stashContainer.isStashPopup(surfaceId))
             return false
-        if (DockCompositor.findSurfaceFromModel(DockCompositor.trayPluginSurfaces, surfaceId))
+        if (Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.trayPluginSurfaces, surfaceId))
             return true
-        if (DockCompositor.findSurfaceFromModel(DockCompositor.fixedPluginSurfaces, surfaceId))
+        if (Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.fixedPluginSurfaces, surfaceId))
             return true
-        if (DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId))
+        if (Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.cardPluginSurfaces, surfaceId))
             return true
         return false
     }

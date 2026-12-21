@@ -29,7 +29,6 @@ public:
     void ensureToolTipWindow() const;
     void ensureMenuWindow() const;
 
-    QMetaObject::Connection m_screenConnection;
     DQmlEngine *m_engine = nullptr;
     QPointer<QQuickWindow> m_popupWindow = nullptr;
     QPointer<QQuickWindow> m_toolTipWindow = nullptr;

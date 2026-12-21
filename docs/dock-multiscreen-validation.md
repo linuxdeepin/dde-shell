@@ -5,7 +5,7 @@
 1. 先构建 [dde-tray-loader #594](https://github.com/linuxdeepin/dde-tray-loader/pull/594)，安装开发包中的 `src/protocol/plugin-manager-v1.xml`。Shell 配置阶段会检查 `parent_popup`。
 2. 再构建 [dde-shell #1986](https://github.com/linuxdeepin/dde-shell/pull/1986)，安装 libdde-shell 开发包、QML 模块、Dock 插件及配置。运行环境需要 Qt Wayland Compositor QML 模块。
 3. 用这版共享库构建 [dde-launchpad #882](https://github.com/linuxdeepin/dde-launchpad/pull/882)。安装时同时复制 package 目录中的 metadata.json、实例 QML 和 Service QML。控制中心见 [dde-control-center #3772](https://github.com/linuxdeepin/dde-control-center/pull/3772)。
-4. 同步升级或回退 Shell 和 tray loader。私有套接字改为 `dockplugin-v2`，防止旧进程错误解码新消息。原有协议 XML 的接口名和文件名保留。下游打包仍需同步确定两个发布版本的最低依赖。
+4. 同步升级或回退 Shell 和 tray loader。沿用私有套接字 `dockplugin`，两端必须使用匹配的协议并同时重启。原有协议 XML 的接口名和文件名保留。下游打包仍需同步确定两个发布版本的最低依赖。
 
 ## 宿主和共享库的边界
 
@@ -17,13 +17,13 @@
 
 本轮入口适配范围为 dde-shell 内置插件和 dde-launchpad。外部项目的入口及此前已有的压测问题不在验收范围内。
 
-- 入口直接读取 Panel.itemMaxSize、Panel.iconSize 和 Panel.geometry，并监听本面板的弹窗事件。托盘通过 DockCompositor 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
+- 入口直接读取 Panel.itemMaxSize、Panel.iconSize 和 Panel.geometry，并监听本面板的弹窗事件。托盘通过 DockService.qml 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
 - 任务管理器通过 DPanel 读取面板属性并监听 policyChanged 信号，自行处理窗口筛选和排序。平台后端使用面板窗口作为预览锚点。任务项只提交模型索引和偏移。
 - 每屏的 `launcheritem.qml` 独立持有窗口模式和全屏模式的原生窗口。点击只调用本地 `toggleLauncher()`。C++ LauncherService 共享应用模型、D-Bus 和 `activePanelId`。快捷键和 D-Bus 唤起沿用最近的面板 ID，首次或面板移除后由 `Panel.compatibility` 指定的入口响应。注销后忽略旧点击。
 
-### Panel.screen 与 LayerShell
+### Panel.rootObject.screen 与 LayerShell
 
-`DPanel.screen` 转发面板根窗口的 Qt Quick 屏幕对象和变更通知。Applet 内的独立窗口可以直接绑定 `screen: Panel.screen`。Dock 原有的 `dockScreen` 是给 C++ 使用的 QScreen 指针，在 Qt 6.8 上直接赋给 Window.screen 未能选中副屏。
+`Panel.rootObject` 就是面板根窗口。Applet 内的独立窗口可以直接绑定 `screen: Panel.rootObject.screen`。Dock 原有的 `dockScreen` 是给 C++ 使用的 QScreen 指针，在 Qt 6.8 上直接赋给 Window.screen 未能选中副屏。
 
 下面示例适用于底部 Dock 上的独立窗口。
 
@@ -37,7 +37,7 @@ AppletItem {
         width: 360
         height: 420
         transientParent: null
-        screen: Panel.screen
+        screen: Panel.rootObject.screen
         DLayerShellWindow.scope: "example/panel-popup"
         DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityOnDemand
         DLayerShellWindow.anchors: DLayerShellWindow.AnchorBottom
@@ -50,7 +50,7 @@ AppletItem {
 ```
 
 - 默认的 ScreenFromQWindow 策略从窗口取输出。Wayland 在目标输出变化时调度 LayerSurface 重建。X11 使用已有的 LayerShell 模拟层换算窗口几何。
-- 启动器的窗口模式和全屏模式直接绑定 `screen: Panel.screen`。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
+- 启动器的窗口模式和全屏模式直接绑定 `screen: Panel.rootObject.screen`。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
 - 托盘的 PanelPopup、PanelMenu 和 PanelToolTip 沿用 DPanel 附属窗口及 transientParent 机制。
 
 ### 两种 QML 入口
@@ -67,12 +67,12 @@ AppletItem {
 }
 ```
 
-`ServiceUrl` 可选，使用相对插件目录的本地路径。加载器为每个插件准备一个服务。在 C++ 的 load 和 init 成功后、对外发布前，同步创建服务 QML 根对象。ServiceItem 只作为根项。Service 附加属性从当前 QML 上下文读取共享服务。加载失败时撤销服务初始化。实例通过 `Applet.service.rootObject` 访问共享 QML。服务首次创建后可跨越实例数为零的时段。服务退出时先销毁 QML 根对象，再执行 C++ 的 destroy。
+`ServiceUrl` 可选，使用相对插件目录的本地路径。加载器为每个插件准备一个服务。在 C++ 的 load 和 init 成功后、对外发布前，同步创建服务 QML 根对象。ServiceItem 提供 Service 附加属性，服务和实例均从各自的 QML 上下文读取共享服务。加载失败时撤销服务初始化。实例通过 `Service.rootObject` 访问共享 QML。服务首次创建后可跨越实例数为零的时段。服务退出时先销毁 QML 根对象，再执行 C++ 的 destroy。
 
 | 模块 | 共享职责 | 每块屏幕的职责 |
 | --- | --- | --- |
 | Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockService.qml 持有 WaylandCompositor、PluginManager、缩放。属性接口沿用 org.deepin.dde.Dock1 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
-| 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor 保留共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
+| 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockService.qml 保留共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
 | 多任务和显示桌面 | 共享系统动作、KWin 特效配置和合成能力监听 | 本屏入口接收事件，调用一次系统动作 |
 | 启动器 | C++ LauncherService 接入应用模型和 D-Bus，记录面板 ID | launcheritem.qml 管理本屏窗口和唤起逻辑，LayerShell 根据锚边和边距定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
 
@@ -103,7 +103,7 @@ bash tests/panels/dock/docktests/switch-modes.sh
 | X11 进程 | Xvfb 下启用 TaskManager，40 次模式切换成功。Qt 在该环境只报告 1 个逻辑输出，共创建 41 个 Panel，回收 40 个 |
 | 托盘 | loader 的 5 项 CTest 全部通过。Shell 的 Wayland 回环测试使用真实协议客户端和服务端，覆盖错屏、过期序号、重复关闭、子页迁移、重连及 XEmbed 失败回调 |
 | 两端联调 | 真实 trayplugin-loader 接入 DockService 的套接字并加载 libdatetime.so。WAYLAND_DEBUG 显示只创建一个 datetime Surface，在所有屏幕模式收到两路 wl_output 的 geometry。切换时保留上一份主题与位置，没有下发临时默认值。日历数据服务未安装，未核对农历内容 |
-| Panel.screen | frame_panelscreen 验证首次绑定副屏、换屏、替换根窗口和断开旧窗口通知 |
+| Panel.rootObject.screen | frame_panelscreen 验证首次绑定副屏、换屏、替换根窗口和断开旧窗口通知 |
 | 启动器与实际 Panel 联调 | Qt offscreen 测试通过实际 `toggleLauncher()` 验证双输出归属、窗口独立性、全屏切换和快捷键回退。另在 Xvfb 的 1280×1024 屏幕测量 610×480 窗口，停靠上、右、左、下时左上角分别为 (636,58)、(612,508)、(58,508)、(636,486)，与 48 像素任务栏间距均为 10 像素 |
 | 启动器 | 19 项 CTest 全部通过。双输出测试验证独立窗口、跨屏切换、同屏收起、移除后的迟到点击和快捷键回退 |
 | 控制中心 | 两个代理对接实际 DockService，检查配置同步、旧接口和无效值。未运行完整控制中心界面 |
