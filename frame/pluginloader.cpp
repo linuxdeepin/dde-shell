@@ -11,19 +11,20 @@
 #include "pluginfactory.h"
 #include "panel.h"
 
-#include <dobject_p.h>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QFuture>
 #include <QLoggingCategory>
 #include <QPluginLoader>
-#include <QQmlEngine>
 #include <QPointer>
+#include <QQmlContext>
+#include <QQmlEngine>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QThread>
-#include <QFuture>
 #include <QtConcurrent>
+#include <dobject_p.h>
 
 #include <memory>
 
@@ -375,7 +376,9 @@ DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
     const auto serviceUrl = metaData.serviceUrl();
     const bool initialized = candidate->load() && candidate->init();
     if (initialized && !serviceUrl.isEmpty()) {
-        candidate->setRootObject(DQmlEngine::createObject(QUrl::fromLocalFile(serviceUrl), {{"service", QVariant::fromValue(candidate.get())}}));
+        auto context = new QQmlContext(DQmlEngine().engine(), candidate.get());
+        context->setContextProperty("_ds_service", candidate.get());
+        candidate->setRootObject(DQmlEngine::createObject(QUrl::fromLocalFile(serviceUrl), {}, context));
     }
     if (!initialized || (!serviceUrl.isEmpty() && !candidate->rootObject())) {
         qCWarning(dsLog) << "Failed to initialize applet service" << id;

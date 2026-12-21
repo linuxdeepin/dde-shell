@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "treelandwindowmonitor.h"
-#include "../dockpanel.h"
 #include "abstractwindow.h"
 #include "abstractwindowmonitor.h"
 #include "appitem.h"
@@ -84,9 +83,10 @@ void TreeLandWindowMonitor::hideItemPreview()
         QMetaObject::invokeMethod(m_dockPreview, "hideWindowsPreview", Qt::DirectConnection);
 }
 
-void TreeLandWindowMonitor::ensureDockPreviewContext(DockPanel *panel)
+void TreeLandWindowMonitor::ensureDockPreviewContext(ds::DPanel *panel)
 {
-    auto context = panel->dockPreviewContext();
+    QObject *context = nullptr;
+    QMetaObject::invokeMethod(panel, "dockPreviewContext", Qt::DirectConnection, Q_RETURN_ARG(QObject *, context));
     if (m_dockPreview == context)
         return;
 
@@ -106,7 +106,7 @@ void TreeLandWindowMonitor::releaseDockPreviewContext()
     m_dockPreview.clear();
 }
 
-void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel, DockPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
+void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel, ds::DPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
 {
     if (!sourceModel || !m_foreignToplevelManager || !m_foreignToplevelManager->isActive()) {
         return;
@@ -124,7 +124,7 @@ void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel, Dock
     if (array.isEmpty())
         return;
 
-    const auto direction = uint(panel->position());
+    const auto direction = panel->property("position").toUInt();
     ensureDockPreviewContext(panel);
     if (!m_dockPreview)
         return;
@@ -139,9 +139,9 @@ void TreeLandWindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &i
 {
     uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
     auto window = m_windows.value(winId, nullptr);
-    auto panel = qobject_cast<DockPanel *>(delegate);
-    if (window && panel && panel->taskAnchor())
-        window->setWindowIconGeometry(panel->taskAnchor(), geometry);
+    auto panel = qobject_cast<ds::DPanel *>(delegate);
+    if (window && panel && panel->property("dockScreen").value<QScreen *>() && panel->window())
+        window->setWindowIconGeometry(panel->window(), geometry);
 }
 
 void TreeLandWindowMonitor::handleForeignToplevelHandleAdded()

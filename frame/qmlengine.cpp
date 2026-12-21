@@ -129,8 +129,13 @@ QObject *DQmlEngine::createObject(const QUrl &url)
 
 QObject *DQmlEngine::createObject(const QUrl &url, const QVariantMap &initialProperties)
 {
-    QQmlComponent component(DQmlEngine().engine(), url, QQmlComponent::PreferSynchronous);
-    auto object = component.isReady() ? component.createWithInitialProperties(initialProperties) : nullptr;
+    return createObject(url, initialProperties, DQmlEngine().engine()->rootContext());
+}
+
+QObject *DQmlEngine::createObject(const QUrl &url, const QVariantMap &initialProperties, QQmlContext *context)
+{
+    QQmlComponent component(context->engine(), url, QQmlComponent::PreferSynchronous);
+    auto object = component.isReady() ? component.createWithInitialProperties(initialProperties, context) : nullptr;
     if (!object)
         qCWarning(dsLog()) << "Loading url failed" << url << component.errorString();
     return object;

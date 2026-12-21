@@ -9,7 +9,7 @@
 
 ## 宿主和共享库的边界
 
-`shell/main.cpp` 根据启动参数选择根插件。`Shell::startApplets()` 连接配置变更、创建根容器并启动 `DAppletManager`。管理器在 shell 内部组合插件树、加载翻译、初始化实例和视图，并在目标变化时调用 `reconcile()` 更新各父容器的实例。libdde-shell 负责加载插件和服务，`loadService()` 可在尚无实例时启动服务，`service()` 只查询已加载的服务。管理器头文件随宿主编译，不对外安装。
+`shell/main.cpp` 根据启动参数选择根插件，连接配置变更、创建根容器并启动 `DAppletManager`。管理器在 shell 内部组合插件树、加载翻译、初始化实例和视图，并在目标变化时调用 `reconcile()` 更新各父容器的实例。libdde-shell 负责加载插件和服务，`loadService()` 可在尚无实例时启动服务，`service()` 只查询已加载的服务。管理器头文件随宿主编译，不对外安装。
 
 实际桌面还应传入所需的同级服务插件，例如启动器使用的 dde-apps。宿主退出时调用 `loader->destroy()`。每个父容器独立核对同一插件的完整目标快照。发现重复目标时保留现有视图。下线时先通知实例、递归移除子实例、移出模型，再依次延迟销毁视图和实例，保证 QML 销毁回调期间上下文仍有效。
 
@@ -18,7 +18,7 @@
 本轮入口适配范围为 dde-shell 内置插件和 dde-launchpad。外部项目的入口及此前已有的压测问题不在验收范围内。
 
 - 入口直接读取 Panel.itemMaxSize、Panel.iconSize 和 Panel.geometry，并监听本面板的弹窗事件。托盘通过 DockCompositor 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
-- 任务模型通过 DockPanel 取得筛选和排序策略。Panel 判断窗口归属并为平台后端解析预览锚点。任务项只提交模型索引和偏移。
+- 任务管理器通过 DPanel 读取面板属性并监听 policyChanged 信号，自行处理窗口筛选和排序。平台后端使用面板窗口作为预览锚点。任务项只提交模型索引和偏移。
 - 每屏的 `launcheritem.qml` 独立持有窗口模式和全屏模式的原生窗口。点击只调用本地 `toggleLauncher()`。C++ LauncherService 共享应用模型、D-Bus 和 `activePanelId`。快捷键和 D-Bus 唤起沿用最近的面板 ID，首次或面板移除后由 `Panel.compatibility` 指定的入口响应。注销后忽略旧点击。
 
 ### Panel.screen 与 LayerShell
@@ -67,7 +67,7 @@ AppletItem {
 }
 ```
 
-`ServiceUrl` 可选，使用相对插件目录的本地路径。加载器为每个插件准备一个服务。在 C++ 的 load 和 init 成功后、对外发布前，同步创建服务 QML 根对象。根项 ServiceItem 通过 Service 附加属性访问共享服务。加载失败时撤销服务初始化。实例通过 `Applet.service.rootObject` 访问共享 QML。服务首次创建后可跨越实例数为零的时段。服务退出时先销毁 QML 根对象，再执行 C++ 的 destroy。
+`ServiceUrl` 可选，使用相对插件目录的本地路径。加载器为每个插件准备一个服务。在 C++ 的 load 和 init 成功后、对外发布前，同步创建服务 QML 根对象。ServiceItem 只作为根项。Service 附加属性从当前 QML 上下文读取共享服务。加载失败时撤销服务初始化。实例通过 `Applet.service.rootObject` 访问共享 QML。服务首次创建后可跨越实例数为零的时段。服务退出时先销毁 QML 根对象，再执行 C++ 的 destroy。
 
 | 模块 | 共享职责 | 每块屏幕的职责 |
 | --- | --- | --- |

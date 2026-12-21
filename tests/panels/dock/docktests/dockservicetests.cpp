@@ -4,8 +4,9 @@
 
 #include "appletmanager.h"
 #include "containment.h"
-#include "dockpanel.h"
+#include "panel.h"
 #include "pluginloader.h"
+#include "taskmanager/taskpolicy.h"
 
 #include <QDBusConnection>
 #include <QDBusReply>
@@ -77,16 +78,19 @@ private Q_SLOTS:
         for (int scope : {1, 2, 0}) {
             QVERIFY(service->setProperty("appDisplayScope", scope));
             for (const auto &target : targets) {
-                auto panel = qobject_cast<dock::DockPanel *>(root->applet(target.id()));
+                auto panel = qobject_cast<ds::DPanel *>(root->applet(target.id()));
                 QVERIFY(panel);
+                QVERIFY(panel->metaObject()->indexOfSignal("policyChanged()") >= 0);
+                QVERIFY(panel->metaObject()->indexOfMethod("dockPreviewContext()") >= 0);
+                QVERIFY(panel->property("dockScreen").isValid());
                 const bool primary = target.value("Primary").toBool();
-                const auto policy = panel->taskPolicy();
+                const dock::TaskPolicy policy(panel);
                 QCOMPARE(policy.showAll, scope == 0 || (scope == 1 && primary));
                 QCOMPARE(policy.includePinned, primary);
                 QCOMPARE(policy.includeGroupMembers, scope == 1);
                 QCOMPARE(policy.localOrder, scope == 2);
                 QCOMPARE(policy.writeSharedOrder, scope == 0 || primary);
-                QCOMPARE(panel->taskOrderKey(), target.value("OutputId").toString());
+                QCOMPARE(panel->appletData().value("OutputId").toString(), target.value("OutputId").toString());
             }
         }
         QCOMPARE(changes.size(), 1);

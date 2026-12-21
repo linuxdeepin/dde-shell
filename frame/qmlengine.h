@@ -31,6 +31,7 @@ public:
 
     static QObject *createObject(const QUrl &url);
     static QObject *createObject(const QUrl &url, const QVariantMap &initialProperties);
+    static QObject *createObject(const QUrl &url, const QVariantMap &initialProperties, QQmlContext *context);
 
     bool create();
     void completeCreate();

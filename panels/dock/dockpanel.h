@@ -119,20 +119,11 @@ public:
 
     Q_INVOKABLE void openDockSettings();
 
-    struct TaskPolicy {
-        bool showAll;
-        bool includePinned;
-        bool includeGroupMembers;
-        bool localOrder;
-        bool writeSharedOrder;
-    };
-    TaskPolicy taskPolicy() const;
-    bool localTaskOrder() const { return taskPolicy().localOrder; }
-    QString taskOrderKey() const;
-    bool containsOutput(const QScreen *output) const;
-    bool acceptsIconGeometry(const QScreen *output) const;
-    QWindow *taskAnchor() const;
-    QObject *dockPreviewContext();
+    bool localTaskOrder() const
+    {
+        return appDisplayScope() == 2;
+    }
+    Q_INVOKABLE QObject *dockPreviewContext();
 
     Q_INVOKABLE void notifyDockPositionChanged(int offsetX, int offsetY);
     

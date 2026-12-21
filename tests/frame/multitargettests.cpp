@@ -29,7 +29,7 @@ private Q_SLOTS:
                 id: root
                 readonly property string owner: Service.pluginId
                 property int starts: 0
-                Item {
+                ServiceItem {
                     Component.onCompleted: if (Service.pluginId === root.owner) ++root.starts
                 }
             })");
@@ -50,6 +50,7 @@ private Q_SLOTS:
         QPointer<QObject> serviceRoot = service->rootObject();
         QVERIFY(serviceRoot);
         QCOMPARE(serviceRoot->parent(), service);
+        QCOMPARE(serviceRoot->metaObject()->indexOfProperty("service"), -1);
         QCOMPARE(serviceRoot->property("owner").toString(), plugin);
 
         service->setProperty("ids", QStringList{"A", "B"});

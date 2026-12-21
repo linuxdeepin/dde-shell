@@ -5,6 +5,8 @@
 #include "appletservice.h"
 
 #include <QPointer>
+#include <QQmlContext>
+#include <QQmlEngine>
 #include <dobject_p.h>
 
 DS_BEGIN_NAMESPACE
@@ -19,6 +21,14 @@ public:
     QPointer<QObject> root;
     D_DECLARE_PUBLIC(DAppletService)
 };
+
+DAppletService *DAppletService::qmlAttachedProperties(QObject *object)
+{
+    auto context = qmlContext(object);
+    if (!context || !context->isValid())
+        return nullptr;
+    return context->contextProperty("_ds_service").value<DAppletService *>();
+}
 
 DAppletService::DAppletService(QObject *parent)
     : QObject(parent), DObject(*new DAppletServicePrivate(this))

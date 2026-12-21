@@ -6,13 +6,13 @@
 
 #include "abstracttaskmanagerinterface.h"
 #include "abstractwindow.h"
-#include "containment.h"
 #include "appletservice.h"
 #include "dockcombinemodel.h"
 #include "dockglobalelementmodel.h"
 #include "dockitemmodel.h"
-#include "hoverpreviewproxymodel.h"
 #include "foldermenuregistry.h"
+#include "hoverpreviewproxymodel.h"
+#include "panel.h"
 
 #include <QPointer>
 #include <QSortFilterProxyModel>
@@ -20,7 +20,6 @@
 namespace dock {
 class AppItem;
 class AbstractWindowMonitor;
-class DockPanel;
 class TaskManager;
 class TaskManagerService : public ds::DAppletService
 {
@@ -174,7 +173,7 @@ private:
     Q_SLOT void refreshFullscreen();
     FolderMenuRegistry m_folderMenuRegistry;
     AbstractWindowMonitor *m_windowMonitor = nullptr;
-    DockPanel *m_panel = nullptr;
+    ds::DPanel *m_panel = nullptr;
     QSortFilterProxyModel *m_projection = nullptr;
     bool m_windowFullscreen;
     DockGlobalElementModel *m_dockGlobalElementModel = nullptr;

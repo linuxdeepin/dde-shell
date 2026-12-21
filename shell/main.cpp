@@ -15,7 +15,11 @@
 
 #include <iostream>
 
+#include "appletconfigmanager.h"
+#include "appletmanager.h"
+#include "containment.h"
 #include "pluginloader.h"
+#include "qmlengine.h"
 #include "shell.h"
 
 DS_USE_NAMESPACE
@@ -154,8 +158,30 @@ int main(int argc, char *argv[])
         });
     }
 
-    if (!shell.startApplets(pluginIds, parser.isSet(sceneviewOption)))
+    auto loader = DPluginLoader::instance();
+    AppletConfigManager config;
+    QObject::connect(&config, &AppletConfigManager::appletEnabledChanged, loader, &DPluginLoader::setEnabled);
+    config.ensureAppletConfigs();
+    shell.disableQmlCache();
+    shell.setFlickableWheelDeceleration(6000);
+
+    auto root = qobject_cast<DContainment *>(loader->rootApplet());
+    if (!root)
         return EXIT_FAILURE;
+    if (parser.isSet(sceneviewOption))
+        root->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
+
+    DAppletManager manager(root);
+    QList<DAppletData> declarations;
+    for (const auto &id : pluginIds)
+        declarations.append(DAppletData(id));
+    QMetaObject::invokeMethod(
+        &manager,
+        [&manager, declarations] {
+            manager.compose(declarations);
+        },
+        Qt::QueuedConnection);
+    QObject::connect(&a, &QCoreApplication::aboutToQuit, loader, &DPluginLoader::destroy);
 
     return a.exec();
 }

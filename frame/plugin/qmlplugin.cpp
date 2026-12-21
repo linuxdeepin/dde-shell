@@ -5,6 +5,7 @@
 #include "qmlplugin.h"
 #include "applet.h"
 #include "appletitem.h"
+#include "appletservice.h"
 #include "containmentitem.h"
 #include "dstypes.h"
 #include "layershell/dlayershellwindow.h"
@@ -17,6 +18,7 @@
 
 #include <qqml.h>
 
+QML_DECLARE_TYPEINFO(DS_NAMESPACE::DAppletService, QML_HAS_ATTACHED_PROPERTIES)
 QML_DECLARE_TYPEINFO(DS_NAMESPACE::DLayerShellWindow, QML_HAS_ATTACHED_PROPERTIES)
 
 DS_BEGIN_NAMESPACE
@@ -37,9 +39,8 @@ void QmlpluginPlugin::registerTypes(const char *uri)
     qmlRegisterUncreatableType<Types>(uri, 1, 0, "Types", "Types");
 
     qmlRegisterAnonymousType<DApplet>(uri, 1);
-    qmlRegisterAnonymousType<DAppletService>(uri, 1);
     qmlRegisterType<DServiceItem>(uri, 1, 0, "ServiceItem");
-    qmlRegisterUncreatableType<DServiceItem>(uri, 1, 0, "Service", "Service Attached");
+    qmlRegisterUncreatableType<DAppletService>(uri, 1, 0, "Service", "Service Attached");
     qmlRegisterType<DAppletItem>(uri, 1, 0, "AppletItem");
     qmlRegisterUncreatableType<DAppletItem>(uri, 1, 0, "Applet", "Applet Attached");
     qmlRegisterType<DContainmentItem>(uri, 1, 0, "ContainmentItem");

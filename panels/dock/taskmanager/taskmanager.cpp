@@ -5,7 +5,6 @@
 #include "abstracttaskmanagerinterface.h"
 #include "appitem.h"
 
-#include "../dockpanel.h"
 #include "abstractwindow.h"
 #include "abstractwindowmonitor.h"
 #include "desktopfileamparser.h"
@@ -22,6 +21,7 @@
 #include "taskmanageradaptor.h"
 #include "taskmanagersettings.h"
 #include "taskoverflowcontroller.h"
+#include "taskpolicy.h"
 #include "textcalculator.h"
 #include "treelandwindowmonitor.h"
 
@@ -147,20 +147,26 @@ private:
     int m_role;
 };
 
+static bool belongsToPanel(const ds::DPanel *panel, QScreen *screen)
+{
+    return screen && screen == panel->property("dockScreen").value<QScreen *>();
+}
+
 // Keep the action forwarding chain intact. Grouping and preview both consume
 // this projection, so a split item cannot expose windows from another output.
 class ScreenFilterModel : public QSortFilterProxyModel, public AbstractTaskManagerInterface
 {
     Q_OBJECT
 public:
-    ScreenFilterModel(QAbstractItemModel *model, AbstractWindowMonitor *monitor, DockPanel *panel, QObject *parent)
+    ScreenFilterModel(QAbstractItemModel *model, AbstractWindowMonitor *monitor, ds::DPanel *panel, QObject *parent)
         : QSortFilterProxyModel(parent)
         , AbstractTaskManagerInterface(this)
         , m_monitor(monitor)
         , m_panel(panel)
+        , m_policy(panel)
     {
         setSourceModel(model);
-        connect(panel, &DockPanel::policyChanged, this, &ScreenFilterModel::refresh);
+        connect(panel, SIGNAL(policyChanged()), this, SLOT(refresh()));
         connect(Settings, &TaskManagerSettings::windowSplitChanged, this, &ScreenFilterModel::refresh);
         // Adding/removing the last local window changes other rows of the same app.
         connect(model, &QAbstractItemModel::rowsInserted, this, &ScreenFilterModel::scheduleRefresh);
@@ -200,14 +206,15 @@ public:
     void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &rect, QObject *delegate) const override
     {
         auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
-        if (window && m_panel->acceptsIconGeometry(window->ownerScreen()))
+        auto screen = m_panel->property("dockScreen").value<QScreen *>();
+        if (window && screen && (!m_panel->property("multiple").toBool() || screen == window->ownerScreen()))
             AbstractTaskManagerInterface::requestUpdateWindowIconGeometry(index, rect, delegate);
     }
 
 public Q_SLOTS:
     void scheduleRefresh()
     {
-        if (m_pending || m_panel->taskPolicy().showAll)
+        if (m_pending || m_policy.showAll)
             return;
         m_pending = true;
         QTimer::singleShot(0, this, &ScreenFilterModel::refresh);
@@ -218,6 +225,9 @@ public Q_SLOTS:
         m_pending = false;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         beginFilterChange();
+#endif
+        m_policy = TaskPolicy(m_panel);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         endFilterChange(Direction::Rows);
 #else
         invalidateRowsFilter();
@@ -229,15 +239,14 @@ public Q_SLOTS:
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override
     {
-        const auto policy = m_panel->taskPolicy();
-        if (policy.showAll)
+        if (m_policy.showAll)
             return true;
 
         auto source = sourceModel()->index(row, 0, parent);
         if (local(source))
             return true;
-        const bool pinned = policy.includePinned && source.data(TaskManager::DockedRole).toBool();
-        const bool combined = policy.includeGroupMembers && !Settings->isWindowSplit();
+        const bool pinned = m_policy.includePinned && source.data(TaskManager::DockedRole).toBool();
+        const bool combined = m_policy.includeGroupMembers && !Settings->isWindowSplit();
         if (!pinned && !combined)
             return false;
 
@@ -261,17 +270,17 @@ private:
     bool local(const QModelIndex &index) const
     {
         auto window = m_monitor->getWindowByWindowId(index.data(TaskManager::WinIdRole).toUInt());
-        return window && m_panel->containsOutput(window->ownerScreen());
+        return window && belongsToPanel(m_panel, window->ownerScreen());
     }
 
     bool placeholder(const QModelIndex &index) const
     {
-        return index.isValid() && m_panel->taskPolicy().localOrder
-            && index.data(TaskManager::WinIdRole).toUInt() && !local(index);
+        return index.isValid() && m_policy.localOrder && index.data(TaskManager::WinIdRole).toUInt() && !local(index);
     }
 
     AbstractWindowMonitor *m_monitor;
-    DockPanel *m_panel;
+    ds::DPanel *m_panel;
+    TaskPolicy m_policy;
     bool m_pending = false;
 };
 
@@ -411,7 +420,7 @@ bool TaskManagerService::ensureModels()
 
 bool TaskManager::load()
 {
-    m_panel = qobject_cast<DockPanel *>(parentApplet());
+    m_panel = qobject_cast<ds::DPanel *>(parentApplet());
     if (!m_panel)
         return false;
     auto shared = qobject_cast<TaskManagerService *>(service());
@@ -434,7 +443,7 @@ bool TaskManager::init()
     m_hoverPreviewModel->setSourceModel(m_projection);
     connect(shared, &TaskManagerService::outputsChanged, static_cast<ScreenFilterModel *>(m_projection), &ScreenFilterModel::scheduleRefresh);
     connect(this, &DApplet::aboutToRemove, this, &TaskManager::hideItemPreview);
-    connect(m_panel, &DockPanel::policyChanged, this, &TaskManager::refreshFullscreen);
+    connect(m_panel, SIGNAL(policyChanged()), this, SLOT(refreshFullscreen()));
     connect(shared, &TaskManagerService::outputsChanged, this, &TaskManager::refreshFullscreen);
     connect(m_windowMonitor, &QAbstractItemModel::dataChanged, this, &TaskManager::refreshFullscreen);
     connect(m_windowMonitor, &QAbstractItemModel::rowsInserted, this, &TaskManager::refreshFullscreen);
@@ -740,7 +749,7 @@ void TaskManager::refreshFullscreen()
     for (int row = 0; row < m_windowMonitor->rowCount(); ++row) {
         auto id = m_windowMonitor->index(row, 0).data(WinIdRole).toUInt();
         auto window = m_windowMonitor->getWindowByWindowId(id);
-        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen() && m_panel->containsOutput(window->ownerScreen())) {
+        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen() && belongsToPanel(m_panel, window->ownerScreen())) {
             fullscreen = true;
             break;
         }
@@ -768,7 +777,7 @@ void TaskManager::activateWindow(uint32_t windowID)
 
 QString TaskManager::sessionOrderKey() const
 {
-    return m_panel->taskOrderKey() + (Settings->isWindowSplit() ? "/split" : "/group");
+    return m_panel->appletData().value("OutputId").toString() + (Settings->isWindowSplit() ? "/split" : "/group");
 }
 
 QStringList TaskManager::sessionOrder() const
@@ -778,13 +787,13 @@ QStringList TaskManager::sessionOrder() const
 
 void TaskManager::saveSessionOrder(const QStringList &keys)
 {
-    if (m_panel->taskPolicy().localOrder)
+    if (TaskPolicy(m_panel).localOrder)
         static_cast<TaskManagerService *>(service())->m_sessionOrders.insert(sessionOrderKey(), keys);
 }
 
 void TaskManager::saveDockElementsOrder(const QStringList &appIds)
 {
-    if (!Settings->dockedApplicationsEnabled() || !m_panel->taskPolicy().writeSharedOrder)
+    if (!Settings->dockedApplicationsEnabled() || !TaskPolicy(m_panel).writeSharedOrder)
         return;
 
     const QStringList &dockedElements = TaskManagerSettings::instance()->dockedElements();

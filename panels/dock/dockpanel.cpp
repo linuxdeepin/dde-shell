@@ -394,42 +394,9 @@ bool DockPanel::debugMode() const
 #endif
 }
 
-DockPanel::TaskPolicy DockPanel::taskPolicy() const
-{
-    const int scope = appDisplayScope();
-    const bool isPrimary = primary();
-    TaskPolicy policy;
-    policy.showAll = scope == 0 || (scope == 1 && isPrimary);
-    policy.includePinned = isPrimary;
-    policy.includeGroupMembers = scope == 1;
-    policy.localOrder = scope == 2;
-    policy.writeSharedOrder = scope == 0 || isPrimary;
-    return policy;
-}
-
-QString DockPanel::taskOrderKey() const
-{
-    return appletData().value("OutputId").toString();
-}
-
-bool DockPanel::containsOutput(const QScreen *output) const
-{
-    return !m_retiring && output && output == m_dockScreen;
-}
-
-bool DockPanel::acceptsIconGeometry(const QScreen *output) const
-{
-    return !m_retiring && m_dockScreen && (!multiple() || containsOutput(output));
-}
-
-QWindow *DockPanel::taskAnchor() const
-{
-    return m_retiring ? nullptr : window();
-}
-
 QObject *DockPanel::dockPreviewContext()
 {
-    return m_helper && taskAnchor() ? m_helper->dockPreviewContext(taskAnchor()) : nullptr;
+    return m_helper && !m_retiring && m_dockScreen && window() ? m_helper->dockPreviewContext(window()) : nullptr;
 }
 
 void DockPanel::openDockSettings()

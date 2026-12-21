@@ -21,6 +21,7 @@ class DS_SHARE DAppletService : public QObject, public DTK_CORE_NAMESPACE::DObje
 public:
     explicit DAppletService(QObject *parent = nullptr);
     ~DAppletService() override;
+    static DAppletService *qmlAttachedProperties(QObject *object);
     QString pluginId() const;
     QObject *rootObject() const;
     virtual bool load();

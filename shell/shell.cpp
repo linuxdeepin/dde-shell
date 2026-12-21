@@ -3,10 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "shell.h"
-#include "appletconfigmanager.h"
-#include "appletmanager.h"
-#include "containment.h"
-#include "pluginloader.h"
 #include "treelandoutputwatcher.h"
 
 #include <DConfig>
@@ -55,35 +51,6 @@ Shell::Shell(QObject *parent)
     if (QStringLiteral("wayland") == platformName) {
         new TreelandOutputWatcher(this);
     }
-}
-
-bool Shell::startApplets(const QStringList &pluginIds, bool sceneView)
-{
-    auto loader = DPluginLoader::instance();
-    auto config = new AppletConfigManager(this);
-    connect(config, &AppletConfigManager::appletEnabledChanged, loader, &DPluginLoader::setEnabled);
-    config->ensureAppletConfigs();
-    disableQmlCache();
-    setFlickableWheelDeceleration(6000);
-
-    auto root = qobject_cast<DContainment *>(loader->rootApplet());
-    if (!root)
-        return false;
-    if (sceneView)
-        root->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
-
-    auto manager = new DAppletManager(root, this);
-    QMetaObject::invokeMethod(
-        manager,
-        [manager, pluginIds] {
-            QList<DAppletData> declarations;
-            for (const auto &id : pluginIds)
-                declarations.append(DAppletData(id));
-            manager->compose(declarations);
-        },
-        Qt::QueuedConnection);
-    connect(qApp, &QCoreApplication::aboutToQuit, loader, &DPluginLoader::destroy);
-    return true;
 }
 
 bool Shell::hasGlenflyGpu()
