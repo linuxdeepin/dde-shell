@@ -9,7 +9,7 @@ import org.deepin.ds.dock.tray 1.0 as DDT
 
 ServiceItem {
     id: backend
-    readonly property var dockService: DS.service("org.deepin.ds.dock")?.rootObject ?? null
+    readonly property var dockService: Service.parentService.rootObject
     readonly property string quickpanelTrayItemPluginId: "sound"
     readonly property var filterTrayPlugins: [quickpanelTrayItemPluginId]
 

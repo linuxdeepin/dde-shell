@@ -15,12 +15,14 @@ class DAppletServicePrivate;
 class DS_SHARE DAppletService : public QObject, public DTK_CORE_NAMESPACE::DObject
 {
     Q_OBJECT
+    Q_PROPERTY(DAppletService *parentService READ parentService CONSTANT FINAL)
     Q_PROPERTY(QString pluginId READ pluginId CONSTANT FINAL)
     Q_PROPERTY(QObject *rootObject READ rootObject NOTIFY rootObjectChanged FINAL)
     D_DECLARE_PRIVATE(DAppletService)
 public:
     explicit DAppletService(QObject *parent = nullptr);
     ~DAppletService() override;
+    DAppletService *parentService() const;
     QString pluginId() const;
     QObject *rootObject() const;
     virtual bool load();

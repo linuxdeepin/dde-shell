@@ -33,6 +33,11 @@ void DAppletService::setPluginId(const QString &id)
     d->id = id;
 }
 
+DAppletService *DAppletService::parentService() const
+{
+    return qobject_cast<DAppletService *>(parent());
+}
+
 QString DAppletService::pluginId() const
 {
     D_DC(DAppletService);

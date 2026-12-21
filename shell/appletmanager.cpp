@@ -243,13 +243,11 @@ void DAppletManagerPrivate::doCreateRootObject(DApplet *applet)
         engine->setProperty("_ds_cancelled", true);
         engine->deleteLater();
     });
-    QObject::connect(engine, &DQmlEngine::createFinished, q, [this, applet, engine]() {
+    QObject::connect(engine, &DQmlEngine::createFinished, q, [applet, engine]() {
         auto rootObject = engine->rootObject();
         if (!rootObject) {
-            D_Q(DAppletManager);
             qCWarning(dsLoaderLog) << "Create root failed:" << applet->pluginId();
             removeInstance(applet);
-            Q_EMIT q->failed(applet->pluginId());
             return;
         }
         applet->setRootObject(rootObject);
@@ -267,13 +265,11 @@ void DAppletManagerPrivate::doCreateRootObject(DApplet *applet)
 
 bool DAppletManagerPrivate::doLoad(DApplet *applet)
 {
-    D_Q(DAppletManager);
     Benchmark benchmark(QString("Load applet %1").arg(applet->pluginId()));
     Q_UNUSED(benchmark);
     if (!applet->load()) {
         qCWarning(dsLoaderLog) << "Plugin load failed:" << applet->pluginId();
         removeInstance(applet);
-        Q_EMIT q->failed(applet->pluginId());
         return false;
     }
     return true;
@@ -281,13 +277,11 @@ bool DAppletManagerPrivate::doLoad(DApplet *applet)
 
 bool DAppletManagerPrivate::doInit(DApplet *applet)
 {
-    D_Q(DAppletManager);
     Benchmark benchmark(QString("Init applet %1").arg(applet->pluginId()));
     Q_UNUSED(benchmark);
     if (!applet->init()) {
         qCWarning(dsLoaderLog) << "Plugin init failed:" << applet->pluginId();
         removeInstance(applet);
-        Q_EMIT q->failed(applet->pluginId());
         return false;
     }
     return true;

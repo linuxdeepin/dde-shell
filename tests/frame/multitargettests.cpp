@@ -41,6 +41,12 @@ private Q_SLOTS:
             Item { readonly property QtObject sharedRoot: Service.rootObject })");
         applet.close();
 
+        QVERIFY(QDir(packages.path()).mkdir("child"));
+        QFile childMetadata(packages.filePath("child/metadata.json"));
+        QVERIFY(childMetadata.open(QIODevice::WriteOnly));
+        childMetadata.write(R"({"Plugin":{"Version":"1.0","Id":"org.deepin.ds.test.child","Parent":"org.deepin.ds.test.targets"}})");
+        childMetadata.close();
+
         qputenv("DDE_SHELL_PACKAGE_PATH", packages.path().toUtf8());
         qputenv("DDE_SHELL_PLUGIN_PATH", QCoreApplication::applicationDirPath().toUtf8());
         auto loader = ds::DPluginLoader::instance();
@@ -48,11 +54,16 @@ private Q_SLOTS:
         QVERIFY(root);
         const QString plugin = QStringLiteral("org.deepin.ds.test.targets");
         const ds::DAppletData declaration(plugin);
+        QPointer<ds::DAppletService> child = loader->loadService(QStringLiteral("org.deepin.ds.test.child"));
+        QVERIFY(child && child->parentService());
+        QCOMPARE(child->parentService()->pluginId(), plugin);
         ds::DAppletManager manager(root);
         manager.compose({declaration});
         QVERIFY(root->applets().isEmpty());
         auto service = loader->service(plugin);
         QVERIFY(service);
+        QVERIFY(!service->parentService());
+        QCOMPARE(child->parentService(), service);
         QPointer<QObject> serviceRoot = service->rootObject();
         QVERIFY(serviceRoot);
         QCOMPARE(serviceRoot->parent(), service);
@@ -110,6 +121,7 @@ private Q_SLOTS:
         QCOMPARE(service->rootObject(), serviceRoot.data());
         loader->destroy();
         QVERIFY(!serviceRoot);
+        QVERIFY(!child);
     }
 };
 

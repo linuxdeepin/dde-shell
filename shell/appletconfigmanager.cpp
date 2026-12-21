@@ -25,24 +25,6 @@ AppletConfigManager::AppletConfigManager(QObject *parent)
 {
 }
 
-bool AppletConfigManager::isAppletEnabled(const QString &pluginId) const
-{
-    return !m_disabledPlugins.contains(pluginId);
-}
-
-void AppletConfigManager::setAppletEnabled(const QString &pluginId, bool enabled)
-{
-    const bool currentlyEnabled = isAppletEnabled(pluginId);
-    if (currentlyEnabled == enabled)
-        return;
-
-    if (enabled)
-        m_disabledPlugins.removeAll(pluginId);
-    else
-        m_disabledPlugins.append(pluginId);
-    Q_EMIT appletEnabledChanged(pluginId, enabled);
-}
-
 void AppletConfigManager::ensureAppletConfigs()
 {
     auto loader = DPluginLoader::instance();
@@ -63,14 +45,14 @@ void AppletConfigManager::ensureAppletConfigs()
         m_appletConfigs.insert(pluginId, config);
         if (!config || !config->isValid()) {
             qCWarning(dsLoaderLog) << "Unable to create applet DConfig; applet remains enabled:" << pluginId;
-            setAppletEnabled(pluginId, true);
+            Q_EMIT appletEnabledChanged(pluginId, true);
             continue;
         }
 
-        setAppletEnabled(pluginId, config->value(QLatin1String(EnableKey), true).toBool());
+        Q_EMIT appletEnabledChanged(pluginId, config->value(QLatin1String(EnableKey), true).toBool());
         QObject::connect(config, &DConfig::valueChanged, this, [this, pluginId, config](const QString &key) {
             if (key == QLatin1String(EnableKey))
-                setAppletEnabled(pluginId, config->value(QLatin1String(EnableKey), true).toBool());
+                Q_EMIT appletEnabledChanged(pluginId, config->value(QLatin1String(EnableKey), true).toBool());
         });
     }
 }

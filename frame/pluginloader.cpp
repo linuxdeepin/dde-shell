@@ -343,8 +343,6 @@ void DPluginLoader::setEnabled(const QString &pluginId, bool enabled)
         d->disabled.remove(pluginId);
     else
         d->disabled.insert(pluginId);
-    if (service(pluginId))
-        Q_EMIT serviceChanged(pluginId);
     Q_EMIT targetsChanged(pluginId);
 }
 
@@ -365,10 +363,17 @@ DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
 
     d->preparing.insert(id);
     const auto guard = qScopeGuard([&] { d->preparing.remove(id); });
+    QObject *owner = this;
+    const auto parentId = metaData.value("Parent").toString();
+    if (!parentId.isEmpty()) {
+        owner = loadService(parentId);
+        if (!owner)
+            return nullptr;
+    }
     if (!d->factories.contains(id))
         d->factories.insert(id, d->appletFactory(metaData));
     auto factory = d->factories.value(id);
-    std::unique_ptr<DAppletService> candidate(factory ? factory->createService(this) : new DAppletService(this));
+    std::unique_ptr<DAppletService> candidate(factory ? factory->createService(owner) : new DAppletService(owner));
     if (!candidate)
         return nullptr;
     candidate->setPluginId(id);
@@ -391,7 +396,6 @@ DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
     });
     d->services.insert(id, candidate.release());
     d->serviceOrder.append(id);
-    Q_EMIT serviceChanged(id);
     return service(id);
 }
 

@@ -52,7 +52,6 @@ public:
 
 Q_SIGNALS:
     void targetsChanged(const QString &pluginId);
-    void serviceChanged(const QString &pluginId);
 
 private:
     DAppletService *prepareService(const DPluginMetaData &metaData);

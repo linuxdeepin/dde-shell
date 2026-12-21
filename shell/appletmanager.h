@@ -26,9 +26,6 @@ public:
 
     // Compose the requested root plugins, then track their changing targets.
     void compose(const QList<DAppletData> &declarations);
-
-Q_SIGNALS:
-    void failed(const QString &pluginId);
 };
 
 DS_END_NAMESPACE

@@ -8,6 +8,7 @@
 #include "appletservice.h"
 
 #include <QObject>
+#include <type_traits>
 
 DS_BEGIN_NAMESPACE
 
@@ -49,6 +50,7 @@ Q_DECLARE_INTERFACE(DS_NAMESPACE::DAppletFactory, DAppletFactory_iid)
 
 #define D_APPLET_CLASS(classname) D_APPLET_SERVICE(DS_NAMESPACE::DAppletService, classname)
 
+// clang-format off
 #define D_APPLET_SERVICE(servicename, classname) \
  \
 namespace { \
@@ -63,7 +65,9 @@ class DS_SHARE classname##AppletFactory : public DS_NAMESPACE::DAppletFactory \
         : DS_NAMESPACE::DAppletFactory() \
     { \
         registerInstance(registerApplet<classname>); \
-        registerService([](QObject *owner) { return new servicename(owner); }); \
+        if constexpr (!std::is_same_v<servicename, DS_NAMESPACE::DAppletService>) \
+            registerService([](QObject *owner) { return new servicename(owner); }); \
     } \
 }; \
 }
+// clang-format on
