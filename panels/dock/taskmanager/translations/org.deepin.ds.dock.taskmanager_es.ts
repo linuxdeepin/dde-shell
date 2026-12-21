@@ -7,78 +7,78 @@
     </message>
     <message>
         <source>Demands attention</source>
-        <translation type="unfinished"/>
+        <translation>Solicita atención</translation>
     </message>
     <message>
         <source>Active</source>
-        <translation type="unfinished"/>
+        <translation>Activa</translation>
     </message>
 </context>
 <context>
     <name>FolderApplicationMenu</name>
     <message>
         <source>Open</source>
-        <translation type="unfinished"/>
+        <translation>Abrir</translation>
     </message>
     <message>
         <source>Remove from desktop</source>
-        <translation type="unfinished"/>
+        <translation>Quitar del escritorio</translation>
     </message>
     <message>
         <source>Send to desktop</source>
-        <translation type="unfinished"/>
+        <translation>Enviar al escritorio</translation>
     </message>
     <message>
         <source>Remove from dock</source>
-        <translation type="unfinished"/>
+        <translation>Desanclar del muelle</translation>
     </message>
     <message>
         <source>Send to dock</source>
-        <translation type="unfinished"/>
+        <translation>Anclar al muelle</translation>
     </message>
     <message>
         <source>Remove from startup</source>
-        <translation type="unfinished"/>
+        <translation>Quitar del arranque</translation>
     </message>
     <message>
         <source>Add to startup</source>
-        <translation type="unfinished"/>
+        <translation>Añadir al arranque</translation>
     </message>
     <message>
         <source>Uninstall</source>
-        <translation type="unfinished"/>
+        <translation>Desinstalar</translation>
     </message>
     <message>
         <source>Uninstall %1?</source>
-        <translation type="unfinished"/>
+        <translation>¿Desinstalar %1?</translation>
     </message>
 </context>
 <context>
     <name>FolderContextMenu</name>
     <message>
         <source>Undock</source>
-        <translation type="unfinished"/>
+        <translation>Desanclar</translation>
     </message>
 </context>
 <context>
     <name>FolderPopup</name>
     <message>
         <source>Content unavailable</source>
-        <translation type="unfinished"/>
+        <translation>Contenido no disponible</translation>
     </message>
 </context>
 <context>
     <name>TaskManager</name>
     <message>
         <source>Task Manager</source>
-        <translation type="unfinished"/>
+        <translation>Gestor de tareas</translation>
     </message>
 </context>
 <context>
     <name>TaskOverflowButton</name>
     <message>
         <source>Show hidden icons</source>
-        <translation type="unfinished"/>
+        <translation>Mostrar los iconos ocultos</translation>
     </message>
 </context>
 <context>
@@ -132,7 +132,7 @@
     </message>
     <message>
         <source>Folder</source>
-        <translation type="unfinished"/>
+        <translation>Carpeta</translation>
     </message>
 </context>
 <context>
