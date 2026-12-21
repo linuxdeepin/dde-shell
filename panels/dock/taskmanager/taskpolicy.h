@@ -17,13 +17,28 @@ struct TaskPolicy {
         includePinned = primary;
         includeGroupMembers = scope == 1;
         localOrder = scope == 2;
-        writeSharedOrder = scope == 0 || primary;
+    }
+
+    // Replace only slots represented on this panel, keeping hidden entries in place.
+    static QStringList mergeOrder(QStringList order, const QStringList &visible)
+    {
+        order.removeDuplicates();
+        QStringList sorted;
+        for (const auto &id : visible) {
+            if (order.contains(id) && !sorted.contains(id))
+                sorted.append(id);
+        }
+        auto next = sorted.cbegin();
+        for (auto &id : order) {
+            if (sorted.contains(id))
+                id = *next++;
+        }
+        return order;
     }
 
     bool showAll;
     bool includePinned;
     bool includeGroupMembers;
     bool localOrder;
-    bool writeSharedOrder;
 };
 }

@@ -18,6 +18,9 @@ DockGroupModel::DockGroupModel(QAbstractItemModel *sourceModel, int role, QObjec
     , AbstractTaskManagerInterface(this)
     , m_roleForDeduplication(role)
 {
+    connect(this, &QAbstractItemModel::modelReset, this, [this] {
+        m_currentActiveWindow.clear();
+    });
     connect(
         this,
         &QAbstractItemModel::rowsInserted,

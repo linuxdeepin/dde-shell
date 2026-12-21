@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "taskmanager.h"
 #include "taskmanagersettings.h"
+#include "taskpolicy.h"
 
 #include <QAbstractListModel>
 #include <QCoreApplication>
@@ -696,6 +697,27 @@ void DockGlobalElementModel::requestUpdateWindowIconGeometry(const QModelIndex &
 void DockGlobalElementModel::requestWindowsView(const QModelIndexList &indexes) const
 {
     Q_UNUSED(indexes)
+}
+
+void DockGlobalElementModel::reorderGroups(const QStringList &appIds)
+{
+    QStringList order;
+    QHash<QString, QList<Item>> groups;
+    for (const auto &item : std::as_const(m_data)) {
+        const auto &id = std::get<0>(item);
+        if (!groups.contains(id))
+            order.append(id);
+        groups[id].append(item);
+    }
+    const auto sorted = TaskPolicy::mergeOrder(order, appIds);
+    if (sorted == order)
+        return;
+
+    beginResetModel();
+    m_data.clear();
+    for (const auto &id : sorted)
+        m_data.append(groups.value(id));
+    endResetModel();
 }
 
 void DockGlobalElementModel::moveItem(int from, int to)

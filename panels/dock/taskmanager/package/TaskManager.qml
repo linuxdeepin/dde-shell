@@ -157,7 +157,7 @@ ContainmentItem {
         model: DelegateModel {
             id: visualModel
             model: taskmanager.Applet.dataModel
-            readonly property bool localOrder: Panel.localTaskOrder
+            readonly property bool localOrder: Panel.appDisplayScope === 2
             property bool restoreSourceOrder: false
             function orderKey(row) {
                 const entry = items.get(row).model
@@ -499,15 +499,7 @@ ContainmentItem {
                 if (isOverflowButtonIndex(targetIndex) || !requestDockIfNeeded()) return
                 drag.acceptProposedAction()
                 let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
-                let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
-                if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
-                    if (taskmanager.Applet.windowSplit && !visualModel.localOrder) {
-                        taskmanager.Applet.moveItem(currentIndex, targetIndex)
-                    } else {
-                        visualModel.items.move(currentIndex, targetIndex)
-                        taskOverflow.scheduleSync()
-                    }
-                }
+                moveApp(appId, launcherDndWinId, targetIndex)
             }
 
             onDropped: function(drop) {
@@ -530,15 +522,7 @@ ContainmentItem {
                 }
                 if (!requestDockIfNeeded()) return
                 let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
-                let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
-                if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
-                    if (taskmanager.Applet.windowSplit && !visualModel.localOrder) {
-                        taskmanager.Applet.moveItem(currentIndex, targetIndex)
-                    } else {
-                        visualModel.items.move(currentIndex, targetIndex)
-                        taskOverflow.scheduleSync()
-                    }
-                }
+                moveApp(appId, launcherDndWinId, targetIndex)
                 saveOrder()
                 if (drop.formats.indexOf("text/x-dde-dock-dnd-folder") !== -1) {
                     drop.accept(Qt.CopyAction)

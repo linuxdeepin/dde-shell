@@ -793,7 +793,11 @@ void TaskManager::saveSessionOrder(const QStringList &keys)
 
 void TaskManager::saveDockElementsOrder(const QStringList &appIds)
 {
-    if (!Settings->dockedApplicationsEnabled() || !TaskPolicy(m_panel).writeSharedOrder)
+    if (TaskPolicy(m_panel).localOrder)
+        return;
+    if (!windowSplit())
+        m_dockGlobalElementModel->reorderGroups(appIds);
+    if (!Settings->dockedApplicationsEnabled())
         return;
 
     const QStringList &dockedElements = TaskManagerSettings::instance()->dockedElements();
@@ -801,14 +805,11 @@ void TaskManager::saveDockElementsOrder(const QStringList &appIds)
     for (const auto &appId : appIds) {
         auto desktopElement = appId.startsWith("internal/folders/") || FolderContentRegistry::isReference(appId)
             ? appId : QString("desktop/%1").arg(appId);
-        if (dockedElements.contains(desktopElement)) {
-            newDockedElements.append(desktopElement);
-        }
+        newDockedElements.append(desktopElement);
     }
-    // Keep configured entries that are temporarily absent while sources load.
-    newDockedElements.append(dockedElements);
-    newDockedElements.removeDuplicates();
-    TaskManagerSettings::instance()->setDockedElements(newDockedElements);
+    const auto sorted = TaskPolicy::mergeOrder(dockedElements, newDockedElements);
+    if (sorted != dockedElements)
+        Settings->setDockedElements(sorted);
 }
 
 void TaskManager::moveItem(int from, int to)

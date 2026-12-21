@@ -19,6 +19,13 @@ class DockServiceTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void sharedOrder()
+    {
+        const QStringList order{"A", "hidden", "B", "C"};
+        QCOMPARE(dock::TaskPolicy::mergeOrder(order, {"C", "C", "B", "running", "A"}), QStringList({"C", "hidden", "B", "A"}));
+        QCOMPARE(dock::TaskPolicy::mergeOrder(order, {}), order);
+    }
+
     void scopeChanges()
     {
         QCOMPARE(qGuiApp->screens().size(), 2);
@@ -40,6 +47,8 @@ private Q_SLOTS:
         QCOMPARE(ds::DAppletManager::reconcile(singlePanel, tray).size(), 1);
         auto trayService = loader->service(tray.pluginId());
         QVERIFY(trayService && trayService->rootObject());
+        QCOMPARE(trayService->parentService(), service);
+        QCOMPARE(trayService->rootObject()->property("dockService").value<QObject *>(), service->rootObject());
         QTRY_VERIFY(trayService->property("orderModel").value<QObject *>());
 #endif
         auto bus = QDBusConnection::sessionBus();
@@ -89,7 +98,6 @@ private Q_SLOTS:
                 QCOMPARE(policy.includePinned, primary);
                 QCOMPARE(policy.includeGroupMembers, scope == 1);
                 QCOMPARE(policy.localOrder, scope == 2);
-                QCOMPARE(policy.writeSharedOrder, scope == 0 || primary);
                 QCOMPARE(panel->appletData().value("OutputId").toString(), target.value("OutputId").toString());
             }
         }

@@ -41,6 +41,7 @@ public:
     void requestWindowsView(const QModelIndexList &indexes) const override;
 
     void moveItem(int from, int to);
+    void reorderGroups(const QStringList &appIds);
 
 public slots:
     void initDockedElements(bool unused);
