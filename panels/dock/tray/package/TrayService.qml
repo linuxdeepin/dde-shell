@@ -7,16 +7,16 @@ import org.deepin.ds 1.0
 import org.deepin.ds.dock 1.0
 import org.deepin.ds.dock.tray 1.0 as DDT
 
-Item {
+ServiceItem {
     id: backend
     readonly property string quickpanelTrayItemPluginId: "sound"
     readonly property var filterTrayPlugins: [quickpanelTrayItemPluginId]
 
     Component.onCompleted: {
-        appletService.orderModel = DDT.TraySortOrderModel
-        appletService.trayPluginModel = DockCompositor.trayPluginSurfaces
-        appletService.quickPluginModel = DockCompositor.quickPluginSurfaces
-        appletService.fixedPluginModel = DockCompositor.fixedPluginSurfaces
+        Service.orderModel = DDT.TraySortOrderModel
+        Service.trayPluginModel = DockCompositor.trayPluginSurfaces
+        Service.quickPluginModel = DockCompositor.quickPluginSurfaces
+        Service.fixedPluginModel = DockCompositor.fixedPluginSurfaces
         refreshSurfaces()
     }
 
@@ -24,7 +24,7 @@ Item {
         let surfacesData = []
         for (let i = 0; i < DockCompositor.trayPluginSurfaces.count; i++) {
             let item = DockCompositor.trayPluginSurfaces.get(i).shellSurface
-            if (filterTrayPlugins.indexOf(item.pluginId) >= 0)
+            if (!item || filterTrayPlugins.indexOf(item.pluginId) >= 0)
                 continue;
             let surfaceId = `${item.pluginId}::${item.itemKey}`
             let forbiddenSections = ["fixed"]
@@ -42,13 +42,15 @@ Item {
         // actually only for datetime plugin currently
         for (let i = 0; i < DockCompositor.fixedPluginSurfaces.count; i++) {
             let item = DockCompositor.fixedPluginSurfaces.get(i).shellSurface
+            if (!item)
+                continue
             let surfaceId = `${item.pluginId}::${item.itemKey}`
             let forbiddenSections = ["stashed", "collapsable", "pinned"]
             let preferredSection = "fixed"
             surfacesData.push({"surfaceId": surfaceId, "delegateType": "legacy-tray-plugin", "sectionType": preferredSection, "forbiddenSections": forbiddenSections, "pluginFlags": item.pluginFlags})
         }
         DDT.TraySortOrderModel.availableSurfaces = surfacesData
-        appletService.emitPluginsChanged()
+        Service.emitPluginsChanged()
     }
     Connections {
         target: DockCompositor

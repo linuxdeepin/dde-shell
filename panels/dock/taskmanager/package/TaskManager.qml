@@ -12,7 +12,7 @@ import org.deepin.dtk 1.0 as D
 
 ContainmentItem {
     id: taskmanager
-    property bool useColumnLayout: (Panel.position % 2 !== 0)
+    property bool useColumnLayout: Panel.rootObject.useColumnLayout
     property int dockOrder: 16
     readonly property bool fashionMode: Panel.fashionMode
 
@@ -20,15 +20,15 @@ ContainmentItem {
     Accessible.name: qsTr("Task Manager")
 
     function calcRemainingSpace(baseSize) {
-        const otherCount = Panel.centerCount - 1;
+        const otherCount = Panel.rootObject.dockCenterPartCount - 1;
         const otherOccupied = otherCount > 0 ? otherCount * baseSize * multitaskViewIconRatio : 0;
-        return Panel.centerSpace - otherOccupied;
+        return Panel.rootObject.dockEffectiveCenterSpace - otherOccupied;
     }
 
     property real remainingSpacesForTaskManager: fashionMode
         ? 0
-        : calcRemainingSpace(Panel.itemMaxSize)
-    readonly property int appTitleSpacing: Math.max(10, Math.round(Panel.iconSize) / 3)
+        : calcRemainingSpace(Panel.rootObject.dockItemMaxSize)
+    readonly property int appTitleSpacing: Math.max(10, Math.round(Panel.rootObject.dockItemMaxSize * 9 / 14) / 3)
     // Start padding for the app container so that the visual gap
     // (multitask icon right edge → first app icon left edge) = appTitleSpacing.
     // Compensates for the multitask view's box being wider than its icon.
@@ -40,14 +40,14 @@ ContainmentItem {
     // Defined in main.qml as dockItemIconSize = dockItemMaxSize * 9 / 14.
     // At default dock size (56), icon = 36px; at min (37), icon ≈ 24px; at max (100), icon ≈ 64px.
     readonly property real iconWidthToMaxSizeRatio: 9 / 14
-    readonly property real startPadding: Math.max(0, appTitleSpacing - (Panel.itemMaxSize * (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2))
+    readonly property real startPadding: Math.max(0, appTitleSpacing - (Panel.rootObject.dockItemMaxSize * (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2))
 
     implicitWidth: {
         // In column layout the width is the cross axis: it is fixed to the dock
         // size, so do not depend on appContainer.implicitWidth (the delegates
         // read this implicitWidth back, which would cause a binding loop).
         if (useColumnLayout)
-            return Panel.dockSize
+            return Panel.rootObject.dockSize
         let w = appContainer.implicitWidth + startPadding
         // Fashion mode hugs its content instead of filling the dock, and
         // remainingSpacesForTaskManager is 0 there, so skip the clamping.
@@ -60,7 +60,7 @@ ContainmentItem {
         // size, so do not depend on appContainer.implicitHeight (the delegates
         // read this implicitHeight back, which would cause a binding loop).
         if (!useColumnLayout)
-            return Panel.dockSize
+            return Panel.rootObject.dockSize
         let h = appContainer.implicitHeight + startPadding
         // See implicitWidth: fashion mode sizes to its content.
         if (fashionMode)
@@ -105,8 +105,8 @@ ContainmentItem {
         // Window-split title layout has priority. Otherwise keep the dock-sized
         // icons and move excess tasks into overflow.
         enabled: !textCalculator.enabled || textCalculator.totalWidth <= 0
-        availableExtent: Math.max(0, taskmanager.calcRemainingSpace(Panel.itemMaxSize) - taskmanager.startPadding)
-        fallbackItemExtent: Math.max(1, Panel.itemMaxSize * taskmanager.iconWidthToMaxSizeRatio)
+        availableExtent: Math.max(0, taskmanager.calcRemainingSpace(Panel.rootObject.dockItemMaxSize) - taskmanager.startPadding)
+        fallbackItemExtent: Math.max(1, Panel.rootObject.dockItemMaxSize * taskmanager.iconWidthToMaxSizeRatio)
         spacing: taskmanager.appTitleSpacing
         overflowSidePadding: taskmanager.appTitleSpacing + 1
         visualModel: visualModel
@@ -114,7 +114,7 @@ ContainmentItem {
     }
 
     Binding {
-        target: Panel
+        target: Panel.rootObject
         property: "taskOverflowActive"
         value: taskOverflow.popupCount > 0
     }
@@ -123,12 +123,12 @@ ContainmentItem {
         id: textCalculator
         enabled: !fashionMode && taskmanager.Applet.windowSplit && (Panel.position == Dock.Bottom || Panel.position == Dock.Top)
         dataModel: taskmanager.Applet.dataModel
-        iconSize: Panel.dockSize * 9 / 14
+        iconSize: Panel.rootObject.dockSize * 9 / 14
         spacing: Math.max(10, Math.round(textCalculator.iconSize) / 3)
         cellSize: textCalculator.iconSize
         itemPadding: Math.round(textCalculator.iconSize / 8)
         remainingSpace: {
-            const dockIconSize = Panel.dockSize;
+            const dockIconSize = Panel.rootObject.dockSize;
             const startPadding = Math.max(0, textCalculator.spacing - (dockIconSize * (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2));
             return calcRemainingSpace(dockIconSize) - startPadding;
         }
@@ -204,7 +204,7 @@ ContainmentItem {
                 return modelIndex(items.get(visualIndex).model.index)
             }
             // 1:4 the distance between app : dock height; get width/height≈0.8
-            property real cellWidth: Panel.itemMaxSize * 0.8
+            property real cellWidth: Panel.rootObject.dockItemMaxSize * 0.8
             delegate: Item {
                 id: delegateRoot
                 required property int index
@@ -238,7 +238,7 @@ ContainmentItem {
                     ? taskmanager.implicitWidth
                     : appItem.implicitWidth
                 readonly property real normalDelegateHeight: useColumnLayout
-                    ? Panel.iconSize
+                    ? Panel.rootObject.dockItemMaxSize * 9 / 14
                     : taskmanager.implicitHeight
 
                 ListView.onAdd: NumberAnimation {

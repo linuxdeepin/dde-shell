@@ -73,8 +73,8 @@ Item {
         root.dragFinished(dropAction)
     }
 
-    property bool useColumnLayout: (Panel.position % 2 !== 0)
-    property real iconSize: Panel.iconSize
+    property bool useColumnLayout: Panel.rootObject.useColumnLayout
+    property real iconSize: Panel.rootObject.dockItemMaxSize * 9 / 14
     property bool enableTitle: false
     property bool titleActive: enableTitle && titleLoader.active
     property bool preservePanelPopupOnContextMenu: false
@@ -373,7 +373,7 @@ Item {
             id: animationRoot
             anchors.fill: parent
             z: -1
-            active: root.attention && !Panel.dragging && TaskManager.showAttentionAnimation
+            active: root.attention && !Panel.rootObject.isDragging && TaskManager.showAttentionAnimation
             onActiveChanged: {
                 if (!active) {
                     Qt.callLater(function() {

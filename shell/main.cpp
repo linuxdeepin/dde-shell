@@ -5,24 +5,17 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
-#include <QSet>
+#include <QIcon>
 #include <QStandardPaths>
 
 #include <DApplication>
 #include <DGuiApplicationHelper>
 #include <DLog>
 #include <QQuickWindow>
-#include <QWindow>
 
-#include <csignal>
 #include <iostream>
 
-#include "applet.h"
-#include "containment.h"
 #include "pluginloader.h"
-#include "appletconfigmanager.h"
-#include "appletmanager.h"
-#include "qmlengine.h"
 #include "shell.h"
 
 DS_USE_NAMESPACE
@@ -161,39 +154,8 @@ int main(int argc, char *argv[])
         });
     }
 
-    AppletConfigManager appletConfigManager;
-    appletConfigManager.ensureAppletConfigs();
-    // TODO disable qml's cache avoid to parsing error for ExecutionEngine.
-    shell.disableQmlCache();
-    shell.setFlickableWheelDeceleration(6000);
-
-    auto plugins = DPluginLoader::instance();
-    for (const auto &id : appletConfigManager.disabledPlugins())
-        plugins->setEnabled(id, false);
-    QObject::connect(&appletConfigManager, &AppletConfigManager::appletEnabledChanged,
-                     plugins, &DPluginLoader::setEnabled);
-
-    auto root = qobject_cast<DContainment *>(plugins->rootApplet());
-    if (!root)
+    if (!shell.startApplets(pluginIds, parser.isSet(sceneviewOption)))
         return EXIT_FAILURE;
-    if (parser.isSet(sceneviewOption))
-        root->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
-
-    QList<DAppletData> declarations;
-    for (const auto &id : std::as_const(pluginIds))
-        declarations.append(DAppletData(id));
-
-    DAppletManager manager(root, [plugins](DContainment *parent, const DAppletData &data) {
-        return plugins->reconcile(parent, data);
-    });
-    QMetaObject::invokeMethod(&manager, [&manager, declarations] {
-        manager.compose(declarations);
-    }, Qt::QueuedConnection);
-
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
-        qCInfo(dsLog) << "Exit dde-shell.";
-        DPluginLoader::instance()->destroy();
-    });
 
     return a.exec();
 }

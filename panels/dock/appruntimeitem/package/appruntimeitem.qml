@@ -10,10 +10,10 @@ import org.deepin.ds.dock 1.0
 
 AppletItem {
     id: appruntimeitem
-    property int dockSize: Panel.dockSize
+    property int dockSize: Panel.rootObject.dockSize
     property int dockOrder: 1
-    implicitWidth: (Panel.position % 2 !== 0) ? dockSize : 30
-    implicitHeight: (Panel.position % 2 !== 0) ? 30 : dockSize
+    implicitWidth: Panel.rootObject.useColumnLayout ? dockSize : 30
+    implicitHeight: Panel.rootObject.useColumnLayout ? 30 : dockSize
     property bool shouldVisible: Applet.visible
     property D.Palette toolButtonColor: DockPalette.toolButtonColor
     property D.Palette toolButtonBorderColor: DockPalette.toolButtonBorderColor

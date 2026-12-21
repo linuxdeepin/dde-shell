@@ -5,6 +5,7 @@
 #include "abstracttaskmanagerinterface.h"
 #include "appitem.h"
 
+#include "../dockpanel.h"
 #include "abstractwindow.h"
 #include "abstractwindowmonitor.h"
 #include "desktopfileamparser.h"
@@ -18,10 +19,9 @@
 #include "itemmodel.h"
 #include "pluginfactory.h"
 #include "taskmanager.h"
-#include "../taskpanel.h"
 #include "taskmanageradaptor.h"
-#include "taskoverflowcontroller.h"
 #include "taskmanagersettings.h"
+#include "taskoverflowcontroller.h"
 #include "textcalculator.h"
 #include "treelandwindowmonitor.h"
 
@@ -153,11 +153,14 @@ class ScreenFilterModel : public QSortFilterProxyModel, public AbstractTaskManag
 {
     Q_OBJECT
 public:
-    ScreenFilterModel(QAbstractItemModel *model, AbstractWindowMonitor *monitor, QObject *panel, QObject *parent)
-        : QSortFilterProxyModel(parent), AbstractTaskManagerInterface(this), m_monitor(monitor), m_panel(qobject_cast<TaskPanel *>(panel))
+    ScreenFilterModel(QAbstractItemModel *model, AbstractWindowMonitor *monitor, DockPanel *panel, QObject *parent)
+        : QSortFilterProxyModel(parent)
+        , AbstractTaskManagerInterface(this)
+        , m_monitor(monitor)
+        , m_panel(panel)
     {
         setSourceModel(model);
-        connect(panel, SIGNAL(policyChanged()), this, SLOT(refresh()));
+        connect(panel, &DockPanel::policyChanged, this, &ScreenFilterModel::refresh);
         connect(Settings, &TaskManagerSettings::windowSplitChanged, this, &ScreenFilterModel::refresh);
         // Adding/removing the last local window changes other rows of the same app.
         connect(model, &QAbstractItemModel::rowsInserted, this, &ScreenFilterModel::scheduleRefresh);
@@ -268,7 +271,7 @@ private:
     }
 
     AbstractWindowMonitor *m_monitor;
-    TaskPanel *m_panel;
+    DockPanel *m_panel;
     bool m_pending = false;
 };
 
@@ -408,8 +411,8 @@ bool TaskManagerService::ensureModels()
 
 bool TaskManager::load()
 {
-    m_taskPanel = qobject_cast<TaskPanel *>(parentApplet());
-    if (!m_taskPanel)
+    m_panel = qobject_cast<DockPanel *>(parentApplet());
+    if (!m_panel)
         return false;
     auto shared = qobject_cast<TaskManagerService *>(service());
     if (!shared)
@@ -425,13 +428,13 @@ bool TaskManager::init()
         return false;
 
     m_dockGlobalElementModel = shared->m_dockGlobalElementModel;
-    m_projection = new ScreenFilterModel(m_dockGlobalElementModel, m_windowMonitor, parentApplet(), this);
+    m_projection = new ScreenFilterModel(m_dockGlobalElementModel, m_windowMonitor, m_panel, this);
     m_itemModel = new DockItemModel(m_projection, this);
     m_hoverPreviewModel = new HoverPreviewProxyModel(this);
     m_hoverPreviewModel->setSourceModel(m_projection);
     connect(shared, &TaskManagerService::outputsChanged, static_cast<ScreenFilterModel *>(m_projection), &ScreenFilterModel::scheduleRefresh);
     connect(this, &DApplet::aboutToRemove, this, &TaskManager::hideItemPreview);
-    connect(parentApplet(), SIGNAL(policyChanged()), this, SLOT(refreshFullscreen()));
+    connect(m_panel, &DockPanel::policyChanged, this, &TaskManager::refreshFullscreen);
     connect(shared, &TaskManagerService::outputsChanged, this, &TaskManager::refreshFullscreen);
     connect(m_windowMonitor, &QAbstractItemModel::dataChanged, this, &TaskManager::refreshFullscreen);
     connect(m_windowMonitor, &QAbstractItemModel::rowsInserted, this, &TaskManager::refreshFullscreen);
@@ -512,7 +515,7 @@ void TaskManager::requestPreview(const QModelIndex &index, int32_t previewXoffse
     if (shared->m_previewOwner && shared->m_previewOwner != this)
         shared->m_previewOwner->hideItemPreview();
     shared->m_previewOwner = this;
-    m_windowMonitor->requestPreview(m_hoverPreviewModel, m_taskPanel, previewXoffset, previewYoffset);
+    m_windowMonitor->requestPreview(m_hoverPreviewModel, m_panel, previewXoffset, previewYoffset);
 }
 
 void TaskManager::requestWindowsView(const QModelIndexList &indexes) const
@@ -737,8 +740,7 @@ void TaskManager::refreshFullscreen()
     for (int row = 0; row < m_windowMonitor->rowCount(); ++row) {
         auto id = m_windowMonitor->index(row, 0).data(WinIdRole).toUInt();
         auto window = m_windowMonitor->getWindowByWindowId(id);
-        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen()
-            && m_taskPanel->containsOutput(window->ownerScreen())) {
+        if (window && window->isActive() && !window->isMinimized() && window->isFullscreen() && m_panel->containsOutput(window->ownerScreen())) {
             fullscreen = true;
             break;
         }
@@ -766,7 +768,7 @@ void TaskManager::activateWindow(uint32_t windowID)
 
 QString TaskManager::sessionOrderKey() const
 {
-    return m_taskPanel->taskOrderKey() + (Settings->isWindowSplit() ? "/split" : "/group");
+    return m_panel->taskOrderKey() + (Settings->isWindowSplit() ? "/split" : "/group");
 }
 
 QStringList TaskManager::sessionOrder() const
@@ -776,14 +778,13 @@ QStringList TaskManager::sessionOrder() const
 
 void TaskManager::saveSessionOrder(const QStringList &keys)
 {
-    if (m_taskPanel->taskPolicy().localOrder)
+    if (m_panel->taskPolicy().localOrder)
         static_cast<TaskManagerService *>(service())->m_sessionOrders.insert(sessionOrderKey(), keys);
 }
 
 void TaskManager::saveDockElementsOrder(const QStringList &appIds)
 {
-    if (!Settings->dockedApplicationsEnabled()
-        || !m_taskPanel->taskPolicy().writeSharedOrder)
+    if (!Settings->dockedApplicationsEnabled() || !m_panel->taskPolicy().writeSharedOrder)
         return;
 
     const QStringList &dockedElements = TaskManagerSettings::instance()->dockedElements();

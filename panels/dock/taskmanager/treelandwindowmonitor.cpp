@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "treelandwindowmonitor.h"
-#include "../taskpanel.h"
+#include "../dockpanel.h"
 #include "abstractwindow.h"
 #include "abstractwindowmonitor.h"
 #include "appitem.h"
@@ -84,7 +84,7 @@ void TreeLandWindowMonitor::hideItemPreview()
         QMetaObject::invokeMethod(m_dockPreview, "hideWindowsPreview", Qt::DirectConnection);
 }
 
-void TreeLandWindowMonitor::ensureDockPreviewContext(TaskPanel *panel)
+void TreeLandWindowMonitor::ensureDockPreviewContext(DockPanel *panel)
 {
     auto context = panel->dockPreviewContext();
     if (m_dockPreview == context)
@@ -106,8 +106,7 @@ void TreeLandWindowMonitor::releaseDockPreviewContext()
     m_dockPreview.clear();
 }
 
-void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
-                                           TaskPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
+void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel, DockPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
 {
     if (!sourceModel || !m_foreignToplevelManager || !m_foreignToplevelManager->isActive()) {
         return;
@@ -125,7 +124,7 @@ void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
     if (array.isEmpty())
         return;
 
-    const auto direction = panel->previewDirection();
+    const auto direction = uint(panel->position());
     ensureDockPreviewContext(panel);
     if (!m_dockPreview)
         return;
@@ -140,7 +139,7 @@ void TreeLandWindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &i
 {
     uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
     auto window = m_windows.value(winId, nullptr);
-    auto panel = qobject_cast<TaskPanel *>(delegate);
+    auto panel = qobject_cast<DockPanel *>(delegate);
     if (window && panel && panel->taskAnchor())
         window->setWindowIconGeometry(panel->taskAnchor(), geometry);
 }

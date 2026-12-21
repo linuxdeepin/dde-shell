@@ -23,11 +23,15 @@ private Q_SLOTS:
         metadata.close();
         QFile qml(packages.filePath("Service.qml"));
         QVERIFY(qml.open(QIODevice::WriteOnly));
-        qml.write(R"(import QtQml
-            QtObject {
-                readonly property string owner: appletService.pluginId
+        qml.write(R"(import QtQuick
+            import org.deepin.ds 1.0
+            ServiceItem {
+                id: root
+                readonly property string owner: Service.pluginId
                 property int starts: 0
-                Component.onCompleted: ++starts
+                Item {
+                    Component.onCompleted: if (Service.pluginId === root.owner) ++root.starts
+                }
             })");
         qml.close();
 
@@ -38,33 +42,30 @@ private Q_SLOTS:
         QVERIFY(root);
         const QString plugin = QStringLiteral("org.deepin.ds.test.targets");
         const ds::DAppletData declaration(plugin);
-        int creates = 0;
-        ds::DAppletManager manager(root, [&](ds::DContainment *parent, const ds::DAppletData &data) {
-            ++creates;
-            return loader->reconcile(parent, data);
-        });
+        ds::DAppletManager manager(root);
         manager.compose({declaration});
-        QCOMPARE(creates, 1);
         QVERIFY(root->applets().isEmpty());
         auto service = loader->service(plugin);
         QVERIFY(service);
         QPointer<QObject> serviceRoot = service->rootObject();
         QVERIFY(serviceRoot);
+        QCOMPARE(serviceRoot->parent(), service);
         QCOMPARE(serviceRoot->property("owner").toString(), plugin);
 
         service->setProperty("ids", QStringList{"A", "B"});
-        QCOMPARE(loader->reconcile(root, declaration).size(), 2);
+        Q_EMIT service->targetsChanged();
+        QTRY_COMPARE(root->applets().size(), 2);
         auto first = root->applet("A");
         auto second = root->applet("B");
         QVERIFY(first && second && first != second);
         QCOMPARE(first->service(), service);
         QCOMPARE(second->service(), service);
         QSignalSpy removing(first, &ds::DApplet::aboutToRemove);
-        QVERIFY(loader->reconcile(root, declaration).isEmpty());
+        QVERIFY(ds::DAppletManager::reconcile(root, declaration).isEmpty());
 
         // Invalid snapshots cannot retire healthy panels.
         service->setProperty("ids", QStringList{"B", "B"});
-        QVERIFY(loader->reconcile(root, declaration).isEmpty());
+        QVERIFY(ds::DAppletManager::reconcile(root, declaration).isEmpty());
         QCOMPARE(root->applet("A"), first);
         QCOMPARE(removing.count(), 0);
 
@@ -76,7 +77,7 @@ private Q_SLOTS:
             contextAlive = retiring && retiring->parentApplet() == root;
         });
         service->setProperty("ids", QStringList{"B", "C"});
-        QCOMPARE(loader->reconcile(root, declaration).size(), 1);
+        QCOMPARE(ds::DAppletManager::reconcile(root, declaration).size(), 1);
         QCOMPARE(removing.count(), 1);
         QVERIFY(!root->applet("A"));
         QCOMPARE(root->applet("B"), second);
@@ -84,14 +85,13 @@ private Q_SLOTS:
         QVERIFY(!view && !retiring);
         QVERIFY(contextAlive);
         loader->setEnabled(plugin, false);
-        loader->reconcile(root, declaration);
-        QVERIFY(root->applets().isEmpty());
+        QTRY_VERIFY(root->applets().isEmpty());
         loader->setEnabled(plugin, true);
-        QCOMPARE(loader->reconcile(root, declaration).size(), 2);
+        QTRY_COMPARE(root->applets().size(), 2);
         QCOMPARE(loader->service(plugin), service);
         service->setProperty("ids", QStringList{});
-        loader->reconcile(root, declaration);
-        QVERIFY(root->applets().isEmpty());
+        Q_EMIT service->targetsChanged();
+        QTRY_VERIFY(root->applets().isEmpty());
         QCOMPARE(service->rootObject(), serviceRoot.data());
         QCOMPARE(serviceRoot->property("starts").toInt(), 1);
         service->setProperty("ids", QStringList{"D"});
@@ -103,5 +103,5 @@ private Q_SLOTS:
     }
 };
 
-QTEST_GUILESS_MAIN(MultiTargetTest)
+QTEST_MAIN(MultiTargetTest)
 #include "multitargettests.moc"

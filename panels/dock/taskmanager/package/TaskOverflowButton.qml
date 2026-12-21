@@ -27,7 +27,7 @@ Item {
     // A zero source size loads the original image, which retainWhileLoading
     // can expose for a frame when the overflow button reappears.
     readonly property real overflowIconSize: overflow.buttonExtent > 0
-        ? Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.iconSize)))
+        ? Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.rootObject.dockItemIconSize)))
         : overflow.fallbackItemExtent
     readonly property int hoverVerticalSpacing: Math.round(overflowIconSize / 8) + 1
     readonly property int hoverHorizontalSpacing: Math.round(overflowIconSize / 8)
@@ -43,9 +43,9 @@ Item {
     readonly property int popupCellHeight: Math.ceil(popupItemHeight
         + Math.max(10, 2 * (Math.round(popupItemHeight / 8) + 2)))
     readonly property real popupAvailableWidth: Math.max(popupCellWidth + 20,
-        Screen.width - 40 - (root.taskManagerItem.useColumnLayout ? Panel.dockSize : 0))
+        Screen.width - 40 - (root.taskManagerItem.useColumnLayout ? Panel.rootObject.dockSize : 0))
     readonly property real popupAvailableHeight: Math.max(popupCellHeight + 20,
-        Screen.height - 40 - (root.taskManagerItem.useColumnLayout ? 0 : Panel.dockSize))
+        Screen.height - 40 - (root.taskManagerItem.useColumnLayout ? 0 : Panel.rootObject.dockSize))
     readonly property int popupColumns: Math.min(6, Math.max(1, overflowCount),
         Math.max(1, Math.floor((popupAvailableWidth - 20) / popupCellWidth)))
     property point popupAnchorPoint: Qt.point(0, 0)
@@ -74,8 +74,8 @@ Item {
                 ? -(overflow.showRecent ? overflow.fallbackItemExtent + overflow.spacing : 0) - overflow.separatorPadding
                 : overflow.buttonExtent + overflow.separatorPadding - 1
 
-            width: root.taskManagerItem.useColumnLayout ? Panel.iconSize : 1
-            height: root.taskManagerItem.useColumnLayout ? 1 : Panel.iconSize
+            width: root.taskManagerItem.useColumnLayout ? Panel.rootObject.dockItemIconSize : 1
+            height: root.taskManagerItem.useColumnLayout ? 1 : Panel.rootObject.dockItemIconSize
             x: root.taskManagerItem.useColumnLayout ? (root.width - width) / 2 : Math.round(axisPosition)
             y: root.taskManagerItem.useColumnLayout ? Math.round(axisPosition) : (root.height - height) / 2
             color: root.separatorColor

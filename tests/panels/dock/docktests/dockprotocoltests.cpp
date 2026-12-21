@@ -153,6 +153,28 @@ private Q_SLOTS:
         QCOMPARE(opened->panelWindow(), &a);
         QVERIFY(source->beginInput(&itemB, &b));
         drain();
+        auto move = [&] {
+            client.result = -1;
+            auto cb = plugin_manager_v1_move_xembed_window(client.manager, 123, "network", "quick", client.output, client.serial);
+            wl_callback_add_listener(cb, &resultListener, &client);
+            drain();
+            QCOMPARE(client.result, -1);
+        };
+        move();
+        manager.cancelPanelInput(&b);
+        drain();
+        QCOMPARE(client.result, 1);
+        QVERIFY(source->beginInput(&itemA, &a));
+        drain();
+        move();
+        manager.notifyXEmbedWindowMoveResult(123, false, &b);
+        drain();
+        QCOMPARE(client.result, -1);
+        manager.notifyXEmbedWindowMoveResult(123, true, &a);
+        drain();
+        QCOMPARE(client.result, 0);
+        QVERIFY(source->beginInput(&itemB, &b));
+        drain();
         QPointer<PluginSurface> old = source;
         auto replacementIcon = wl_compositor_create_surface(client.compositor);
         auto replacement = plugin_manager_v1_create_plugin(client.manager, "network", "quick", "Network", 0, 3, 0, replacementIcon);

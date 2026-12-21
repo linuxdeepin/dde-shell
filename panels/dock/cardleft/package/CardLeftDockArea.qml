@@ -16,9 +16,9 @@ AppletDockItem {
     id: root
 
     readonly property bool fashionMode: Panel.fashionMode
-    readonly property int dockSize: Panel.dockSize
+    readonly property int dockSize: Panel.rootObject.dockSize
     readonly property int hoverInset: 3
-    readonly property real taskbarRadius: Panel.cornerRadius
+    readonly property real taskbarRadius: Panel.rootObject.fashionDock.backgroundRadius
     readonly property real hoverBackgroundRadius: taskbarRadius - hoverInset
     readonly property int adaptiveCardLeftWidth: 150 + Math.max(0, dockSize / 4)
 
@@ -486,7 +486,7 @@ AppletDockItem {
     }
 
     Connections {
-        target: Panel
+        target: Panel.rootObject
 
         function onPopupCreated(popupSurface) {
             const isTooltip = popupSurface.popupType === Dock.TrayPopupTypeTooltip

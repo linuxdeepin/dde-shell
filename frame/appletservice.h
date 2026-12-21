@@ -7,8 +7,6 @@
 #include "appletdata.h"
 #include <DObject>
 
-class QQmlEngine;
-
 DS_BEGIN_NAMESPACE
 
 class DAppletServicePrivate;
@@ -37,8 +35,7 @@ Q_SIGNALS:
 private:
     friend class DPluginLoader;
     void setPluginId(const QString &id);
-    bool createRootObject(QQmlEngine *engine, const QString &path);
-    void destroyRootObject();
+    void setRootObject(QObject *root);
 };
 
 DS_END_NAMESPACE

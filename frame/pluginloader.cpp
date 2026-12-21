@@ -347,6 +347,12 @@ void DPluginLoader::setEnabled(const QString &pluginId, bool enabled)
     Q_EMIT targetsChanged(pluginId);
 }
 
+DAppletService *DPluginLoader::loadService(const QString &pluginId)
+{
+    const auto metadata = plugin(pluginId);
+    return metadata.isValid() ? prepareService(metadata) : nullptr;
+}
+
 DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
 {
     D_D(DPluginLoader);
@@ -367,10 +373,12 @@ DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
     candidate->setPluginId(id);
     QQmlEngine::setObjectOwnership(candidate.get(), QQmlEngine::CppOwnership);
     const auto serviceUrl = metaData.serviceUrl();
-    if (!candidate->load() || !candidate->init()
-        || (!serviceUrl.isEmpty() && !candidate->createRootObject(DQmlEngine().engine(), serviceUrl))) {
+    const bool initialized = candidate->load() && candidate->init();
+    if (initialized && !serviceUrl.isEmpty()) {
+        candidate->setRootObject(DQmlEngine::createObject(QUrl::fromLocalFile(serviceUrl), {{"service", QVariant::fromValue(candidate.get())}}));
+    }
+    if (!initialized || (!serviceUrl.isEmpty() && !candidate->rootObject())) {
         qCWarning(dsLog) << "Failed to initialize applet service" << id;
-        candidate->destroyRootObject();
         candidate->destroy();
         return nullptr;
     }
@@ -382,82 +390,6 @@ DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
     d->serviceOrder.append(id);
     Q_EMIT serviceChanged(id);
     return service(id);
-}
-
-void DPluginLoader::removeInstance(DApplet *applet)
-{
-    auto parent = qobject_cast<DContainment *>(applet->parentApplet());
-    if (!parent || !parent->applets().contains(applet))
-        return;
-
-    Q_EMIT applet->aboutToRemove();
-    if (auto container = qobject_cast<DContainment *>(applet)) {
-        const auto children = container->applets();
-        for (auto child : children)
-            removeInstance(child);
-    }
-    parent->removeApplet(applet);
-}
-
-QList<DApplet *> DPluginLoader::reconcile(DContainment *parent, const DAppletData &declaration)
-{
-    const auto id = declaration.pluginId();
-    const auto metadata = plugin(id);
-    if (!parent || !metadata.isValid())
-        return {};
-
-    QList<DAppletData> targets;
-    if (isEnabled(id)) {
-        auto provider = prepareService(metadata);
-        if (!provider)
-            return {};
-        targets = provider->targets();
-    }
-
-    // Validate the entire snapshot before retiring anything. DAppletData copies
-    // share mutable storage, so merge maps into a fresh object for each parent.
-    QMap<QString, QVariantMap> desired;
-    QStringList order;
-    for (const auto &target : std::as_const(targets)) {
-        const auto key = target.id();
-        if (target.pluginId() != id || (targets.size() > 1 && key.isEmpty()) || desired.contains(key)) {
-            qCWarning(dsLog) << "Invalid target snapshot for" << id;
-            return {};
-        }
-        auto data = declaration.toMap();
-        auto overrides = target.toMap();
-        if (key.isEmpty())
-            overrides.remove("Id");
-        data.insert(overrides);
-        desired.insert(key, data);
-        order.append(key);
-    }
-
-    const auto existing = parent->applets();
-    for (auto applet : existing) {
-        if (applet->pluginId() != id)
-            continue;
-        const auto key = applet->property("_ds_target").toString();
-        if (!desired.contains(key)) {
-            removeInstance(applet);
-            continue;
-        }
-        auto data = desired.take(key);
-        data.insert("Id", applet->id());
-        if (data != applet->appletData().toMap())
-            applet->setAppletData(DAppletData(data));
-    }
-
-    QList<DApplet *> added;
-    for (const auto &key : std::as_const(order)) {
-        if (!desired.contains(key))
-            continue;
-        if (auto child = parent->createApplet(DAppletData(desired.value(key)))) {
-            child->setProperty("_ds_target", key);
-            added.append(child);
-        }
-    }
-    return added;
 }
 
 DApplet *DPluginLoader::loadApplet(const DAppletData &data)
@@ -567,7 +499,7 @@ void DPluginLoader::destroy()
     while (!d->serviceOrder.isEmpty()) {
         const auto id = d->serviceOrder.takeLast();
         auto service = d->services.take(id);
-        service->destroyRootObject();
+        service->setRootObject(nullptr);
         service->destroy();
         delete service;
     }

@@ -106,8 +106,8 @@ Window {
         + (useColumnLayout ? dockLeftPart.implicitHeight : dockLeftPart.implicitWidth) : 0
     readonly property real centeredAppAreaMinOffset: dockLeftPart.visible
         ? dockLeftPartSizeWithMargin + appAreaSideSpacing : gridLayout.classicSpacing
-    readonly property bool taskOverflowActive: Panel.taskOverflowActive
-    readonly property bool traySizeAnimationRunning: Panel.traySizeAnimationRunning
+    property bool taskOverflowActive: false
+    property bool traySizeAnimationRunning: false
 
     function centeredIconMargin(gridLayoutSize, appAreaSize) {
         const lastPosition = gridLayoutSize - appAreaSize
@@ -1175,10 +1175,6 @@ Window {
     }
     Binding { target: dock.dockPanel; property: "itemMaxSize"; value: dock.dockItemMaxSize }
     Binding { target: dock.dockPanel; property: "iconSize"; value: dock.dockItemIconSize }
-    Binding { target: dock.dockPanel; property: "cornerRadius"; value: dock.fashionDock.backgroundRadius }
-    Binding { target: dock.dockPanel; property: "dragging"; value: dock.isDragging }
-    Binding { target: dock.dockPanel; property: "centerCount"; value: dock.dockCenterPartCount }
-    Binding { target: dock.dockPanel; property: "centerSpace"; value: dock.dockEffectiveCenterSpace }
 
     WC.WaylandOutput {
         compositor: DockCompositor.compositor
@@ -1205,20 +1201,80 @@ Window {
     }
 
     readonly property var dockPanel: Panel
-    readonly property var backend: Applet.service.rootObject
+    signal popupCreated(var popup)
+    signal popupClosed()
+    property bool retiring: false
+    readonly property var pluginManager: DockCompositor.pluginManager
     readonly property size compositorSize: Qt.size(Math.round(dockContainer.width * Panel.devicePixelRatio),
                                                    Math.round(dockContainer.height * Panel.devicePixelRatio))
     Connections {
         target: Applet
-        function onAboutToRemove() { if (dock.backend) dock.backend.detach(dock) }
+        function onAboutToRemove() {
+            dock.retiring = true
+            dock.pluginManager?.cancelPanelInput(dock)
+        }
     }
     Connections {
         target: Panel
+        enabled: !dock.retiring
         function onXembedWindowMoveResult(wid, success) {
-            DockCompositor.notifyXEmbedWindowMoveResult(wid, success)
+            dock.pluginManager?.notifyXEmbedWindowMoveResult(wid, success, dock)
         }
     }
-    Component.onDestruction: if (backend) backend.detach(dock)
+
+    Connections {
+        target: dock.pluginManager
+        enabled: !dock.retiring
+        function onPluginPopupCreated(popup) {
+            if (popup.panelWindow ? popup.panelWindow !== dock : !Panel.compatibility)
+                return
+            if (popup.popupType === Dock.TrayPopupTypeEmbed && popup.panelWindow
+                    && DockCompositor.quickPanelOwner !== dock.dockPanel) {
+                popup.close()
+                return
+            }
+            dock.popupCreated(popup)
+        }
+        function onPluginCloseQuickPanelPopup(source) {
+            if (source === dock && DockCompositor.quickPanelOwner === dock.dockPanel)
+                dock.popupClosed()
+        }
+        function onMoveXEmbedWindowRequested(wid, pluginId, itemKey, dx, dy, anchor, source) {
+            if (source === dock && !Panel.moveXEmbedWindow(wid, dx, dy, anchor))
+                dock.pluginManager.notifyXEmbedWindowMoveResult(wid, false, dock)
+        }
+    }
+
+    // Only the compatibility output publishes single-output protocol values.
+    readonly property bool publishSettings: !retiring && Panel.compatibility && !!pluginManager
+    Binding {
+        target: dock.pluginManager
+        property: "dockColorTheme"
+        value: Panel.colorTheme
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: dock.pluginManager
+        property: "dockPosition"
+        value: dock.positionForAnimation
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: dock.pluginManager
+        property: "dockSize"
+        value: dock.compositorSize
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: dock.pluginManager
+        property: "fashionMode"
+        value: dock.fashionDock.enabled
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
 
     Component.onCompleted: {
         Panel.toolTipWindow.D.DWindow.themeType = Qt.binding(function(){
@@ -1229,7 +1285,6 @@ Window {
             return Panel.colorTheme
         })
 
-        backend.attach(dock)
         dock.itemIconSizeBase = dock.dockItemMaxSize
         changeDragAreaAnchor()
         if (!fashionDock.enabled)

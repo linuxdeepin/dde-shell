@@ -2,13 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "x11windowmonitor.h"
+#include "../dockpanel.h"
+#include "abstractwindow.h"
+#include "abstractwindowmonitor.h"
+#include "x11preview.h"
 #include "x11utils.h"
 #include "x11window.h"
-#include "x11preview.h"
-#include "abstractwindow.h"
-#include "x11windowmonitor.h"
-#include "../taskpanel.h"
-#include "abstractwindowmonitor.h"
 
 #include <cstdint>
 #include <xcb/xcb.h>
@@ -152,8 +152,7 @@ void X11WindowMonitor::setPreviewOpacity(double opacity)
     }
 }
 
-void X11WindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
-                                      TaskPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
+void X11WindowMonitor::requestPreview(QAbstractItemModel *sourceModel, DockPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
 {
     auto anchor = panel->taskAnchor();
     if (!anchor)
@@ -163,14 +162,14 @@ void X11WindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
         m_windowPreview->setMaskAlpha(static_cast<int>(m_opacity * 255));
     }
     m_windowPreview->windowHandle()->setTransientParent(anchor);
-    m_windowPreview->showPreviewWithModel(sourceModel, anchor, previewXoffset, previewYoffset, panel->previewDirection());
+    m_windowPreview->showPreviewWithModel(sourceModel, anchor, previewXoffset, previewYoffset, uint(panel->position()));
     m_windowPreview->updatePosition();
 }
 
 void X11WindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate) const
 {
     xcb_window_t winId = index.data(TaskManager::WinIdRole).toUInt();
-    auto panel = qobject_cast<TaskPanel *>(delegate);
+    auto panel = qobject_cast<DockPanel *>(delegate);
     if (!panel || !panel->taskAnchor())
         return;
     auto pos = panel->taskAnchor()->position() + geometry.topLeft();

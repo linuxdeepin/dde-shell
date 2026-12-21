@@ -18,7 +18,6 @@ PopupWindow {
     property int requestedWidth: 10
     property int requestedHeight: 10
     property bool enableDWindow: true
-    property bool geometryUpdatePending: false
     signal requestUpdateGeometry()
     signal updateGeometryFinished()
 
@@ -143,17 +142,15 @@ PopupWindow {
     onXOffsetChanged: requestUpdateGeometry()
     onYOffsetChanged: requestUpdateGeometry()
 
-    onRequestUpdateGeometry: {
-        if (!updateGeometryer || geometryUpdatePending)
+    function applyPendingGeometry() {
+        if (!updateGeometryer)
             return
-
-        geometryUpdatePending = true
-        Qt.callLater(function () {
-            geometryUpdatePending = false
-            updateGeometryer()
-            updateGeometryFinished()
-        })
+        updateGeometryer()
+        updateGeometryFinished()
     }
+
+    // A bound method coalesces requests and expires with this window.
+    onRequestUpdateGeometry: Qt.callLater(root.applyPendingGeometry)
 
     D.StyledBehindWindowBlur {
         control: parent

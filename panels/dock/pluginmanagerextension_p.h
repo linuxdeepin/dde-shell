@@ -89,7 +89,7 @@ public:
     // Called from QML when moveXEmbedWindowRequested is handled
     // wid: the XEmbed window ID from the original request
     // result: true = success, false = error
-    Q_INVOKABLE void notifyXEmbedWindowMoveResult(uint32_t wid, bool result);
+    Q_INVOKABLE void notifyXEmbedWindowMoveResult(uint32_t wid, bool result, QQuickWindow *panel);
 
     // Called from QML to synthesize a right-click (mouse press + release)
     // on the given Wayland surface, e.g. on long press from touch input
@@ -112,6 +112,7 @@ public:
     void removePluginSurface(PluginSurface *plugin);
     uint32_t nextSerial();
     Q_INVOKABLE void cancelQuickInput(QQuickWindow *panel);
+    Q_INVOKABLE void cancelPanelInput(QQuickWindow *panel);
 
     //处理鼠标焦点给到相应插件
     void setupMouseFocusListener();
@@ -163,6 +164,7 @@ private:
 
 private:
     struct PendingXEmbedCallback {
+        QPointer<QQuickWindow> panel;
         uint32_t callback;
         struct ::wl_resource *resource; // Store resource instead of client for lifecycle safety
     };

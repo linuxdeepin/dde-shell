@@ -10,6 +10,7 @@ fi
 
 work=$(mktemp -d)
 export HOME=$work XDG_RUNTIME_DIR=$work XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data XDG_CACHE_HOME=$work/cache
+export DSG_DCONFIG_BACKEND_TYPE=FileBackend
 export QT_QUICK_BACKEND=software QT_QPA_PLATFORM="offscreen:configfile=$work/screens.json"
 export QT_LOGGING_RULES='org.deepin.dde.shell.debug=true'
 cat >"$work/screens.json" <<'JSON'
@@ -30,7 +31,7 @@ trap cleanup EXIT
 gdbus wait --session --timeout 15 org.deepin.ds.Dock
 properties() {
     gdbus call --session --timeout 5 --dest org.deepin.ds.Dock --object-path /org/deepin/ds/Dock \
-        --method "org.freedesktop.DBus.Properties.$1" org.deepin.ds.Dock dockDisplayScope "${@:2}"
+        --method "org.freedesktop.DBus.Properties.$1" org.deepin.dde.Dock1 dockDisplayScope "${@:2}"
 }
 
 # Wait for the initial view. Each cycle replaces single with A+B twice.

@@ -22,7 +22,6 @@ class AppletConfigManager : public QObject
 public:
     explicit AppletConfigManager(QObject *parent = nullptr);
 
-    QStringList disabledPlugins() const;
     bool isAppletEnabled(const QString &pluginId) const;
     void ensureAppletConfigs();
 

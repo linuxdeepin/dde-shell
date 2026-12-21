@@ -5,7 +5,6 @@
 #pragma once
 
 #include "appletdata.h"
-#include <functional>
 
 #include <DObject>
 #include <QObject>
@@ -20,9 +19,10 @@ class DAppletManager : public QObject, public DTK_CORE_NAMESPACE::DObject
     Q_OBJECT
     D_DECLARE_PRIVATE(DAppletManager)
 public:
-    using CreateApplets = std::function<QList<DApplet *>(DContainment *, const DAppletData &)>;
-    DAppletManager(DContainment *root, CreateApplets create, QObject *parent = nullptr);
+    explicit DAppletManager(DContainment *root, QObject *parent = nullptr);
     ~DAppletManager() override;
+
+    static QList<DApplet *> reconcile(DContainment *parent, const DAppletData &declaration);
 
     // Compose the requested root plugins, then track their changing targets.
     void compose(const QList<DAppletData> &declarations);

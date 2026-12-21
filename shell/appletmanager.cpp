@@ -11,13 +11,14 @@
 
 #include <dobject_p.h>
 
-#include <QMap>
-#include <QLoggingCategory>
-#include <QElapsedTimer>
-#include <QTranslator>
 #include <QCoreApplication>
-#include <QFile>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QLoggingCategory>
+#include <QMap>
+#include <QPointer>
+#include <QTranslator>
 
 DS_BEGIN_NAMESPACE
 DCORE_USE_NAMESPACE;
@@ -90,21 +91,19 @@ public:
     void removeTranslation(const QString &pluginId);
     void removeTranslations(const QString &pluginId);
 
-    QPointer<DApplet> m_applet = nullptr;
-    DAppletManager::CreateApplets create;
+    QPointer<DContainment> root;
     bool subscribed = false;
     QMap<QString, QTranslator *> m_pluginTranslators;
 
     D_DECLARE_PUBLIC(DAppletManager);
 };
 
-DAppletManager::DAppletManager(DContainment *root, CreateApplets create, QObject *parent)
+DAppletManager::DAppletManager(DContainment *root, QObject *parent)
     : QObject(parent)
     , DObject(*new DAppletManagerPrivate(this))
 {
     D_D(DAppletManager);
-    d->m_applet = root;
-    d->create = std::move(create);
+    d->root = root;
 }
 
 DAppletManager::~DAppletManager() = default;
@@ -112,7 +111,7 @@ DAppletManager::~DAppletManager() = default;
 void DAppletManager::compose(const QList<DAppletData> &declarations)
 {
     D_D(DAppletManager);
-    if (!d->create || !d->m_applet || d->subscribed)
+    if (!d->root || d->subscribed)
         return;
     d->subscribed = true;
     d->roots = declarations;
@@ -120,24 +119,100 @@ void DAppletManager::compose(const QList<DAppletData> &declarations)
     // targets are empty the root scope remains subscribed for hotplug.
     connect(DPluginLoader::instance(), &DPluginLoader::targetsChanged, this, [this](const QString &id) {
         D_D(DAppletManager);
-        if (auto root = qobject_cast<DContainment *>(d->m_applet.data())) {
+        if (auto root = d->root.data()) {
             d->refresh(root, id);
             if (!DPluginLoader::instance()->isEnabled(id))
                 d->removeTranslations(id);
         }
     }, Qt::QueuedConnection);
-    d->refresh(qobject_cast<DContainment *>(d->m_applet.data()), {});
+    d->refresh(d->root, {});
+}
+
+static void removeInstance(DApplet *applet)
+{
+    auto parent = qobject_cast<DContainment *>(applet->parentApplet());
+    if (!parent || !parent->applets().contains(applet))
+        return;
+
+    Q_EMIT applet->aboutToRemove();
+    if (auto container = qobject_cast<DContainment *>(applet)) {
+        const auto children = container->applets();
+        for (auto child : children)
+            removeInstance(child);
+    }
+    parent->removeApplet(applet);
+}
+
+QList<DApplet *> DAppletManager::reconcile(DContainment *parent, const DAppletData &declaration)
+{
+    const auto id = declaration.pluginId();
+    if (!parent)
+        return {};
+
+    QList<DAppletData> targets;
+    auto loader = DPluginLoader::instance();
+    if (loader->isEnabled(id)) {
+        auto provider = loader->loadService(id);
+        if (!provider)
+            return {};
+        targets = provider->targets();
+    }
+
+    // Validate the entire snapshot before retiring anything. DAppletData copies
+    // share mutable storage, so merge maps into a fresh object for each parent.
+    QMap<QString, QVariantMap> desired;
+    QStringList order;
+    for (const auto &target : std::as_const(targets)) {
+        const auto key = target.id();
+        if (target.pluginId() != id || (targets.size() > 1 && key.isEmpty()) || desired.contains(key)) {
+            qCWarning(dsLoaderLog) << "Invalid target snapshot for" << id;
+            return {};
+        }
+        auto data = declaration.toMap();
+        auto overrides = target.toMap();
+        if (key.isEmpty())
+            overrides.remove("Id");
+        data.insert(overrides);
+        desired.insert(key, data);
+        order.append(key);
+    }
+
+    const auto existing = parent->applets();
+    for (auto applet : existing) {
+        if (applet->pluginId() != id)
+            continue;
+        const auto key = applet->property("_ds_target").toString();
+        if (!desired.contains(key)) {
+            removeInstance(applet);
+            continue;
+        }
+        auto data = desired.take(key);
+        data.insert("Id", applet->id());
+        if (data != applet->appletData().toMap())
+            applet->setAppletData(DAppletData(data));
+    }
+
+    QList<DApplet *> added;
+    for (const auto &key : std::as_const(order)) {
+        if (!desired.contains(key))
+            continue;
+        if (auto child = parent->createApplet(DAppletData(desired.value(key)))) {
+            child->setProperty("_ds_target", key);
+            added.append(child);
+        }
+    }
+    return added;
 }
 
 void DAppletManagerPrivate::refresh(DContainment *parent, const QString &pluginId)
 {
     if (!parent)
         return;
-    const auto groups = parent == m_applet.data() ? roots : groupList(parent, parent->appletData());
+    const auto groups = parent == root.data() ? roots : groupList(parent, parent->appletData());
     QList<DApplet *> added;
     for (const auto &item : groups) {
         if (pluginId.isEmpty() || item.pluginId() == pluginId)
-            added.append(create(parent, item));
+            added.append(DAppletManager::reconcile(parent, item));
     }
     // Preload peers before running load/init so cross-plugin lookups work.
     for (auto child : std::as_const(added)) {
@@ -173,7 +248,7 @@ void DAppletManagerPrivate::doCreateRootObject(DApplet *applet)
         if (!rootObject) {
             D_Q(DAppletManager);
             qCWarning(dsLoaderLog) << "Create root failed:" << applet->pluginId();
-            DPluginLoader::instance()->removeInstance(applet);
+            removeInstance(applet);
             Q_EMIT q->failed(applet->pluginId());
             return;
         }
@@ -197,7 +272,7 @@ bool DAppletManagerPrivate::doLoad(DApplet *applet)
     Q_UNUSED(benchmark);
     if (!applet->load()) {
         qCWarning(dsLoaderLog) << "Plugin load failed:" << applet->pluginId();
-        DPluginLoader::instance()->removeInstance(applet);
+        removeInstance(applet);
         Q_EMIT q->failed(applet->pluginId());
         return false;
     }
@@ -211,7 +286,7 @@ bool DAppletManagerPrivate::doInit(DApplet *applet)
     Q_UNUSED(benchmark);
     if (!applet->init()) {
         qCWarning(dsLoaderLog) << "Plugin init failed:" << applet->pluginId();
-        DPluginLoader::instance()->removeInstance(applet);
+        removeInstance(applet);
         Q_EMIT q->failed(applet->pluginId());
         return false;
     }
@@ -224,7 +299,7 @@ void DAppletManagerPrivate::createChildren(DApplet *applet)
         const auto data = applet->appletData();
         auto groups = groupList(applet, data);
         for (const auto &item : std::as_const(groups)) {
-            create(containment, item);
+            DAppletManager::reconcile(containment, item);
         }
     }
 }

@@ -155,7 +155,7 @@ Item {
     }
 
     Connections {
-        target: root.ownerPanel
+        target: root.ownerPanel.rootObject
         function onPopupCreated(popupSurface)
         {
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {

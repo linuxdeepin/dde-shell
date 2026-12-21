@@ -60,9 +60,6 @@ Item {
         }
     }
 
-    function notifyXEmbedWindowMoveResult(wid, success) {
-        pluginManager?.notifyXEmbedWindowMoveResult(wid, success)
-    }
     function sendRightClickForSurface() {
         pluginManager?.sendRightClickForSurface()
     }
@@ -97,7 +94,7 @@ Item {
     function findSurfaceFromModel(model, surfaceId) {
         for (var i = 0; i < model.count; ++i) {
             let item = model.get(i).shellSurface
-            if (surfaceId === `${item.pluginId}::${item.itemKey}`) {
+            if (item && surfaceId === `${item.pluginId}::${item.itemKey}`) {
                 return item
             }
         }

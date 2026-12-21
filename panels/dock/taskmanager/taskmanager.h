@@ -20,7 +20,7 @@
 namespace dock {
 class AppItem;
 class AbstractWindowMonitor;
-class TaskPanel;
+class DockPanel;
 class TaskManager;
 class TaskManagerService : public ds::DAppletService
 {
@@ -174,7 +174,7 @@ private:
     Q_SLOT void refreshFullscreen();
     FolderMenuRegistry m_folderMenuRegistry;
     AbstractWindowMonitor *m_windowMonitor = nullptr;
-    TaskPanel *m_taskPanel = nullptr;
+    DockPanel *m_panel = nullptr;
     QSortFilterProxyModel *m_projection = nullptr;
     bool m_windowFullscreen;
     DockGlobalElementModel *m_dockGlobalElementModel = nullptr;

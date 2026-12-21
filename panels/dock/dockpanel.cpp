@@ -3,14 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "dockpanel.h"
-#include <QDBusConnection>
 #include "constants.h"
+#include "dockdbusproxy.h"
 #include "dockservice.h"
 #include "docksettings.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
 #include "x11dockhelper.h"
+#include <QDBusConnection>
 
 #include <DGuiApplicationHelper>
 #include <QEnterEvent>
@@ -103,7 +104,7 @@ void DockPanel::followScreen(QScreen *screen)
 
 bool DockPanel::init()
 {
-    static_cast<DockService *>(service())->panelReady(this);
+    static_cast<DockService *>(service())->dbusProxy()->observe(this);
     connect(this, &DockPanel::rootObjectChanged, this, [this]() {
         connect(window(), &QWindow::screenChanged, this, [=] {
             if (!window())
@@ -393,11 +394,11 @@ bool DockPanel::debugMode() const
 #endif
 }
 
-TaskPanel::Policy DockPanel::taskPolicy() const
+DockPanel::TaskPolicy DockPanel::taskPolicy() const
 {
     const int scope = appDisplayScope();
     const bool isPrimary = primary();
-    Policy policy;
+    TaskPolicy policy;
     policy.showAll = scope == 0 || (scope == 1 && isPrimary);
     policy.includePinned = isPrimary;
     policy.includeGroupMembers = scope == 1;
@@ -424,11 +425,6 @@ bool DockPanel::acceptsIconGeometry(const QScreen *output) const
 QWindow *DockPanel::taskAnchor() const
 {
     return m_retiring ? nullptr : window();
-}
-
-uint DockPanel::previewDirection() const
-{
-    return position();
 }
 
 QObject *DockPanel::dockPreviewContext()

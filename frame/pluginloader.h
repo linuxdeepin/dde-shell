@@ -13,7 +13,6 @@
 DS_BEGIN_NAMESPACE
 
 class DApplet;
-class DContainment;
 /**
  * @brief 插件加载，创建
  */
@@ -42,11 +41,10 @@ public:
     DApplet *loadApplet(const DAppletData &data);
     DApplet *rootApplet() const;
 
+    DAppletService *loadService(const QString &pluginId);
     DAppletService *service(const QString &pluginId) const;
     bool isEnabled(const QString &pluginId) const;
     void setEnabled(const QString &pluginId, bool enabled);
-    QList<DApplet *> reconcile(DContainment *parent, const DAppletData &declaration);
-    void removeInstance(DApplet *applet);
 
     QList<DPluginMetaData> childrenPlugin(const QString &pluginId) const;
     DPluginMetaData parentPlugin(const QString &pluginId) const;

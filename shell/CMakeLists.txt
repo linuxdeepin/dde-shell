@@ -13,10 +13,12 @@ if (NOT DEFINED SYSTEMD_USER_UNIT_DIR)
     pkg_get_variable(SYSTEMD_USER_UNIT_DIR systemd systemduserunitdir)
 endif()
 
+add_library(shell-appletmanager STATIC appletmanager.h appletmanager.cpp)
+target_link_libraries(shell-appletmanager PUBLIC dde-shell-frame)
+target_include_directories(shell-appletmanager PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
 add_executable(dde-shell
     main.cpp
-    appletmanager.h
-    appletmanager.cpp
     appletconfigmanager.h
     appletconfigmanager.cpp
     shell.h
@@ -42,7 +44,7 @@ PRIVATE
 )
 
 target_link_libraries(dde-shell PRIVATE
-    dde-shell-frame
+    shell-appletmanager
     Qt${QT_VERSION_MAJOR}::Gui
     Qt${QT_VERSION_MAJOR}::GuiPrivate
     Qt${QT_VERSION_MAJOR}::Widgets

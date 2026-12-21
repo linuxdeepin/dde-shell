@@ -54,6 +54,7 @@ public:
     void callShow();
 
     QRect geometry();
+    QRect windowGeometry() const;
     QRect frontendWindowRect();
 
     Position position();
@@ -87,8 +88,10 @@ public:
 Q_SIGNALS:
     void pluginVisibleChanged(const QString &pluginName, bool visible) const;
     void pluginsChanged();
+    void frontendChanged(const QRect &rect);
 
 private:
+    DockPanel *compatibilityPanel() const;
     DockService *m_service;
     QObject *trayApplet();
     QString getAppID(const QString &desktopfile);

@@ -10,13 +10,14 @@
 #include <QPointer>
 #include <QScreen>
 
-namespace dock {
-class DockPanel;
+namespace dock
+{
 class DockDBusProxy;
 
 class DockService final : public ds::DAppletService
 {
     Q_OBJECT
+    Q_PROPERTY(qreal outputScale READ outputScale NOTIFY outputScaleChanged FINAL)
     Q_PROPERTY(bool enableShowDesktop READ enableShowDesktop NOTIFY enableShowDesktopChanged FINAL)
     Q_PROPERTY(QRect geometry READ geometry)
     Q_PROPERTY(int position READ position WRITE setPosition)
@@ -37,11 +38,14 @@ public:
     QList<ds::DAppletData> targets() const override { return m_targets; }
 
     QScreen *screenFor(const QString &id) const { return m_outputs.value(id); }
+    qreal outputScale() const;
     bool multiple() const { return m_targets.size() > 1; }
     void follow(QScreen *screen);
     Q_INVOKABLE void compositorReady();
-    DockPanel *compatibilityPanel() const;
-    void panelReady(DockPanel *panel);
+    DockDBusProxy *dbusProxy() const
+    {
+        return m_proxy;
+    }
     QRect geometry() const;
     int position() const { return m_settings->position(); }
     void setPosition(int value);
@@ -67,7 +71,7 @@ Q_SIGNALS:
     void enableShowDesktopChanged();
     void policyChanged();
     void outputsChanged();
-    void frontendChanged(const QRect &rect);
+    void outputScaleChanged();
 
 private:
     void scheduleRefresh();
@@ -78,7 +82,6 @@ private:
     QList<ds::DAppletData> m_targets;
     QMap<QString, QPointer<QScreen>> m_outputs;
     QPointer<QScreen> m_single;
-    QString m_compatibilityId;
     QVariantMap m_policy;
     QStringList m_names;
     QStringList m_paths;

@@ -21,6 +21,7 @@ public:
     void disableQmlCache();
     void setFlickableWheelDeceleration(const int &value);
     void dconfigsMigrate();
+    bool startApplets(const QStringList &pluginIds, bool sceneView);
     bool registerDBusService(const QString &serviceName);
 
 private:

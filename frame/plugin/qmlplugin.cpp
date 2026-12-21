@@ -13,6 +13,7 @@
 #include "popupwindow.h"
 #include "private/dsqmlglobal_p.h"
 #include "quick/dsquickdrag_p.h"
+#include "serviceitem.h"
 
 #include <qqml.h>
 
@@ -37,6 +38,8 @@ void QmlpluginPlugin::registerTypes(const char *uri)
 
     qmlRegisterAnonymousType<DApplet>(uri, 1);
     qmlRegisterAnonymousType<DAppletService>(uri, 1);
+    qmlRegisterType<DServiceItem>(uri, 1, 0, "ServiceItem");
+    qmlRegisterUncreatableType<DServiceItem>(uri, 1, 0, "Service", "Service Attached");
     qmlRegisterType<DAppletItem>(uri, 1, 0, "AppletItem");
     qmlRegisterUncreatableType<DAppletItem>(uri, 1, 0, "Applet", "Applet Attached");
     qmlRegisterType<DContainmentItem>(uri, 1, 0, "ContainmentItem");

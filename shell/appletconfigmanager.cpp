@@ -25,11 +25,6 @@ AppletConfigManager::AppletConfigManager(QObject *parent)
 {
 }
 
-QStringList AppletConfigManager::disabledPlugins() const
-{
-    return m_disabledPlugins;
-}
-
 bool AppletConfigManager::isAppletEnabled(const QString &pluginId) const
 {
     return !m_disabledPlugins.contains(pluginId);

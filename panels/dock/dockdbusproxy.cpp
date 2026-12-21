@@ -9,8 +9,10 @@
 #include "dockservice.h"
 #include "dockdbusproxy.h"
 
-#include <QObject>
 #include <QJsonObject>
+#include <QObject>
+#include <QQuickWindow>
+#include <pluginloader.h>
 
 #ifdef HAVE_DDE_API_EVENTLOGGER
 #include <dde-api/eventlogger.hpp>
@@ -48,6 +50,14 @@ DockDBusProxy::DockDBusProxy(DockService *service)
     , m_trayApplet(nullptr)
 {
     registerPluginInfoMetaType();
+    connect(
+        service,
+        &DockService::outputsChanged,
+        this,
+        [this] {
+            Q_EMIT frontendChanged(frontendWindowRect());
+        },
+        Qt::QueuedConnection);
     // TODO: DQmlGlobal maybe missing a  signal which named `appletListChanged`?
     QTimer *timer = new QTimer(this);
     timer->setInterval(1000);
@@ -64,8 +74,26 @@ DockDBusProxy::DockDBusProxy(DockService *service)
     timer->start();
 }
 
+DockPanel *DockDBusProxy::compatibilityPanel() const
+{
+    auto root = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
+    if (!root)
+        return nullptr;
+    const auto children = root->applets();
+    for (auto child : children) {
+        if (auto panel = qobject_cast<DockPanel *>(child);
+            panel && panel->compatibility() && panel->dockScreen() && panel->window() && panel->dockScreen() == panel->window()->screen())
+            return panel;
+    }
+    return nullptr;
+}
+
 void DockDBusProxy::observe(DockPanel *panel)
 {
+    connect(panel, &DockPanel::frontendWindowRectChanged, this, [this, panel](const QRect &rect) {
+        if (compatibilityPanel() == panel)
+            Q_EMIT frontendChanged(rect);
+    });
     auto refresh = [this, panel] {
         updateDockPluginsVisible(panel, DockSettings::instance()->pluginsVisible());
     };
@@ -74,7 +102,7 @@ void DockDBusProxy::observe(DockPanel *panel)
     for (auto *item : dockApplets(panel)) {
         connect(item, &DAppletDock::supportedChanged, panel, [this, panel, refresh] {
             refresh();
-            if (m_service->compatibilityPanel() == panel)
+            if (compatibilityPanel() == panel)
                 Q_EMIT pluginsChanged();
         });
     }
@@ -109,9 +137,15 @@ QString DockDBusProxy::getAppID(const QString &desktopfile)
     return desktopfile.mid(desktopfile.lastIndexOf(desktopLeft) + desktopLeft.size(), desktopfile.lastIndexOf(desktopSuffix) - desktopfile.lastIndexOf(desktopLeft) - desktopLeft.size());
 }
 
+QRect DockDBusProxy::windowGeometry() const
+{
+    auto panel = compatibilityPanel();
+    return panel ? panel->geometry() : QRect();
+}
+
 QRect DockDBusProxy::geometry()
 {
-    auto panel = m_service->compatibilityPanel();
+    auto panel = compatibilityPanel();
     return panel ? panel->contentRectOnScreen() : QRect();
 }
 
@@ -135,7 +169,7 @@ void DockDBusProxy::updateDockPluginsVisible(DockPanel *panel, const QVariantMap
 
 QRect DockDBusProxy::frontendWindowRect()
 {
-    auto panel = m_service->compatibilityPanel();
+    auto panel = compatibilityPanel();
     return panel ? panel->frontendWindowRect() : QRect();
 }
 
@@ -161,7 +195,7 @@ void DockDBusProxy::setHideMode(HideMode mode)
 
 HideState DockDBusProxy::hideState()
 {
-    auto panel = m_service->compatibilityPanel();
+    auto panel = compatibilityPanel();
     return panel ? panel->hideState() : Hide;
 }
 
@@ -267,7 +301,7 @@ DockItemInfos DockDBusProxy::plugins()
         QMetaObject::invokeMethod(tray, "dockItemInfos", Qt::DirectConnection, qReturnArg(iteminfos));
     }
 
-    for (auto *dockApplet : dockApplets(m_service->compatibilityPanel())) {
+    for (auto *dockApplet : dockApplets(compatibilityPanel())) {
         if (!dockApplet->isSupported()) {
             continue;
         }
@@ -326,7 +360,7 @@ void DockDBusProxy::callShow()
 
 void DockDBusProxy::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
 {
-    for (auto *dockApplet : dockApplets(m_service->compatibilityPanel())) {
+    for (auto *dockApplet : dockApplets(compatibilityPanel())) {
         const auto info = dockApplet->dockItemInfo();
         if (info.itemKey == itemKey && info.settingKey == settingKey) {
             if (info.visible == visible)

@@ -7,16 +7,14 @@
 #include "dockdaemonadaptor.h"
 #include "dockdbusproxy.h"
 #include "dockfrontadaptor.h"
-#include "legacydockadaptor.h"
-#include "pluginloader.h"
 
 #include <QCursor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QGuiApplication>
-#include <QQuickWindow>
-#include <QtWaylandClient/private/qwaylandscreen_p.h>
+#include <QTimer>
 #include <QUuid>
+#include <QtWaylandClient/private/qwaylandscreen_p.h>
 
 namespace dock {
 
@@ -51,11 +49,10 @@ bool DockService::init()
     refresh();
 
     new DockAdaptor(this);
-    new LegacyDockAdaptor(this);
     m_proxy = new DockDBusProxy(this);
     new DockFrontAdaptor(m_proxy);
     auto daemon = new DockDaemonAdaptor(m_proxy);
-    connect(this, &DockService::frontendChanged, daemon, &DockDaemonAdaptor::FrontendWindowRectChanged);
+    connect(m_proxy, &DockDBusProxy::frontendChanged, daemon, &DockDaemonAdaptor::FrontendWindowRectChanged);
     connect(m_settings, &DockSettings::positionChanged, daemon, &DockDaemonAdaptor::PositionChanged);
     connect(m_settings, &DockSettings::dockSizeChanged, daemon, &DockDaemonAdaptor::WindowSizeEfficientChanged);
     connect(m_settings, &DockSettings::dockSizeChanged, daemon, &DockDaemonAdaptor::WindowSizeFashionChanged);
@@ -115,6 +112,7 @@ void DockService::refresh()
     QMap<QString, QPointer<QScreen>> outputs;
     const auto screens = qGuiApp->screens();
     for (auto screen : screens) {
+        connect(screen, &QScreen::physicalDotsPerInchChanged, this, &DockService::outputScaleChanged, Qt::UniqueConnection);
         connect(screen, &QScreen::geometryChanged, this, &DockService::scheduleRefresh, Qt::UniqueConnection);
         if (QGuiApplication::platformName() == "wayland") {
             auto native = screen->nativeInterface<QNativeInterface::QWaylandScreen>();
@@ -137,7 +135,6 @@ void DockService::refresh()
         primary = outputs.isEmpty() ? nullptr : outputs.first().data();
 
     QList<ds::DAppletData> next;
-    QString compatibilityId;
     const bool all = dockDisplayScope() == 2;
     if (all) {
         m_single.clear();
@@ -149,8 +146,6 @@ void DockService::refresh()
         if (!all && it.value() != m_single)
             continue;
         const QString id = all ? "output/" + it.key() : QStringLiteral("single");
-        if (!all || it.value() == primary)
-            compatibilityId = id;
         next.append(ds::DAppletData(QVariantMap{{"Id", id}, {"PluginId", pluginId()},
                                                 {"OutputId", it.key()}, {"Primary", it.value() == primary}}));
     }
@@ -159,11 +154,21 @@ void DockService::refresh()
     if (!changed && !bindingsChanged)
         return;
     m_targets = next;
-    m_compatibilityId = compatibilityId;
     if (changed)
         Q_EMIT targetsChanged();
     Q_EMIT outputsChanged();
-    Q_EMIT frontendChanged(m_proxy ? m_proxy->frontendWindowRect() : QRect());
+    Q_EMIT outputScaleChanged();
+}
+
+qreal DockService::outputScale() const
+{
+    // Shared buffers must stay sharp on the highest-density active output.
+    qreal scale = 1;
+    for (const auto &target : m_targets) {
+        if (auto screen = screenFor(target.value("OutputId").toString()))
+            scale = qMax(scale, screen->devicePixelRatio());
+    }
+    return scale;
 }
 
 void DockService::follow(QScreen *screen)
@@ -174,35 +179,9 @@ void DockService::follow(QScreen *screen)
     refresh();
 }
 
-DockPanel *DockService::compatibilityPanel() const
-{
-    if (m_compatibilityId.isEmpty())
-        return nullptr;
-    auto root = qobject_cast<ds::DContainment *>(ds::DPluginLoader::instance()->rootApplet());
-    if (!root)
-        return nullptr;
-    const auto children = root->applets();
-    for (auto child : children) {
-        if (auto panel = qobject_cast<DockPanel *>(child); panel && panel->id() == m_compatibilityId
-            && panel->dockScreen() && panel->window() && panel->dockScreen() == panel->window()->screen())
-            return panel;
-    }
-    return nullptr;
-}
-
-void DockService::panelReady(DockPanel *panel)
-{
-    m_proxy->observe(panel);
-    connect(panel, &DockPanel::frontendWindowRectChanged, this, [this, panel](const QRect &rect) {
-        if (compatibilityPanel() == panel)
-            Q_EMIT frontendChanged(rect);
-    });
-}
-
 QRect DockService::geometry() const
 {
-    auto panel = compatibilityPanel();
-    return panel ? panel->geometry() : QRect();
+    return m_proxy->windowGeometry();
 }
 
 void DockService::setPosition(int value)
@@ -227,13 +206,8 @@ void DockService::notifyPolicy()
     if (changed.isEmpty())
         return;
     auto signal = QDBusMessage::createSignal("/org/deepin/ds/Dock", "org.freedesktop.DBus.Properties", "PropertiesChanged");
-    signal << QStringLiteral("org.deepin.ds.Dock") << changed << QStringList();
+    signal << QStringLiteral("org.deepin.dde.Dock1") << changed << QStringList();
     QDBusConnection::sessionBus().send(signal);
-    if (changed.contains("showInPrimary")) {
-        auto legacy = QDBusMessage::createSignal("/org/deepin/ds/Dock", "org.freedesktop.DBus.Properties", "PropertiesChanged");
-        legacy << QStringLiteral("org.deepin.dde.Dock1") << QVariantMap{{"showInPrimary", showInPrimary()}} << QStringList();
-        QDBusConnection::sessionBus().send(legacy);
-    }
 }
 
 }

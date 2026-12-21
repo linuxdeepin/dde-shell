@@ -42,8 +42,7 @@ public:
     void requestClose(const QModelIndex &index, bool force = false) const override;
     void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate = nullptr) const override;
 
-    virtual void
-    requestPreview(QAbstractItemModel *sourceModel, TaskPanel *panel, int32_t previewXoffset, int32_t previewYoffset) = 0;
+    virtual void requestPreview(QAbstractItemModel *sourceModel, DockPanel *panel, int32_t previewXoffset, int32_t previewYoffset) = 0;
 
     void requestWindowsView(const QModelIndexList &indexes) const override;
 

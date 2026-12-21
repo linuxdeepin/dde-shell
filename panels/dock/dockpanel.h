@@ -4,10 +4,9 @@
 
 #pragma once
 
-#include "panel.h"
-#include "taskpanel.h"
-#include "dsglobal.h"
 #include "constants.h"
+#include "dsglobal.h"
+#include "panel.h"
 
 #include <QDBusContext>
 #include <QPointer>
@@ -16,20 +15,13 @@
 namespace dock {
 class DockHelper;
 
-class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext, public TaskPanel
+class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
 {
     Q_OBJECT
-    Q_INTERFACES(dock::TaskPanel)
     Q_PROPERTY(bool localTaskOrder READ localTaskOrder NOTIFY policyChanged FINAL)
     Q_PROPERTY(int popupOffset MEMBER m_popupOffset NOTIFY popupOffsetChanged FINAL)
     Q_PROPERTY(int itemMaxSize MEMBER m_itemMaxSize NOTIFY itemMaxSizeChanged FINAL)
     Q_PROPERTY(qreal iconSize MEMBER m_iconSize NOTIFY iconSizeChanged FINAL)
-    Q_PROPERTY(qreal cornerRadius MEMBER m_cornerRadius NOTIFY cornerRadiusChanged FINAL)
-    Q_PROPERTY(bool dragging MEMBER m_dragging NOTIFY draggingChanged FINAL)
-    Q_PROPERTY(int centerCount MEMBER m_centerCount NOTIFY centerCountChanged FINAL)
-    Q_PROPERTY(qreal centerSpace MEMBER m_centerSpace NOTIFY centerSpaceChanged FINAL)
-    Q_PROPERTY(bool taskOverflowActive MEMBER m_taskOverflowActive NOTIFY taskOverflowActiveChanged FINAL)
-    Q_PROPERTY(bool traySizeAnimationRunning MEMBER m_traySizeAnimationRunning NOTIFY traySizeAnimationRunningChanged FINAL)
     Q_PROPERTY(int dockDisplayScope READ dockDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(int appDisplayScope READ appDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool showTray READ showTray NOTIFY policyChanged FINAL)
@@ -127,15 +119,20 @@ public:
 
     Q_INVOKABLE void openDockSettings();
 
-    // All dock applets share the panel's Wayland tooltip/preview context.
-    Policy taskPolicy() const override;
+    struct TaskPolicy {
+        bool showAll;
+        bool includePinned;
+        bool includeGroupMembers;
+        bool localOrder;
+        bool writeSharedOrder;
+    };
+    TaskPolicy taskPolicy() const;
     bool localTaskOrder() const { return taskPolicy().localOrder; }
-    QString taskOrderKey() const override;
-    bool containsOutput(const QScreen *output) const override;
-    bool acceptsIconGeometry(const QScreen *output) const override;
-    QWindow *taskAnchor() const override;
-    QObject *dockPreviewContext() override;
-    uint previewDirection() const override;
+    QString taskOrderKey() const;
+    bool containsOutput(const QScreen *output) const;
+    bool acceptsIconGeometry(const QScreen *output) const;
+    QWindow *taskAnchor() const;
+    QObject *dockPreviewContext();
 
     Q_INVOKABLE void notifyDockPositionChanged(int offsetX, int offsetY);
     
@@ -182,18 +179,10 @@ private Q_SLOTS:
 Q_SIGNALS:
     void policyChanged();
     void viewDeactivated();
-    void popupCreated(QObject *popup);
-    void popupClosed();
     void popupOffsetChanged();
     void centerLayoutChanged();
     void itemMaxSizeChanged();
     void iconSizeChanged();
-    void cornerRadiusChanged();
-    void draggingChanged();
-    void centerCountChanged();
-    void centerSpaceChanged();
-    void taskOverflowActiveChanged();
-    void traySizeAnimationRunningChanged();
     void geometryChanged(QRect geometry);
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
@@ -232,13 +221,7 @@ private:
 
     int m_popupOffset {};
     int m_itemMaxSize {};
-    qreal m_iconSize {};
-    qreal m_cornerRadius {};
-    bool m_dragging {};
-    int m_centerCount {};
-    qreal m_centerSpace {};
-    bool m_taskOverflowActive {};
-    bool m_traySizeAnimationRunning {};
+    qreal m_iconSize{};
     bool m_spotlightTracking = false;
     bool m_containsMouse = false;
     QPointF m_cursorPosition;

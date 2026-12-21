@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "taskpanel.h"
+#include "appletmanager.h"
 #include "containment.h"
+#include "dockpanel.h"
 #include "pluginloader.h"
 
 #include <QDBusConnection>
@@ -25,7 +26,7 @@ private Q_SLOTS:
         QVERIFY(root);
         const ds::DAppletData dock(QStringLiteral("org.deepin.ds.dock"));
         auto cleanup = qScopeGuard([&] { loader->destroy(); });
-        QCOMPARE(loader->reconcile(root, dock).size(), 1);
+        QCOMPARE(ds::DAppletManager::reconcile(root, dock).size(), 1);
         auto service = loader->service(dock.pluginId());
         QVERIFY(service);
         QVERIFY(service->rootObject());
@@ -35,7 +36,7 @@ private Q_SLOTS:
 #ifdef TRAY_PACKAGE
         const ds::DAppletData tray(QStringLiteral("org.deepin.ds.dock.tray"));
         auto singlePanel = qobject_cast<ds::DContainment *>(root->applet("single"));
-        QCOMPARE(loader->reconcile(singlePanel, tray).size(), 1);
+        QCOMPARE(ds::DAppletManager::reconcile(singlePanel, tray).size(), 1);
         auto trayService = loader->service(tray.pluginId());
         QVERIFY(trayService && trayService->rootObject());
         QTRY_VERIFY(trayService->property("orderModel").value<QObject *>());
@@ -45,18 +46,27 @@ private Q_SLOTS:
                                                       "org.freedesktop.DBus.Introspectable", "Introspect");
         QDBusReply<QString> reply = bus.call(request);
         QVERIFY(reply.isValid());
-        QVERIFY(reply.value().contains("interface name=\"org.deepin.ds.Dock\""));
+        QVERIFY(!reply.value().contains("interface name=\"org.deepin.ds.Dock\""));
         QVERIFY(reply.value().contains("interface name=\"org.deepin.dde.Dock1\""));
         QCOMPARE(service->targets().size(), 1);
         QCOMPARE(service->targets().first().id(), QStringLiteral("single"));
         QSignalSpy changes(service, &ds::DAppletService::targetsChanged);
-        QVERIFY(service->setProperty("dockDisplayScope", 2));
+        auto set = QDBusMessage::createMethodCall("org.deepin.ds.Dock", "/org/deepin/ds/Dock", "org.freedesktop.DBus.Properties", "Set");
+        set << QStringLiteral("org.deepin.dde.Dock1") << QStringLiteral("dockDisplayScope") << QVariant::fromValue(QDBusVariant(2));
+        QDBusReply<void> written = bus.call(set);
+        QVERIFY2(written.isValid(), qPrintable(written.error().message()));
+        auto get = QDBusMessage::createMethodCall("org.deepin.ds.Dock", "/org/deepin/ds/Dock", "org.freedesktop.DBus.Properties", "GetAll");
+        get << QStringLiteral("org.deepin.dde.Dock1");
+        QDBusReply<QVariantMap> policy = bus.call(get);
+        QVERIFY2(policy.isValid(), qPrintable(policy.error().message()));
+        QCOMPARE(policy.value().value("dockDisplayScope").toInt(), 2);
+        QVERIFY(policy.value().contains("showInPrimary"));
         QTRY_COMPARE(service->targets().size(), 2);
-        QCOMPARE(loader->reconcile(root, dock).size(), 2);
+        QCOMPARE(ds::DAppletManager::reconcile(root, dock).size(), 2);
         QCOMPARE(root->applets().size(), 2);
 #ifdef TRAY_PACKAGE
         for (auto panel : root->applets()) {
-            QCOMPARE(loader->reconcile(qobject_cast<ds::DContainment *>(panel), tray).size(), 1);
+            QCOMPARE(ds::DAppletManager::reconcile(qobject_cast<ds::DContainment *>(panel), tray).size(), 1);
             QCOMPARE(loader->service(tray.pluginId()), trayService);
         }
 #endif
@@ -67,7 +77,7 @@ private Q_SLOTS:
         for (int scope : {1, 2, 0}) {
             QVERIFY(service->setProperty("appDisplayScope", scope));
             for (const auto &target : targets) {
-                auto panel = qobject_cast<dock::TaskPanel *>(root->applet(target.id()));
+                auto panel = qobject_cast<dock::DockPanel *>(root->applet(target.id()));
                 QVERIFY(panel);
                 const bool primary = target.value("Primary").toBool();
                 const auto policy = panel->taskPolicy();
@@ -87,7 +97,7 @@ private Q_SLOTS:
         // the old boolean already reads false.
         service->setProperty("showInPrimary", false);
         QTRY_COMPARE(service->targets().size(), 1);
-        QCOMPARE(loader->reconcile(root, dock).size(), 1);
+        QCOMPARE(ds::DAppletManager::reconcile(root, dock).size(), 1);
         auto single = root->applet("single");
         QVERIFY(single);
         QCOMPARE(service->property("dockDisplayScope").toInt(), 1);
@@ -95,20 +105,20 @@ private Q_SLOTS:
         service->setProperty("showInPrimary", true);
         QTRY_COMPARE(service->property("dockDisplayScope").toInt(), 0);
         QTRY_VERIFY(service->targets().first().value("Primary").toBool());
-        QVERIFY(loader->reconcile(root, dock).isEmpty());
+        QVERIFY(ds::DAppletManager::reconcile(root, dock).isEmpty());
         QCOMPARE(root->applet("single"), single);
 
         for (int i = 0; i < 100; ++i) {
             service->setProperty("dockDisplayScope", 2);
             QTRY_COMPARE(service->targets().size(), 2);
-            loader->reconcile(root, dock);
+            ds::DAppletManager::reconcile(root, dock);
             const auto panels = root->applets();
             QCOMPARE(panels.size(), 2);
-            QVERIFY(loader->reconcile(root, dock).isEmpty());
+            QVERIFY(ds::DAppletManager::reconcile(root, dock).isEmpty());
             QCOMPARE(root->applets(), panels);
             service->setProperty("dockDisplayScope", i % 2);
             QTRY_COMPARE(service->targets().size(), 1);
-            loader->reconcile(root, dock);
+            ds::DAppletManager::reconcile(root, dock);
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             QCOMPARE(root->applets().size(), 1);
             QCOMPARE(loader->service(dock.pluginId()), service);

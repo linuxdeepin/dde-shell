@@ -52,14 +52,14 @@ AppletItem {
     }
 
     readonly property int nextAppletSpacing: 6
-    property bool useColumnLayout: (Panel.position % 2 !== 0)
+    property bool useColumnLayout: Panel.rootObject.positionForAnimation % 2
     property int dockOrder: 25
 
-    implicitWidth: useColumnLayout ? Panel.dockSize : trayContainter.implicitWidth + nextAppletSpacing
-    implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.dockSize
+    implicitWidth: useColumnLayout ? Panel.rootObject.dockSize : trayContainter.implicitWidth + nextAppletSpacing
+    implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.rootObject.dockSize
 
     Binding {
-        target: Panel
+        target: Panel.rootObject
         property: "traySizeAnimationRunning"
         value: trayContainter.sizeAnimationRunning
     }
@@ -174,7 +174,7 @@ AppletItem {
         isHorizontal: !tray.useColumnLayout
         model: Panel.showTray ? DDT.TraySortOrderModel : compactTray
         collapsed: DDT.TraySortOrderModel.collapsed
-        trayHeight: Panel.dockSize
+        trayHeight: Panel.rootObject.dockSize
         surfaceAcceptor: isTrayPluginPopup
         color: "transparent"
         Component.onCompleted: {

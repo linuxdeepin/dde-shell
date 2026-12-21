@@ -17,8 +17,8 @@ AppletItem {
     property int dockOrder: 30
     property bool shouldVisible: Applet.visible && !fashionMode
     visible: shouldVisible
-    implicitWidth: shouldVisible ? (useColumnLayout ? Panel.dockSize : showDesktopWidth) : 0
-    implicitHeight: shouldVisible ? (useColumnLayout ? showDesktopWidth : Panel.dockSize) : 0
+    implicitWidth: shouldVisible ? (useColumnLayout ? Panel.rootObject.dockSize : showDesktopWidth) : 0
+    implicitHeight: shouldVisible ? (useColumnLayout ? showDesktopWidth : Panel.rootObject.dockSize) : 0
 
     PanelToolTip {
         Accessible.role: Accessible.ToolTip

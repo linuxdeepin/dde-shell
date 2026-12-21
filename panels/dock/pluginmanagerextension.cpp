@@ -891,19 +891,21 @@ void PluginManager::plugin_manager_v1_move_xembed_window(Resource *resource, uin
     double dy = pluginSurface->itemPosition().y();
     
     // Store pending callback for later response (supports concurrent requests)
-    m_pendingXEmbedCallbacks[xembed_winid] = {callback, resource->handle};
-    
+    m_pendingXEmbedCallbacks[xembed_winid] = {pluginSurface->panelWindow(), callback, resource->handle};
+
     // Emit signal with position info and anchor window for QML to handle
     Q_EMIT moveXEmbedWindowRequested(xembed_winid, plugin_id, item_key, dx, dy, pluginSurface->anchorWindow(), pluginSurface->panelWindow());
 }
 
-void PluginManager::notifyXEmbedWindowMoveResult(uint32_t wid, bool success)
+void PluginManager::notifyXEmbedWindowMoveResult(uint32_t wid, bool success, QQuickWindow *panel)
 {
     if (!m_pendingXEmbedCallbacks.contains(wid)) {
         qWarning() << "notifyXEmbedWindowMoveResult: no pending callback for wid" << wid;
         return;
     }
-    
+
+    if (m_pendingXEmbedCallbacks.value(wid).panel != panel)
+        return;
     PendingXEmbedCallback pending = m_pendingXEmbedCallbacks.take(wid);
     
     // Get client from stored resource (safe during request handling)
@@ -1027,6 +1029,19 @@ uint32_t PluginManager::nextSerial()
     } while (!m_serial || std::any_of(m_pluginSurfaces.begin(), m_pluginSurfaces.end(),
                                       [this](auto surface) { return surface->inputSerial() == m_serial; }));
     return m_serial;
+}
+
+void PluginManager::cancelPanelInput(QQuickWindow *panel)
+{
+    for (auto surface : std::as_const(m_pluginSurfaces)) {
+        if (surface->panelWindow() == panel)
+            surface->cancelInput();
+    }
+    // The retiring output can no longer acknowledge a native move.
+    for (auto wid : m_pendingXEmbedCallbacks.keys()) {
+        if (m_pendingXEmbedCallbacks.value(wid).panel == panel)
+            notifyXEmbedWindowMoveResult(wid, false, panel);
+    }
 }
 
 void PluginManager::cancelQuickInput(QQuickWindow *panel)

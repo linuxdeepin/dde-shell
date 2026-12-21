@@ -26,7 +26,6 @@ file(
     dockservice.h
     dockservice.cpp
     dockpanel.h
-    taskpanel.h
     docksettings.cpp
     docksettings.h
     dockhelper.h
@@ -51,15 +50,6 @@ qt_add_dbus_adaptor(dock_panel_sources
     DockDaemonAdaptor
 )
 
-# Older clients use the original adaptor interface on /org/deepin/ds/Dock.
-qt_add_dbus_adaptor(dock_panel_sources
-    ${CMAKE_CURRENT_SOURCE_DIR}/api/old/org.deepin.ds.dock.xml
-    dockservice.h
-    dock::DockService
-    legacydockadaptor
-    LegacyDockAdaptor
-)
-
 # dock dbus api
 qt_add_dbus_adaptor(dock_panel_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/api/dbus/org.deepin.ds.dock.xml
@@ -82,6 +72,7 @@ qt_generate_wayland_protocol_client_sources(dockpanel
         ${TREELAND_PROTOCOLS_DATA_DIR}/treeland-region-watch-unstable-v1.xml
 )
 
+target_include_directories(dockpanel PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(dockpanel PRIVATE
     PkgConfig::WaylandClient
     Qt${QT_VERSION_MAJOR}::WaylandClient
