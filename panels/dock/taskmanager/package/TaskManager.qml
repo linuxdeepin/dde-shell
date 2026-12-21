@@ -397,7 +397,8 @@ ContainmentItem {
                 for (let i = 0; i < visualModel.items.count; i++) {
                     appIds.push(visualModel.items.get(i).model.itemId)
                 }
-                taskmanager.Applet.saveDockElementsOrder(appIds)
+                // Reordering shared groups can destroy the drag source during onDropped.
+                Qt.callLater(taskmanager.Applet.saveDockElementsOrder, appIds)
             }
 
             function moveApp(appId, winId, targetIndex) {
