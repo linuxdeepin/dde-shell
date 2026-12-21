@@ -55,7 +55,6 @@ private Q_SLOTS:
 
     void handleForeignToplevelHandleAdded();
     void handleForeignToplevelHandleRemoved();
-    void updateFullscreenState();
 
 private:
     void ensureDockPreviewContext(ds::DPanel *panel);
@@ -64,6 +63,5 @@ private:
     QPointer<QObject> m_dockPreview;
     QHash<ulong, QSharedPointer<TreeLandWindow>> m_windows;
     QScopedPointer<ForeignToplevelManager> m_foreignToplevelManager;
-    bool m_fullscreenState;
 };
 }

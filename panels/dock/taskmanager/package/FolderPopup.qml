@@ -33,17 +33,20 @@ PanelPopup {
     readonly property real rowSpacing: 18
     readonly property real cellWidth: hoverWidth + columnSpacing
     readonly property real cellHeight: hoverHeight + rowSpacing
+    readonly property var screen: Panel.rootObject.screen
+    // desktopAvailableWidth/Height describe the virtual desktop, not the
+    // current monitor. Use its work area, including offsets from other panels.
     readonly property rect workArea: DockPanelPositioner.availableGeometry
-    readonly property real screenWidth: workArea.width
-    readonly property real screenHeight: workArea.height
-    readonly property real screenX: workArea.x
-    readonly property real screenY: workArea.y
+    readonly property real screenWidth: workArea.width > 0 ? workArea.width : (screen ? screen.width : 1920)
+    readonly property real screenHeight: workArea.height > 0 ? workArea.height : (screen ? screen.height : 1080)
+    readonly property real screenX: workArea.width > 0 ? workArea.x : (screen ? screen.virtualX : 0)
+    readonly property real screenY: workArea.height > 0 ? workArea.y : (screen ? screen.virtualY : 0)
     readonly property bool verticalDock: Panel.position === Dock.Left || Panel.position === Dock.Right
     // Width follows the actual column count so a sparse folder does not
     // occupy a full four-cell width.
     readonly property real minimumWidth: 0
-    readonly property real maximumWidth: screenWidth - (verticalDock ? Panel.geometry.width + 30 : 20)
-    readonly property real maximumHeight: screenHeight - (verticalDock ? 20 : Panel.geometry.height + 30)
+    readonly property real maximumWidth: screenWidth - (verticalDock ? Panel.rootObject.width + 30 : 20)
+    readonly property real maximumHeight: screenHeight - (verticalDock ? 20 : Panel.rootObject.height + 30)
     width: hasProviderContent
             ? Math.max(1, Math.min(maximumWidth, contentLoader.item ? contentLoader.item.implicitWidth : 320))
             : Math.min(Math.max(minimumWidth, columns * cellWidth + 24), maximumWidth)

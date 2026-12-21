@@ -104,8 +104,11 @@ Item {
 
     // Monitor Panel position changes to update icon geometry
     Connections {
-        target: Panel
-        function onGeometryChanged() {
+        target: Panel.rootObject
+        function onXChanged() {
+            updateWindowIconGeometryTimer.start()
+        }
+        function onYChanged() {
             updateWindowIconGeometryTimer.start()
         }
     }

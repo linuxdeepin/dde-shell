@@ -11,7 +11,6 @@
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
 #include "x11dockhelper.h"
-#include <QDBusConnection>
 
 #include <DGuiApplicationHelper>
 #include <QEnterEvent>
@@ -145,11 +144,7 @@ bool DockPanel::init()
     connect(SETTINGS, &DockSettings::indicatorStyleChanged, this, &DockPanel::indicatorStyleChanged);
     connect(SETTINGS, &DockSettings::lockedChanged, this, &DockPanel::lockedChanged);
     connect(SETTINGS, &DockSettings::contextMenuEnabledChanged, this, &DockPanel::contextMenuEnabledChanged);
-    connect(SETTINGS, &DockSettings::fashionModeEnabledChanged, this, [this](bool enabled){
-        // 开关被关掉时，正处于时尚模式的任务栏要回退成居中模式
-        if (!enabled && SETTINGS->itemAlignment() == ItemAlignment::FashionAlignment) {
-            SETTINGS->setItemAlignment(ItemAlignment::CenterAlignment);
-        }
+    connect(SETTINGS, &DockSettings::fashionModeEnabledChanged, this, [this](bool enabled) {
         Q_EMIT fashionModeEnabledChanged(enabled);
         if (!enabled)
             Q_EMIT requestClosePopup();
@@ -373,16 +368,6 @@ HideState DockPanel::hideState()
     }
 
     return m_hideState;
-}
-
-void DockPanel::ReloadPlugins()
-{
-// TODO: implement this function
-}
-
-void DockPanel::callShow()
-{
-// TODO: implement this function
 }
 
 bool DockPanel::debugMode() const

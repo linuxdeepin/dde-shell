@@ -8,20 +8,15 @@
 #include "dsglobal.h"
 #include "panel.h"
 
-#include <QDBusContext>
 #include <QPointer>
 #include <QPointF>
 
 namespace dock {
 class DockHelper;
 
-class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
+class DockPanel : public DS_NAMESPACE::DPanel
 {
     Q_OBJECT
-    Q_PROPERTY(bool localTaskOrder READ localTaskOrder NOTIFY policyChanged FINAL)
-    Q_PROPERTY(int popupOffset MEMBER m_popupOffset NOTIFY popupOffsetChanged FINAL)
-    Q_PROPERTY(int itemMaxSize MEMBER m_itemMaxSize NOTIFY itemMaxSizeChanged FINAL)
-    Q_PROPERTY(qreal iconSize MEMBER m_iconSize NOTIFY iconSizeChanged FINAL)
     Q_PROPERTY(int dockDisplayScope READ dockDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(int appDisplayScope READ appDisplayScope NOTIFY policyChanged FINAL)
     Q_PROPERTY(bool showTray READ showTray NOTIFY policyChanged FINAL)
@@ -73,10 +68,6 @@ public:
     bool compatibility() const;
     void followScreen(QScreen *screen);
 
-
-    void ReloadPlugins();
-    void callShow();
-
     QRect geometry();
     QRect contentRectInWindow();
     QRect contentRectOnScreen();
@@ -119,10 +110,6 @@ public:
 
     Q_INVOKABLE void openDockSettings();
 
-    bool localTaskOrder() const
-    {
-        return appDisplayScope() == 2;
-    }
     Q_INVOKABLE QObject *dockPreviewContext();
 
     Q_INVOKABLE void notifyDockPositionChanged(int offsetX, int offsetY);
@@ -169,11 +156,6 @@ private Q_SLOTS:
 
 Q_SIGNALS:
     void policyChanged();
-    void viewDeactivated();
-    void popupOffsetChanged();
-    void centerLayoutChanged();
-    void itemMaxSizeChanged();
-    void iconSizeChanged();
     void geometryChanged(QRect geometry);
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
@@ -210,9 +192,6 @@ private:
     void setContainsMouse(bool containsMouse);
     void setCursorPosition(const QPointF &cursorPosition);
 
-    int m_popupOffset {};
-    int m_itemMaxSize {};
-    qreal m_iconSize{};
     bool m_spotlightTracking = false;
     bool m_containsMouse = false;
     QPointF m_cursorPosition;

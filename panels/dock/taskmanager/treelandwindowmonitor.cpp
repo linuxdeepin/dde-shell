@@ -32,8 +32,7 @@ void ForeignToplevelManager::treeland_foreign_toplevel_manager_v3_toplevel(struc
 }
 
 TreeLandWindowMonitor::TreeLandWindowMonitor(QObject *parent)
-    :AbstractWindowMonitor(parent)
-    , m_fullscreenState(false)
+    : AbstractWindowMonitor(parent)
 {
 }
 
@@ -64,7 +63,6 @@ void TreeLandWindowMonitor::clear()
     clearTrackedWindows();
     m_windows.clear();
     releaseDockPreviewContext();
-    updateFullscreenState();
 }
 
 QPointer<AbstractWindow> TreeLandWindowMonitor::getWindowByWindowId(ulong windowId)
@@ -160,8 +158,6 @@ void TreeLandWindowMonitor::handleForeignToplevelHandleAdded()
         m_windows.insert(id, window);
     }
 
-    connect(window.data(), &AbstractWindow::stateChanged, this, &TreeLandWindowMonitor::updateFullscreenState, Qt::UniqueConnection);
-
     window->setForeignToplevelHandle(handle);
 
     if (window->isReady()) {
@@ -183,25 +179,6 @@ void TreeLandWindowMonitor::handleForeignToplevelHandleRemoved()
     if (window) {
         destroyWindow(window.get());
         m_windows.remove(id);
-        updateFullscreenState();
-    }
-}
-
-void TreeLandWindowMonitor::updateFullscreenState()
-{
-    for (auto window : std::as_const(m_windows)) {
-        if (window && window->isFullscreen() && !window->isMinimized()) {
-            if (!m_fullscreenState) {
-                m_fullscreenState = true;
-                emit windowFullscreenChanged(true);
-            }
-            return;
-        }
-    }
-
-    if (m_fullscreenState) {
-        m_fullscreenState = false;
-        emit windowFullscreenChanged(false);
     }
 }
 }

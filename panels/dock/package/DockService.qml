@@ -50,11 +50,12 @@ ServiceItem {
     }
 
     function releaseQuickPanel(window) {
-        pluginManager?.cancelQuickInput(window)
-        if (quickPanelOwner === window) {
-            returnToQuickHome(window, quickEmbed)
-            quickPanelOwner = null
+        if (quickPanelOwner !== window) {
+            pluginManager?.cancelQuickInput(window)
+            return
         }
+        returnToQuickHome(window, quickEmbed)
+        quickPanelOwner = null
     }
 
     function sendRightClickForSurface() {
@@ -104,13 +105,6 @@ ServiceItem {
         if (ret === null) ret = findSurfaceFromModel(fixedPluginSurfaces, surfaceId)
         if (ret === null) ret = findSurfaceFromModel(cardPluginSurfaces, surfaceId)
         return ret
-    }
-
-    function closeShellSurface(shellSurface)
-    {
-        if (shellSurface) {
-            shellSurface.close()
-        }
     }
 
     function updatePopupMinHeight(height)

@@ -149,6 +149,7 @@ Window {
 
     property int dockPartSpacing: centerAligned ? appAreaSideSpacing : gridLayout.columnSpacing
     signal pressedAndDragging(bool isDragging)
+    signal dockCenterPartPosChanged()
     signal viewDeactivated()
 
     property int dockSize: Applet.dockSize
@@ -773,13 +774,13 @@ Window {
 
             Item {  
                 id: dockCenterPart
-                onXChanged: Panel.centerLayoutChanged()
-                onYChanged: Panel.centerLayoutChanged()
+                onXChanged: dock.dockCenterPartPosChanged()
+                onYChanged: dock.dockCenterPartPosChanged()
                 transform: Translate {
                     // Compensate for the moving window origin so expansion
                     // alone does not move the icons before their animation starts.
                     x: modeTransition.iconTranslationX
-                    onXChanged: Panel.centerLayoutChanged()
+                    onXChanged: dock.dockCenterPartPosChanged()
                 }
                 implicitWidth: centerLoader.implicitWidth
                 implicitHeight: centerLoader.implicitHeight
@@ -1161,20 +1162,13 @@ Window {
         }
     }
 
-    onViewDeactivated: dockPanel.viewDeactivated()
     // LayerShell already accounts for reserved space on Wayland.
-    Binding {
-        target: dock.dockPanel
-        property: "popupOffset"
-        value: {
-            const thickness = dock.useColumnLayout ? dock.width : dock.height
-            const margin = dock.DLayerShellWindow.topMargin + dock.DLayerShellWindow.bottomMargin
-            const reserved = Qt.platform.pluginName.startsWith("wayland") ? dock.DLayerShellWindow.exclusionZone : 0
-            return Math.max(0, thickness + margin - reserved)
-        }
+    readonly property int popupOffset: {
+        const thickness = dock.useColumnLayout ? dock.width : dock.height
+        const margin = dock.DLayerShellWindow.topMargin + dock.DLayerShellWindow.bottomMargin
+        const reserved = Qt.platform.pluginName.startsWith("wayland") ? dock.DLayerShellWindow.exclusionZone : 0
+        return Math.max(0, thickness + margin - reserved)
     }
-    Binding { target: dock.dockPanel; property: "itemMaxSize"; value: dock.dockItemMaxSize }
-    Binding { target: dock.dockPanel; property: "iconSize"; value: dock.dockItemIconSize }
 
     WC.WaylandOutput {
         compositor: Service.rootObject.compositor
@@ -1200,7 +1194,6 @@ Window {
         sizeFollowsWindow: false
     }
 
-    readonly property var dockPanel: Panel
     signal popupCreated(var popup)
     signal popupClosed()
     property bool retiring: false

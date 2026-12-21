@@ -77,7 +77,7 @@ Item {
         function closeShellSurface()
         {
             if (surface && shellSurface) {
-                Panel.service.rootObject.closeShellSurface(shellSurface)
+                shellSurface.close()
             }
         }
 

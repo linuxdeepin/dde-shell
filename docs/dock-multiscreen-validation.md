@@ -17,7 +17,7 @@
 
 本轮入口适配范围为 dde-shell 内置插件和 dde-launchpad。外部项目的入口及此前已有的压测问题不在验收范围内。
 
-- 入口直接读取 Panel.itemMaxSize、Panel.iconSize 和 Panel.geometry，并监听本面板的弹窗事件。托盘通过 DockService.qml 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
+- 入口通过 `Panel.rootObject` 读取 `dockItemMaxSize`、`dockItemIconSize` 和窗口尺寸，并监听本面板的弹窗事件。托盘通过 DockService.qml 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
 - 任务管理器通过 DPanel 读取面板属性并监听 policyChanged 信号，自行处理窗口筛选和排序。平台后端使用面板窗口作为预览锚点。任务项只提交模型索引和偏移。
 - 每屏的 `launcheritem.qml` 独立持有窗口模式和全屏模式的原生窗口。点击只调用本地 `toggleLauncher()`。C++ LauncherService 共享应用模型、D-Bus 和 `activePanelId`。快捷键和 D-Bus 唤起沿用最近的面板 ID，首次或面板移除后由 `Panel.compatibility` 指定的入口响应。注销后忽略旧点击。
 
@@ -41,7 +41,7 @@ AppletItem {
         DLayerShellWindow.scope: "example/panel-popup"
         DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityOnDemand
         DLayerShellWindow.anchors: DLayerShellWindow.AnchorBottom
-        DLayerShellWindow.bottomMargin: Panel.popupOffset + 10
+        DLayerShellWindow.bottomMargin: Panel.rootObject.popupOffset + 10
     }
     TapHandler {
         onTapped: popup.visible = !popup.visible
@@ -50,7 +50,7 @@ AppletItem {
 ```
 
 - 默认的 ScreenFromQWindow 策略从窗口取输出。Wayland 在目标输出变化时调度 LayerSurface 重建。X11 使用已有的 LayerShell 模拟层换算窗口几何。
-- 启动器的窗口模式和全屏模式直接绑定 `screen: Panel.rootObject.screen`。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
+- 启动器的窗口模式和全屏模式直接绑定 `screen: Panel.rootObject.screen`。显示或布局变化时把图标映射为面板内坐标，沿停靠边加上面板居中偏移，并把位置限制在屏幕内。垂直于停靠边的 `Panel.rootObject.popupOffset` 包含任务栏厚度与浮动边距，Wayland 下扣除合成器已预留的空间。全屏窗口保持四边锚定和原有排他区配置。
 - 托盘的 PanelPopup、PanelMenu 和 PanelToolTip 沿用 DPanel 附属窗口及 transientParent 机制。
 
 ### 两种 QML 入口
@@ -67,7 +67,7 @@ AppletItem {
 }
 ```
 
-`ServiceUrl` 可选，使用相对插件目录的本地路径。加载器为每个插件准备一个服务。在 C++ 的 load 和 init 成功后、对外发布前，同步创建服务 QML 根对象。ServiceItem 提供 Service 附加属性，服务和实例均从各自的 QML 上下文读取共享服务。加载失败时撤销服务初始化。实例通过 `Service.rootObject` 访问共享 QML。服务首次创建后可跨越实例数为零的时段。服务退出时先销毁 QML 根对象，再执行 C++ 的 destroy。
+`ServiceUrl` 可选，使用相对插件目录的本地路径。加载器为每个插件准备一个服务。在 C++ 的 load 和 init 成功后、对外发布前，同步创建服务 QML 根对象。ServiceItem 提供 Service 附加属性，服务和实例均从各自的 QML 上下文读取共享服务。加载失败时撤销服务初始化。实例通过 `Service.rootObject` 访问共享 QML。声明 `Parent` 的插件先加载父服务，托盘通过 `Service.parentService.rootObject` 访问 Dock 的共享 QML。没有声明父插件时，`parentService` 为空。服务首次创建后可跨越实例数为零的时段。服务退出时先销毁 QML 根对象，再执行 C++ 的 destroy。
 
 | 模块 | 共享职责 | 每块屏幕的职责 |
 | --- | --- | --- |
