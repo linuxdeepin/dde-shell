@@ -17,7 +17,7 @@
     <name>ActionToggleQuickSettingsDelegate</name>
     <message>
         <source>Quick actions</source>
-        <translation type="unfinished"/>
+        <translation>Ações rápidas</translation>
     </message>
 </context>
 <context>
