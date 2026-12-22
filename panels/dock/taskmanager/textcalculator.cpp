@@ -217,28 +217,6 @@ qreal TextCalculator::calculateBaselineWidth(int charCount) const
     return width;
 }
 
-qreal TextCalculator::calculateElidedTextWidth(const QString &text, qreal maxWidth) const
-{
-    if (text.isEmpty()) {
-        return 0.0;
-    }
-
-    QFontMetricsF fontMetrics(m_font);
-    QString visibleText = text;
-
-    while (!visibleText.isEmpty() &&
-        fontMetrics.horizontalAdvance(visibleText) > maxWidth)
-    {
-        visibleText.chop(1);
-    }
-
-    if (visibleText.isEmpty()) {
-        return 0.0;
-    }
-
-    return fontMetrics.horizontalAdvance(visibleText);
-}
-
 QStringList TextCalculator::getApplicationTitles() const
 {
     QStringList titles;
@@ -287,6 +265,12 @@ void TextCalculator::calculateOptimalTextWidth()
         return;
     }
 
+    QFontMetricsF fontMetrics(m_font);
+    QList<qreal> titleWidths;
+    titleWidths.reserve(appCount);
+    for (const QString &title : titles)
+        titleWidths.append(title.isEmpty() ? 0.0 : fontMetrics.horizontalAdvance(title));
+
     qreal newOptimalWidth = 0.0;
     qreal newTotalWidth = 0.0;
     int charCount = 7; // Maximum character count limit
@@ -294,25 +278,20 @@ void TextCalculator::calculateOptimalTextWidth()
     // Iterate from 7 characters to 2 characters, finding the optimal solution
     for (; charCount >= 2; --charCount) {
         // 1. Calculate baseline width (based on character count)
-        qreal baselineWidth = calculateBaselineWidth(charCount);
+        const qreal baselineWidth = calculateBaselineWidth(charCount);
 
-        // 2. Calculate total width for each app item: icon + padding + text
+        // 2. Keep the fit consistent with the rendered items: an elided item
+        // occupies baselineWidth, so its title content must not influence the
+        // selected character count.
         qreal totalRequiredWidth = 0.0;
 
-        for (int i = 0; i < titles.size(); ++i) {
-            const QString &title = titles[i];
-            // Base width for each app item = icon width
-            qreal itemWidth = m_iconSize;
-
-            qreal textWidth = calculateElidedTextWidth(title, baselineWidth);
-            // Only add spacing between icon and text when text is present
-            if (textWidth > 0.0) {
-                itemWidth = m_iconSize + m_itemPadding + textWidth;
+        for (int i = 0; i < appCount; ++i) {
+            if (titles.at(i).isEmpty()) {
+                // Titles that are empty (pinned apps without windows) stay icon-only.
+                totalRequiredWidth += m_cellSize;
             } else {
-                itemWidth = m_cellSize;
+                totalRequiredWidth += m_iconSize + m_itemPadding + qMin(titleWidths.at(i), baselineWidth);
             }
-
-            totalRequiredWidth += itemWidth;
         }
 
         // 3. Add spacing between apps
