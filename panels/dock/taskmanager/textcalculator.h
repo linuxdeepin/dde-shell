@@ -170,7 +170,6 @@ private:
     void resetCalculatedWidths();
 
     qreal calculateBaselineWidth(int charCount) const;
-    qreal calculateElidedTextWidth(const QString &text, qreal maxWidth) const;
     QStringList getApplicationTitles() const;
 
     bool complete = false;
