@@ -96,6 +96,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Disable display scaling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Uninstall</source>
         <translation type="unfinished"></translation>
     </message>
