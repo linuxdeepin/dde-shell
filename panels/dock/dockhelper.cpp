@@ -142,6 +142,13 @@ bool DockHelper::eventFilter(QObject *watched, QEvent *event)
 
 bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
 {
+    // Do not show wake-up area when a window is fullscreened.
+    // The dock is intentionally hidden in fullscreen mode (KeepShowing),
+    // and the wake-up area should not be active to prevent triggering
+    // the dock to show when the mouse enters the screen edge.
+    if (currentActiveWindowFullscreened())
+        return false;
+
     auto isDockAllowedShownOnThisScreen = [this, screen]() -> bool {
         return (parent()->showInPrimary() && screen == qApp->primaryScreen()) || !parent()->showInPrimary();
     };
@@ -156,6 +163,12 @@ bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
 void DockHelper::enterScreen(QScreen *screen)
 {
     if (!screen)
+        return;
+
+    // Do not show the dock when a window is fullscreened.
+    // This prevents the wake-up area from triggering the dock to
+    // appear when the mouse enters the screen edge during fullscreen.
+    if (currentActiveWindowFullscreened())
         return;
 
     auto nowScreen = parent()->dockScreen();
