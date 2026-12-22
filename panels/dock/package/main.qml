@@ -904,12 +904,33 @@ Window {
         // this used for blocking MouseEvent sent to bottom MouseArea
         onClicked: {}
 
+        // Hiding the focused launcher on X11 can cancel MouseArea's exclusive
+        // grab. Its passive counterpart keeps receiving the same press.
+        PointHandler {
+            id: resizePointer
+            enabled: !dock.compositorDrivenResize
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onPointChanged: {
+                if (active && !dragArea.pressed)
+                    dragArea.updateResize(point.position)
+            }
+        }
+
+        readonly property bool pointerDown: pressed || resizePointer.active
+        onPointerDownChanged: {
+            if (!pointerDown && !dock.DLayerShellWindow.resizing)
+                finishResize()
+        }
+
         onPositionChanged: function(mouse) {
+            if (pressed && !dock.compositorDrivenResize)
+                updateResize(mouse)
+        }
+
+        function updateResize(pos) {
             if (Panel.locked || !dock.isDragging) return
 
-            if (dock.compositorDrivenResize) return
-
-            var newPos = mapToGlobal(mouse.x, mouse.y)
+            var newPos = mapToGlobal(pos.x, pos.y)
             var xChange = newPos.x - oldMousePos.x
             var yChange = newPos.y - oldMousePos.y
 
@@ -941,19 +962,6 @@ Window {
             }
 
             pressedAndDragging(true)
-        }
-
-        onReleased: function(mouse) {
-            if (Panel.locked) return
-        
-            if (dock.DLayerShellWindow.resizing) return
-
-            finishResize()
-        }
-
-        onCanceled: {
-            if (!dock.DLayerShellWindow.resizing)
-                finishResize()
         }
 
         function finishResize() {
