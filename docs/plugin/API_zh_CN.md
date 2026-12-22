@@ -259,7 +259,7 @@ class DS_SHARE DPluginMetaData : public QObject
 
 ### Applet 启用配置
 
-`dde-shell` 进程中的 `AppletConfigManager` 读取 `org.deepin.dde.shell / org.deepin.dde.shell / enable`，并使用 Applet 的 `Plugin.Id` 作为 DConfig subpath，再将启用状态交给 `DAppletLoader`。该配置只作用于包含 `Plugin.Parent` 的子 Applet；Dock 等顶层 Panel 始终由启动流程创建，不受 DConfig 控制。值为 `false` 时不会创建对应的子 Applet 实例；运行时修改配置会实时卸载或重新加载对应子 Applet。`dde-shell-frame` 本身不读取或保存此配置状态。
+`dde-shell` 进程中的 `AppletConfigManager` 以 `Plugin.Id` 为 DConfig 子路径，读取 `org.deepin.dde.shell / org.deepin.dde.shell / enable`，并调用 `DAppletManager::setEnabled()`。管理器将变更转发给所属树的 `DAppletLoader`，由它创建或移除受影响的实例。禁用插件会保留已加载的服务，重新启用时复用该服务。
 
 命令行参数 `-d` 由 `DPluginLoader` 处理，会在扫描 metadata 时直接过滤对应 Applet，包括顶层 Panel。它的优先级高于 DConfig；在当前进程生命周期内，被 `-d` 禁用的 Applet 无法通过 DConfig 重新启用。
 
@@ -343,20 +343,17 @@ ContainmentItem {
 
 ## 插件生命周期
 
-### 加载过程
+### 服务和实例
 
-1. **发现**: DPluginLoader 扫描插件目录查找 `metadata.json`
-2. **解析**: DPluginMetaData 从 JSON 解析元数据
-3. **实例化**: DAppletFactory 通过 Qt 插件系统创建插件实例
-4. **load()**: 调用插件的 `load()` 方法
-5. **init()**: 调用插件的 `init()` 方法
-6. **QML 加载**（如适用）：加载 QML 文件并创建根对象
+1. `DPluginLoader` 发现插件并解析工厂。宿主的 `DAppletManager` 沿 `Parent` 查找顶层插件 ID，为每棵树创建一个 `DAppletLoader`。单独指定子插件时，加载器会启动祖先服务，不会额外创建祖先或兄弟插件实例。
+2. 同一棵树中，同一插件的多个实例共享一个服务。`D_APPLET_CLASS` 使用默认服务。用 `D_APPLET_SERVICE(ServiceClass, AppletClass)` 注册自定义服务。加载器先启动父服务，在服务的 `load()` 和 `init()` 成功后创建可选的 `ServiceUrl` QML 根对象。
+3. 加载器按 `targets()` 创建实例，递归加载子树，排队创建 QML 视图并调用 `init()`。服务和实例的 QML 均可通过 `Service` 访问共享服务，通过 `Service.parentService` 访问逻辑父服务。父子服务均由树加载器持有。
+4. 用 `targets()` 读取目标列表，修改后调用 `setTargets(list)` 提交。只有列表内容变化时，服务才会自动发出 `targetsChanged()`。默认提供一个不带 ID 的目标，多实例须提供互不重复的非空 ID。调用 `setTargets({})` 会移除所有实例并保留服务。
+5. 启动前禁用插件会跳过该插件的加载。运行时禁用会移除实例，保留已加载的服务。重新启用时，加载器读取最新的 `targets()`。实例移除后，即使异步加载完成，也会跳过尚未开始的 QML 对象创建。
 
-### 卸载过程
+### 退出
 
-1. **关闭**: 插件清理被处理
-2. **移除**: 小部件从父容器移除
-3. **资源清理**: 所有资源被释放
+宿主在 `aboutToQuit` 时调用 `DAppletManager::destroy()`。管理器先调用 `DPluginLoader::destroy()` 释放实例，再由各树加载器按从子到父的顺序清理服务。每个服务先释放 QML 根对象，再调用 `destroy()`。若 X11 断开导致进程跳过正常退出流程，加载器析构不会触发界面清理。
 
 ## 最佳实践
 

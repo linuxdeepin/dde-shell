@@ -1,11 +1,12 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
-#include "dsglobal.h"
 #include "appletdata.h"
+#include "appletservice.h"
+#include "dsglobal.h"
 #include "pluginmetadata.h"
 
 #include <DObject>
@@ -25,6 +26,7 @@ class DS_SHARE DApplet : public QObject, public DTK_CORE_NAMESPACE::DObject
     Q_PROPERTY(QString pluginId READ pluginId CONSTANT FINAL)
     Q_PROPERTY(DApplet *parent READ parentApplet CONSTANT FINAL)
     Q_PROPERTY(QObject *rootObject READ rootObject NOTIFY rootObjectChanged)
+    Q_PROPERTY(DAppletService *service READ service CONSTANT FINAL)
     D_DECLARE_PRIVATE(DApplet)
     friend class DPluginLoader;
     friend class DAppletBridge;
@@ -34,6 +36,7 @@ public:
 
     QString id() const;
     QString pluginId() const;
+    DAppletService *service() const;
     QObject *rootObject() const;
     DApplet *parentApplet() const;
 
@@ -47,12 +50,14 @@ public:
 
 Q_SIGNALS:
     void rootObjectChanged();
+    void aboutToRemove();
 
 protected:
     explicit DApplet(DAppletPrivate &dd, QObject *parent = nullptr);
     virtual QObject *createProxyMeta();
 
 private:
+    void setService(DAppletService *service);
     void setMetaData(const DPluginMetaData &metaData);
 };
 

@@ -9,6 +9,7 @@ set(PUBLIC_HEADERS
     pluginfactory.h
     applet.h
     appletdata.h
+    appletservice.h
     containment.h
     panel.h
     appletproxy.h
@@ -53,6 +54,7 @@ add_library(dde-shell-frame SHARED
     containmentitem.h
     dstypes.cpp
     appletdata.cpp
+    appletservice.cpp
     pluginmetadata.cpp
     pluginloader.cpp
     pluginfactory.cpp

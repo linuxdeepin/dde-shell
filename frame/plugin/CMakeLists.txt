@@ -5,6 +5,8 @@
 set(URI "org.deepin.ds")
 add_library(dde-shell-plugin SHARED
     qmlplugin.h
+    serviceitem.h
+    serviceitem.cpp
     qmlplugin.cpp
     qmldir
 )

@@ -259,7 +259,7 @@ class DS_SHARE DPluginMetaData : public QObject
 
 ### Applet Enable Configuration
 
-`AppletConfigManager` in the `dde-shell` process reads `org.deepin.dde.shell / org.deepin.dde.shell / enable`, uses the applet's `Plugin.Id` as the DConfig subpath, and passes the enabled state to `DAppletLoader`. This configuration applies only to child applets that declare `Plugin.Parent`; top-level panels such as the Dock are always created by the startup flow and are not controlled by DConfig. When the value is `false`, the corresponding child applet instance is not created. Runtime configuration changes unload or reload that child applet immediately. `dde-shell-frame` does not read or store this configuration state.
+`AppletConfigManager` reads `org.deepin.dde.shell / org.deepin.dde.shell / enable` using `Plugin.Id` as the DConfig subpath and calls `DAppletManager::setEnabled()`. The manager routes the change to the tree's `DAppletLoader`, which creates or removes the affected instances. Disabling a plugin preserves its loaded service for reuse when re-enabled.
 
 The `-d` command-line option is handled by `DPluginLoader`, which filters the corresponding applet, including a top-level panel, while scanning metadata. It has higher priority than DConfig; an applet disabled with `-d` cannot be re-enabled through DConfig during the lifetime of the process.
 
@@ -343,20 +343,17 @@ ContainmentItem {
 
 ## Plugin Lifecycle
 
-### Loading Process
+### Services and instances
 
-1. **Discovery**: DPluginLoader scans plugin directories for `metadata.json`
-2. **Parsing**: DPluginMetaData parses metadata from JSON
-3. **Instantiation**: DAppletFactory creates plugin instance via Qt plugin system
-4. **load()**: Plugin's `load()` method is called
-5. **init()**: Plugin's `init()` method is called
-6. **QML Loading** (if applicable): QML file is loaded and root object created
+1. `DPluginLoader` discovers plugins and resolves factories. The shell's `DAppletManager` follows `Parent` to group declarations by top-level plugin ID and creates one `DAppletLoader` per tree. Selecting a child directly starts its ancestor services without creating additional ancestor or sibling instances.
+2. Each loader shares one service per plugin ID across instances. `D_APPLET_CLASS` uses the default service. Register a custom service with `D_APPLET_SERVICE(ServiceClass, AppletClass)`. The loader starts parent services first and creates the optional `ServiceUrl` QML root after `load()` and `init()` succeed.
+3. The loader creates instances from `targets()`, loads their subtrees, queues QML creation and calls `init()`. Both QML entries can access the shared service through `Service`. Use `Service.parentService` to access the logical parent. The loader owns both services.
+4. Read the current list with `targets()` and pass the updated list to `setTargets(list)`. The service emits `targetsChanged()` only when the contents change. The default is one target without an ID. Multiple targets require distinct, nonempty IDs. Calling `setTargets({})` removes all instances and keeps the service alive.
+5. The loader skips plugins disabled at startup. Disabling a running plugin removes its instances and keeps its service alive. When the plugin is enabled again, the loader reads the latest `targets()`. If an instance is removed before QML object creation begins, the engine skips creation even if asynchronous loading finishes later.
 
-### Unloading Process
+### Shutdown
 
-1. **Shutdown**: Plugin cleanup is handled
-2. **Removal**: Applet is removed from parent containment
-3. **Resource Cleanup**: All resources are released
+On `aboutToQuit`, the shell calls `DAppletManager::destroy()`. The manager calls `DPluginLoader::destroy()` to release instances, then asks each tree loader to stop child services before their parents. Each service releases its QML root before its `destroy()` hook runs. If an X11 disconnect bypasses normal shutdown, the loader destructor skips UI cleanup.
 
 ## Best Practices
 

@@ -1,18 +1,18 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "qmlengine.h"
 #include "applet.h"
 
-#include <dobject_p.h>
 #include <QCoreApplication>
 #include <QDir>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
-#include <QTimer>
+#include <dobject_p.h>
 
 DS_BEGIN_NAMESPACE
 DCORE_USE_NAMESPACE
@@ -27,7 +27,7 @@ public:
     {
 
     }
-    DApplet *m_applet = nullptr;
+    QPointer<DApplet> m_applet;
     QQmlContext *m_context = nullptr;
     QQmlComponent *m_component = nullptr;
     QObject *m_rootObject = nullptr;
@@ -55,6 +55,9 @@ public:
     void continueLoading()
     {
         D_Q(DQmlEngine);
+        if (!m_applet)
+            return;
+
         if (m_component->isReady()) {
             m_rootObject = m_component->beginCreate(m_context);
             Q_EMIT q->createFinished();
@@ -78,6 +81,12 @@ DQmlEngine::DQmlEngine(DApplet *applet, QObject *parent)
 {
     D_D(DQmlEngine);
     d->m_applet = applet;
+    // Removal precedes deleteLater(), so a queued load can still see a live applet.
+    if (applet) {
+        connect(applet, &DApplet::aboutToRemove, this, [d] {
+            d->m_applet.clear();
+        });
+    }
 }
 
 DQmlEngine::~DQmlEngine()
@@ -100,6 +109,9 @@ void DQmlEngine::completeCreate()
 bool DQmlEngine::create()
 {
     D_D(DQmlEngine);
+    if (!d->m_applet)
+        return false;
+
     std::unique_ptr<QQmlComponent> component(new QQmlComponent(engine(), this));
     const QString url = d->m_applet->pluginMetaData().url();
     if (url.isEmpty())
@@ -108,12 +120,11 @@ bool DQmlEngine::create()
     component->loadUrl(url, QQmlComponent::Asynchronous);
 
     auto context = new QQmlContext(engine(), d->m_applet);
-    context->setContextProperty("_ds_applet", d->m_applet);
+    context->setContextProperty("_ds_applet", d->m_applet.data());
     d->m_context = context;
     d->m_component = component.release();
     if (d->m_component->isLoading()) {
-        QObject::connect(d->m_component, &QQmlComponent::statusChanged, this, [this]() {
-            D_D(DQmlEngine);
+        connect(d->m_component, &QQmlComponent::statusChanged, this, [d] {
             d->continueLoading();
         });
     } else {
@@ -129,19 +140,10 @@ QObject *DQmlEngine::createObject(const QUrl &url)
 
 QObject *DQmlEngine::createObject(const QUrl &url, const QVariantMap &initialProperties)
 {
-    QQmlEngine *engine = DQmlEngine().engine();
-    std::unique_ptr<QQmlComponent> component(new QQmlComponent(engine));
-    component->loadUrl(url);
-    if (component->isError()) {
-        qCWarning(dsLog()) << "Loading url failed" << component->errorString();
-        return nullptr;
-    }
-    std::unique_ptr<QQmlContext> context(new QQmlContext(engine, engine->rootContext()));
-    auto object = component->createWithInitialProperties(initialProperties, context.get());
+    QQmlComponent component(DQmlEngine().engine(), url, QQmlComponent::PreferSynchronous);
+    auto object = component.isReady() ? component.createWithInitialProperties(initialProperties) : nullptr;
     if (!object)
-        return nullptr;
-    component->completeCreate();
-    context.release();
+        qCWarning(dsLog()) << "Loading url failed" << url << component.errorString();
     return object;
 }
 
