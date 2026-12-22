@@ -3,15 +3,15 @@
     <name>main</name>
     <message>
         <source>Indicator Style</source>
-        <translation type="unfinished"/>
+        <translation>Indikator-Stil</translation>
     </message>
     <message>
         <source>Fashion Mode</source>
-        <translation type="unfinished"/>
+        <translation>Design-Modus</translation>
     </message>
     <message>
         <source>Efficient Mode</source>
-        <translation type="unfinished"/>
+        <translation>Effizienzmodus</translation>
     </message>
     <message>
         <source>Classic Mode</source>
@@ -19,7 +19,7 @@
     </message>
     <message>
         <source>Centered Mode</source>
-        <translation type="unfinished"/>
+        <translation>Zentrierter Modus</translation>
     </message>
     <message>
         <source>Left</source>
@@ -67,19 +67,19 @@
     </message>
     <message>
         <source>Lock the Dock</source>
-        <translation type="unfinished"/>
+        <translation>Dock sperren</translation>
     </message>
     <message>
         <source>Dock Left Area</source>
-        <translation type="unfinished"/>
+        <translation>Linker Dock-Bereich</translation>
     </message>
     <message>
         <source>Dock Center Area</source>
-        <translation type="unfinished"/>
+        <translation>Dock-Bereich in der Mitte</translation>
     </message>
     <message>
         <source>Dock Right Area</source>
-        <translation type="unfinished"/>
+        <translation>Rechter Dock-Bereich</translation>
     </message>
 </context>
 </TS>

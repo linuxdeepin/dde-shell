@@ -3,11 +3,11 @@
     <name>main</name>
     <message>
         <source>WLAN on</source>
-        <translation>Wi-Fi ativado</translation>
+        <translation>Rede sem fio ativada</translation>
     </message>
     <message>
         <source>WLAN off</source>
-        <translation>Wi-Fi desativado</translation>
+        <translation>Rede sem fio desativada</translation>
     </message>
     <message>
         <source>Caps Lock on</source>
