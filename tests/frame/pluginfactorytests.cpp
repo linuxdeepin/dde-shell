@@ -95,4 +95,17 @@ TEST(DAppletFactory, DuplicateRegistrationIsIgnored)
 // the build. The three tests above cover all branches of registerInstance()
 // (insert / duplicate-ignore) and create() (found-invoke / not-found-null).
 
+TEST(DAppletFactory, LegacyFactoryProvidesDefaultService)
+{
+    QObject owner;
+    DAppletFactory factory;
+    auto service = factory.createService(&owner);
+    ASSERT_NE(service, nullptr);
+    EXPECT_EQ(service->parent(), &owner);
+    EXPECT_TRUE(service->load());
+    EXPECT_TRUE(service->init());
+    EXPECT_EQ(service->rootObject(), nullptr);
+    service->destroy();
+}
+
 #include "pluginfactorytests.moc"

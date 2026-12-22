@@ -155,6 +155,10 @@ TEST(DAppletData, CopyConstructor)
     DAppletData copy(original);
     EXPECT_EQ(copy.pluginId(), original.pluginId());
     EXPECT_EQ(copy.id(), original.id());
+
+    copy.setId(QStringLiteral("copy"));
+    EXPECT_EQ(original.id(), QStringLiteral("orig"));
+    EXPECT_EQ(copy.id(), QStringLiteral("copy"));
 }
 
 // Copy assignment shares the implicitly-shared data.
@@ -166,6 +170,10 @@ TEST(DAppletData, CopyAssignment)
     assigned = original;
     EXPECT_EQ(assigned.pluginId(), original.pluginId());
     EXPECT_EQ(assigned.id(), original.id());
+
+    assigned.setGroupList({DAppletData(QStringLiteral("org.deepin.ds.g1"))});
+    EXPECT_TRUE(original.groupList().isEmpty());
+    EXPECT_EQ(assigned.groupList().size(), 1);
 }
 
 // operator== compares id only (not pluginId).

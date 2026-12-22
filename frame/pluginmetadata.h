@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -32,6 +32,7 @@ public:
     QString pluginId() const;
     QString pluginDir() const;
     QString url() const;
+    QString serviceUrl() const;
 
     static DPluginMetaData fromJsonFile(const QString &file);
     static DPluginMetaData fromJsonString(const QByteArray &data);
