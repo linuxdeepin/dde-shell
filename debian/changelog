@@ -1,3 +1,19 @@
+dde-shell (6.2.4) unstable; urgency=medium
+
+  * fix(frame): avoid UI destruction on XIO exit [cherry-pick]
+  * fix(dock): avoid zero overflow icon source size
+  * fix(dock): use container size for dockSize binding
+  * fix(dock): shorten Wayland preview hide delay
+  * feat(shell): make X11 EGL workaround configurable
+  * fix(dock): add fade hint for clipped task rows
+  * fix(dock): correct page indicator dot size and colors
+  * fix(layershell): sync configure size before applying
+  * fix(dock): use dock screen width for floating dock
+  * fix(dock): activate app from the hover background edges
+  * fix(dock): keep taskbar item width stable for elided titles
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Tue, 22 Dec 2026 19:30:18 +0800
+
 dde-shell (6.2.3.1) unstable; urgency=medium
 
   * feat(dde-apps): expose default app name role in app model
