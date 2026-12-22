@@ -71,15 +71,15 @@
     </message>
     <message>
         <source>Dock Left Area</source>
-        <translation type="unfinished"/>
+        <translation>Zonë Majtas e Panelit</translation>
     </message>
     <message>
         <source>Dock Center Area</source>
-        <translation type="unfinished"/>
+        <translation>Zonë Në Qendër e Panelit</translation>
     </message>
     <message>
         <source>Dock Right Area</source>
-        <translation type="unfinished"/>
+        <translation>Zonë Djathtas e Panelit</translation>
     </message>
 </context>
 </TS>
