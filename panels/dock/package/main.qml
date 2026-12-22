@@ -85,7 +85,8 @@ Window {
             if (!enabled)
                 return 1
             const contentWidth = gridLayout.implicitWidth + dockRightPart.implicitWidth + dock.appAreaSideSpacing
-            return Math.max(1, Math.round(Math.min(contentWidth, Screen.width - floatingMargin * 2)))
+            // A QtObject's attached Screen loses its output when the initial screen is unplugged.
+            return Math.max(1, Math.round(Math.min(contentWidth, dock.Screen.width - floatingMargin * 2)))
         }
     }
     Binding {
