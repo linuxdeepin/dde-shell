@@ -131,6 +131,7 @@ Item {
         visible: readyBinding
         anchors.centerIn: parent
         parent: readyBinding ? toolTipWindow.contentItem : control
+        width: Math.min(implicitWidth, 400)
         font {
             family: DTK.fontManager.t8.family
             pixelSize: DTK.fontManager.t8.pixelSize
