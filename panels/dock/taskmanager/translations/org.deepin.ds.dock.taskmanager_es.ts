@@ -95,7 +95,7 @@
     </message>
     <message>
         <source>Disable display scaling</source>
-        <translation type="unfinished"/>
+        <translation>Desactivar el escalado de pantalla</translation>
     </message>
     <message>
         <source>Uninstall</source>
@@ -117,7 +117,7 @@
     <name>TaskOverflowButton</name>
     <message>
         <source>Overflow area</source>
-        <translation type="unfinished"/>
+        <translation>Área de desbordamiento</translation>
     </message>
 </context>
 </TS>
