@@ -77,7 +77,6 @@ private:
     QScopedPointer<TreeLandRegionWatch> m_regionWatch;
     QScopedPointer<TreeLandRegionWatchManager> m_regionWatchManager;
     QScopedPointer<TreeLandXWindowControl> m_xwindowControl;
-    struct ::wl_surface *m_dockWlSurface = nullptr;  // Dock's wl_surface for XEmbed positioning
     QScopedPointer<TreeLandDockPreviewManager> m_previewManager;
     QScopedPointer<TreeLandDockPreviewContext> m_dockPreview;
     QPointer<QWindow> m_previewAnchor;
