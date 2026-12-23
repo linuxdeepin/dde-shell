@@ -94,6 +94,7 @@ private:
     bool m_isCollapsing = false;
     bool m_actionsAlwaysVisible = false;
     bool m_isUpdating = false;
+    bool m_removalScheduled = false;
     std::unique_ptr<Dtk::Core::DConfig> m_dconfig;
     // this is for the plugins that currently available.
     QList<QVariantMap> m_availableSurfaces;

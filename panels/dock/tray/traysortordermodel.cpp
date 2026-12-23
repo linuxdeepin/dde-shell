@@ -83,6 +83,8 @@ bool TraySortOrderModel::dropToStashTray(const QString &draggedSurfaceId, int dr
     QStandardItem * draggedItem = draggedItems[0];
     if (draggedItem->data(ForbiddenSectionsRole).toStringList().contains(SECTION_STASHED)) return false;
     QStringList * sourceSection = getSection(draggedItem->data(SectionTypeRole).toString());
+    if (!sourceSection)
+        return false;
 
     // Ensure position adjustment will be saved at last
     auto deferSaveSortOrder = qScopeGuard([this](){saveDataToDConfig();});
@@ -106,6 +108,8 @@ bool TraySortOrderModel::dropToDockTray(const QString &draggedSurfaceId, int dro
     if (draggedItems.isEmpty()) return false;
     Q_ASSERT(draggedItems.count() == 1);
     QStringList * sourceSection = getSection(draggedItems[0]->data(SectionTypeRole).toString());
+    if (!sourceSection)
+        return false;
     QStringList forbiddenSections(draggedItems[0]->data(ForbiddenSectionsRole).toStringList());
 
     // Find the item attempted to drop on
@@ -192,6 +196,8 @@ bool TraySortOrderModel::dropToDockTray(const QString &draggedSurfaceId, int dro
     QString targetSectionName(dropOnItem->data(SectionTypeRole).toString());
     if (forbiddenSections.contains(targetSectionName)) return false;
     QStringList * targetSection = getSection(targetSectionName);
+    if (!targetSection)
+        return false;
     if (targetSection == sourceSection) {
         int sourceIndex = targetSection->indexOf(draggedSurfaceId);
         int targetIndex = targetSection->indexOf(dropOnSurfaceId);
@@ -609,17 +615,26 @@ void TraySortOrderModel::onAvailableSurfacesChanged()
         removedSurfaceIds << surfaceId;
     }
 
-    if (!removedSurfaceIds.isEmpty()) {
+    if (!removedSurfaceIds.isEmpty())
         Q_EMIT surfacesRemoved(removedSurfaceIds);
-        QTimer::singleShot(0, this, [this, removedSurfaceIds, availableSurfaceIds]() {
-            for (const QString &surfaceId : removedSurfaceIds) {
-                // The surface may have reappeared before this deferred removal;
-                // keep its row in that case.
-                if (availableSurfaceIds.contains(surfaceId))
+
+    // Coalesce deferred row removal.  Recompute availability inside the timer
+    // from the current m_availableSurfaces instead of using the snapshot from
+    // this call, because surfaces may reappear or disappear before it fires.
+    if (!m_removalScheduled) {
+        m_removalScheduled = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_removalScheduled = false;
+            QStringList currentAvailableIds;
+            currentAvailableIds.reserve(m_availableSurfaces.size());
+            for (const QVariantMap &surface : m_availableSurfaces)
+                currentAvailableIds << surface.value("surfaceId").toString();
+
+            for (int i = rowCount() - 1; i >= 0; i--) {
+                const QString surfaceId(data(index(i, 0), TraySortOrderModel::SurfaceIdRole).toString());
+                if (currentAvailableIds.contains(surfaceId) || surfaceId.startsWith("internal/"))
                     continue;
-                const QList<QStandardItem *> items = findItems(surfaceId);
-                if (!items.isEmpty())
-                    removeRow(items.first()->row());
+                removeRow(i);
             }
             updateVisualIndexes();
             // Save only the data that onAvailableSurfacesChanged may have modified:
@@ -629,7 +644,6 @@ void TraySortOrderModel::onAvailableSurfacesChanged()
             saveSortOrderToDConfig();
             saveHiddenIdsToDConfig();
         });
-        return;
     }
 
     // finally, update visual index

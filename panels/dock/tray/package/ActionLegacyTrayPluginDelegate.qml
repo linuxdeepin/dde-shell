@@ -28,6 +28,13 @@ AppletItemButton {
 
     required property bool itemVisible
     property bool dragable: true
+    property var popupObject: null
+
+    function closePopup()
+    {
+        if (popupObject && typeof popupObject.close === "function")
+            popupObject.close()
+    }
 
     padding: 0
 
@@ -213,19 +220,19 @@ AppletItemButton {
         function onSurfaceDestroyed() {
             // The tray client is gone (for example after "Quit"). Close the
             // popup before the delegate itself is removed from the model.
-            surfacePopup.close()
+            closePopup()
         }
     }
 
     Connections {
         target: DDT.TraySortOrderModel
         function onSurfacesRemoved(surfaceIds) {
-            if (surfaceIds.indexOf(model.surfaceId) >= 0)
-                surfacePopup.close()
+            if (model && surfaceIds.indexOf(model.surfaceId) >= 0)
+                closePopup()
         }
     }
 
-    Component.onDestruction: surfacePopup.close()
+    Component.onDestruction: closePopup()
 
     DragHandler {
         id: dragHandler

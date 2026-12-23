@@ -36,6 +36,8 @@ Item {
     }
 
     Component.onCompleted: {
+        if (!shellSurface)
+            return
         var surfaceMinHeight = subPluginMinHeight - titleLayer.height - headerMargin
         shellSurface.setEmbedPanelMinHeight(surfaceMinHeight)
     }
@@ -63,7 +65,7 @@ Item {
                 Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                 onClicked: {
                     console.log("request back:", pluginId)
-                    requestBack()
+                    requestBackOnce()
                 }
                 background: BoxPanel {
                     radius: actionBtn.width / 2
