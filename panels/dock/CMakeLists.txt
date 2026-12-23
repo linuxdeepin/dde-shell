@@ -9,6 +9,11 @@ configure_file(environments.h.in environments.h @ONLY)
 find_package(PkgConfig REQUIRED)
 find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} COMPONENTS Core DBus Gui Qml WaylandCompositor Widgets WaylandClient)
 find_package(DdeTrayLoader REQUIRED)
+file(READ "${DDE_TRAY_LOADER_PROTOCOL}" dock_plugin_protocol)
+if(NOT dock_plugin_protocol MATCHES "parent_popup")
+    message(FATAL_ERROR "Install the matching dde-tray-loader multiscreen protocol before building dde-shell")
+endif()
+unset(dock_plugin_protocol)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 
 file(
@@ -18,6 +23,8 @@ file(
     dockdbusproxy.cpp
     dockdbusproxy.h
     dockpanel.cpp
+    dockservice.h
+    dockservice.cpp
     dockpanel.h
     docksettings.cpp
     docksettings.h
@@ -46,8 +53,8 @@ qt_add_dbus_adaptor(dock_panel_sources
 # dock dbus api
 qt_add_dbus_adaptor(dock_panel_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/api/dbus/org.deepin.ds.dock.xml
-    dockpanel.h
-    dock::DockPanel
+    dockservice.h
+    dock::DockService
     dockadaptor
     DockAdaptor
 )
@@ -65,6 +72,7 @@ qt_generate_wayland_protocol_client_sources(dockpanel
         ${TREELAND_PROTOCOLS_DATA_DIR}/treeland-region-watch-unstable-v1.xml
 )
 
+target_include_directories(dockpanel PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(dockpanel PRIVATE
     PkgConfig::WaylandClient
     Qt${QT_VERSION_MAJOR}::WaylandClient
@@ -105,7 +113,7 @@ add_subdirectory(frame)
 
 #add_subdirectory(appruntimeitem)
 
-# dock qml element(include Dock.xx defines and DockCompositor)
+# dock qml element(include Dock.xx defines)
 file(
     GLOB plugin_sources
     constants.h
@@ -119,10 +127,6 @@ file(
     dockpositioner.cpp
     xdgactivationmanager_p.h
     xdgactivationmanager.cpp
-)
-
-set_source_files_properties(DockCompositor.qml PROPERTIES
-    QT_QML_SINGLETON_TYPE TRUE
 )
 
 set_source_files_properties(MenuHelper.qml PROPERTIES
@@ -139,7 +143,7 @@ qt_add_qml_module(dock-plugin
     VERSION "1.0"
     SHARED
     SOURCES ${plugin_sources}
-    QML_FILES DockCompositor.qml OverflowContainer.qml MenuHelper.qml DockPalette.qml
+    QML_FILES OverflowContainer.qml MenuHelper.qml DockPalette.qml
     ShellSurfaceItemProxy.qml
     AppletItemButton.qml
     AppletItemBackground.qml

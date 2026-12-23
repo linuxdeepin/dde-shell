@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import org.deepin.ds 1.0
 import QtQuick.Controls
 
 import org.deepin.dtk 1.0
@@ -34,7 +35,7 @@ Control {
         dragItem: root
         dragTextData: `${root.pluginId}::${root.itemKey}`
         fallbackIconSize: traySurface ? Qt.size(traySurface.width, traySurface.height) : Qt.size(16, 16)
-        enabledDrag: canDrag
+        enabledDrag: canDrag && !!root.traySurface && root.itemKey.length > 0
     }
 
     Connections {
@@ -62,17 +63,17 @@ Control {
 
         function updateSurfaceSize()
         {
-            if (!shellSurface || !(shellSurface.updatePluginGeometry))
+            if (Panel.service.rootObject.quickPanelOwner !== Panel.rootObject || !shellSurface || !(shellSurface.updatePluginGeometry))
                 return
-            shellSurface.updatePluginGeometry(Qt.rect(0, 0, surfaceLayer.width, surfaceLayer.height))
+            Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(0, 0, surfaceLayer.width, surfaceLayer.height))
         }
         function updateSurfacePosition()
         {
-            if (!shellSurface || !(shellSurface.updatePluginGeometry))
+            if (Panel.service.rootObject.quickPanelOwner !== Panel.rootObject || !shellSurface || !(shellSurface.updatePluginGeometry))
                 return
 
             var pos = surfaceLayer.mapToItem(null, 0, 0)
-            shellSurface.updatePluginGeometry(Qt.rect(pos.x, pos.y, surfaceLayer.width, surfaceLayer.height))
+            Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(pos.x, pos.y, surfaceLayer.width, surfaceLayer.height))
         }
     }
 

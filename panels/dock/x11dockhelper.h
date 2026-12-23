@@ -61,7 +61,6 @@ public:
     X11DockHelper(DockPanel *panel);
 
 protected:
-    bool currentActiveWindowFullscreened() override;
     bool isWindowOverlap() override;
 
     [[nodiscard]] DockWakeUpArea *createArea(QScreen *screen) override;
@@ -110,6 +109,7 @@ private:
 
 private:
     friend class X11DockHelper;
+    bool m_open = false;
     xcb_window_t m_triggerWindow;
     xcb_window_t m_rootWindow;
     xcb_connection_t *m_connection;

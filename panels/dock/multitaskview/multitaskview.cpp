@@ -11,6 +11,7 @@
 
 #include <DDciIcon>
 #include <DDBusSender>
+#include <DConfig>
 #include <DWindowManagerHelper>
 #include <DGuiApplicationHelper>
 
@@ -36,37 +37,49 @@ MultiTaskView::MultiTaskView(QObject *parent)
     : DAppletDock(parent)
     , m_iconName("deepin-multitasking-view")
 {
-    connect(DWindowManagerHelper::instance(), &DWindowManagerHelper::hasCompositeChanged, this, [this]() {
-        setSupported(m_kWinEffect && DWindowManagerHelper::instance()->hasComposite());
-    });
+}
+
+bool MultiTaskService::init()
+{
+    connect(DWindowManagerHelper::instance(), &DWindowManagerHelper::hasCompositeChanged,
+            this, &MultiTaskService::supportChanged);
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
         m_compositorAction.reset(new TreelandCompositorAction);
     } else {
-        m_kWinCompositingConfig = DConfig::create("org.kde.kwin", "org.kde.kwin.compositing", QString(), this);
-        m_kWinEffect = m_kWinCompositingConfig->value(windowEffectTypeKey).toInt() != KWinOptimalPerformance;
+        auto config = DConfig::create("org.kde.kwin", "org.kde.kwin.compositing", QString(), this);
+        m_kWinEffect = config->value(windowEffectTypeKey).toInt() != KWinOptimalPerformance;
 
-        connect(m_kWinCompositingConfig, &DConfig::valueChanged, this, [=] (const QString &key) {
+        connect(config, &DConfig::valueChanged, this, [this, config](const QString &key) {
             if (key == windowEffectTypeKey) {
-                bool kWinEffect = m_kWinCompositingConfig->value(windowEffectTypeKey).toInt() != KWinOptimalPerformance;
+                bool kWinEffect = config->value(windowEffectTypeKey).toInt() != KWinOptimalPerformance;
                 if (kWinEffect != m_kWinEffect) {
                     m_kWinEffect = kWinEffect;
-                    setSupported(m_kWinEffect && DWindowManagerHelper::instance()->hasComposite());
+                    Q_EMIT supportChanged();
                 }
             }
         });
+        queryKwinVersion();
     }
+    return true;
+}
+
+bool MultiTaskService::supported() const
+{
+    return m_kWinEffect && DWindowManagerHelper::instance()->hasComposite();
 }
 
 bool MultiTaskView::init()
 {
-    setSupported(m_kWinEffect && DWindowManagerHelper::instance()->hasComposite());
-    queryKwinVersion();
-    DAppletDock::init();
-    return true;
+    auto backend = static_cast<MultiTaskService *>(service());
+    connect(backend, &MultiTaskService::supportChanged, this, [this, backend] {
+        setSupported(backend->supported());
+    });
+    setSupported(backend->supported());
+    return DAppletDock::init();
 }
 
-void MultiTaskView::queryKwinVersion()
+void MultiTaskService::queryKwinVersion()
 {
     auto *process = new QProcess(this);
     process->start(QStringLiteral("dpkg-query"), { QStringLiteral("-W"), QStringLiteral("-f=${Version}"), QStringLiteral("kwin-x11") });
@@ -78,7 +91,7 @@ void MultiTaskView::queryKwinVersion()
     });
 }
 
-void MultiTaskView::openWorkspace()
+void MultiTaskService::openWorkspace()
 {
 #ifdef HAVE_DDE_API_EVENTLOGGER
     DDE_EventLogger::EventLogger::instance().writeEventLog(
@@ -125,7 +138,7 @@ DockItemInfo MultiTaskView::dockItemInfo()
     return info;
 }
 
-D_APPLET_CLASS(MultiTaskView)
+D_APPLET_SERVICE(MultiTaskService, MultiTaskView)
 }
 
 

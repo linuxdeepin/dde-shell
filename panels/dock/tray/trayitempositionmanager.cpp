@@ -103,7 +103,7 @@ int TrayItemPositionManager::dockHeight() const
 // Do NOT rely on this to correct layout issue in a long run!
 void TrayItemPositionManager::layoutHealthCheck(int delayMs)
 {
-    QTimer::singleShot(delayMs, [this](){
+    QTimer::singleShot(delayMs, this, [this]() {
         if (m_dockHeight == 0) {
             qWarning() << "dock height is not valid, aborting layout health check...";
             return;

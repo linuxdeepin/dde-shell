@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -40,7 +40,7 @@ public:
     static DAppletData fromPluginMetaData(const DPluginMetaData &metaData);
 
 private:
-    QExplicitlySharedDataPointer<DAppletDataPrivate> d;
+    QSharedDataPointer<DAppletDataPrivate> d;
 };
 
 DS_END_NAMESPACE

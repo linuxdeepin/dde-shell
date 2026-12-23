@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "x11windowmonitor.h"
+#include "abstractwindow.h"
+#include "abstractwindowmonitor.h"
+#include "x11preview.h"
 #include "x11utils.h"
 #include "x11window.h"
-#include "x11preview.h"
-#include "abstractwindow.h"
-#include "x11windowmonitor.h"
-#include "abstractwindowmonitor.h"
 
 #include <cstdint>
 #include <xcb/xcb.h>
@@ -32,7 +32,13 @@ bool XcbEventFilter::nativeEventFilter(const QByteArray &eventType, void *messag
         return false;
 
     auto xcb_event = reinterpret_cast<xcb_generic_event_t*>(message);
-    switch (xcb_event->response_type) {
+    switch (xcb_event->response_type & ~0x80) {
+        case XCB_CONFIGURE_NOTIFY: {
+            const auto event = reinterpret_cast<xcb_configure_notify_event_t *>(xcb_event);
+            if (auto window = monitor->getWindowByWindowId(event->window))
+                Q_EMIT window->outputsChanged();
+            break;
+        }
         case XCB_PROPERTY_NOTIFY: {
             auto pE = reinterpret_cast<xcb_property_notify_event_t*>(xcb_event);
             Q_EMIT monitor->windowPropertyChanged(pE->window, pE->atom);
@@ -145,26 +151,27 @@ void X11WindowMonitor::setPreviewOpacity(double opacity)
     }
 }
 
-void X11WindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
-                                      QWindow *relativePositionItem,
-                                      int32_t previewXoffset,
-                                      int32_t previewYoffset,
-                                      uint32_t direction)
+void X11WindowMonitor::requestPreview(QAbstractItemModel *sourceModel, ds::DPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
 {
+    auto anchor = panel->window();
+    if (!anchor || !panel->property("dockScreen").value<QScreen *>())
+        return;
     if (!m_windowPreview) {
         m_windowPreview.reset(new X11WindowPreviewContainer(this));
         m_windowPreview->setMaskAlpha(static_cast<int>(m_opacity * 255));
-        m_windowPreview->windowHandle()->setTransientParent(relativePositionItem);
     }
-
-    m_windowPreview->showPreviewWithModel(sourceModel, relativePositionItem, previewXoffset, previewYoffset, direction);
+    m_windowPreview->windowHandle()->setTransientParent(anchor);
+    m_windowPreview->showPreviewWithModel(sourceModel, anchor, previewXoffset, previewYoffset, panel->property("position").toUInt());
     m_windowPreview->updatePosition();
 }
 
 void X11WindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate) const
 {
     xcb_window_t winId = index.data(TaskManager::WinIdRole).toUInt();
-    auto pos = qobject_cast<QWindow *>(delegate)->position() + geometry.topLeft();
+    auto panel = qobject_cast<ds::DPanel *>(delegate);
+    if (!panel || !panel->property("dockScreen").value<QScreen *>() || !panel->window())
+        return;
+    auto pos = panel->window()->position() + geometry.topLeft();
     X11->setWindowIconGemeotry(winId, QRect(pos.x(), pos.y(), geometry.width(), geometry.height()));
 }
 

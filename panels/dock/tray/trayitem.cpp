@@ -5,29 +5,43 @@
 #include "trayitem.h"
 
 #include "pluginfactory.h"
-#include "docksettings.h"
-#include "traysettings.h"
-
-#include <constants.h>
-
-DGUI_USE_NAMESPACE
+#include <dde-dock/constants.h>
+#include <QSet>
 
 const QString DockQuickPlugins = "Dock_Quick_Plugins";
 
 namespace dock {
 
-TrayItem::TrayItem(QObject *parent)
-    : DApplet(parent)
+void TrayService::setOrderModel(QObject *model)
 {
-
+    if (model == m_orderModel)
+        return;
+    if (m_orderModel)
+        disconnect(m_orderModel, nullptr, this, nullptr);
+    m_orderModel = model;
+    if (model)
+        connect(model, SIGNAL(surfaceVisibilityChanged(QString,bool)), this, SLOT(onVisibilityChanged(QString,bool)));
+    Q_EMIT orderModelChanged();
 }
 
-QAbstractItemModel *TrayItem::trayPluginModel() const
+void TrayService::onVisibilityChanged(const QString &id, bool visible)
+{
+    const auto items = dockItemInfos();
+    for (const auto &item : items) {
+        if (item.name + "::" + item.itemKey == id) {
+            Q_EMIT pluginVisibleChanged(item.itemKey, visible);
+            emitPluginsChanged();
+            break;
+        }
+    }
+}
+
+QAbstractItemModel *TrayService::trayPluginModel() const
 {
     return m_trayPluginModel;
 }
 
-void TrayItem::setTrayPluginModel(QAbstractItemModel *newTrayPluginModel)
+void TrayService::setTrayPluginModel(QAbstractItemModel *newTrayPluginModel)
 {
     if (m_trayPluginModel == newTrayPluginModel)
         return;
@@ -35,12 +49,12 @@ void TrayItem::setTrayPluginModel(QAbstractItemModel *newTrayPluginModel)
     emit trayPluginModelChanged();
 }
 
-QAbstractItemModel *TrayItem::quickPluginModel() const
+QAbstractItemModel *TrayService::quickPluginModel() const
 {
     return m_quickPluginModel;
 }
 
-void TrayItem::setQuickPluginModel(QAbstractItemModel *newQuickPluginModel)
+void TrayService::setQuickPluginModel(QAbstractItemModel *newQuickPluginModel)
 {
     if (m_quickPluginModel == newQuickPluginModel)
         return;
@@ -48,12 +62,12 @@ void TrayItem::setQuickPluginModel(QAbstractItemModel *newQuickPluginModel)
     emit quickPluginModelChanged();
 }
 
-QAbstractItemModel *TrayItem::fixedPluginModel() const
+QAbstractItemModel *TrayService::fixedPluginModel() const
 {
     return m_fixedPluginModel;
 }
 
-void TrayItem::setFixedPluginModel(QAbstractItemModel *newFixedPluginModel)
+void TrayService::setFixedPluginModel(QAbstractItemModel *newFixedPluginModel)
 {
     if (m_fixedPluginModel == newFixedPluginModel)
         return;
@@ -61,7 +75,7 @@ void TrayItem::setFixedPluginModel(QAbstractItemModel *newFixedPluginModel)
     emit fixedPluginModelChanged();
 }
 
-bool TrayItem::loopDockItemInfosModel(QAbstractItemModel *model, const std::function<bool (const DockItemInfo &)> &cb)
+bool TrayService::loopDockItemInfosModel(QAbstractItemModel *model, const std::function<bool (const DockItemInfo &)> &cb)
 {
     if (!model) {
         return true;
@@ -72,12 +86,11 @@ bool TrayItem::loopDockItemInfosModel(QAbstractItemModel *model, const std::func
     if (modelDataRole < 0)
         return true;
 
-    DockItemInfos itemInfos;
     for (int i = 0; i < model->rowCount(); i++) {
         const auto index = model->index(i, 0);
         const auto item = index.data(modelDataRole).value<QObject *>();
         if (!item)
-            return true;
+            continue;
         int flags = item->property("pluginFlags").toInt();
         if (!(flags & Dock::Attribute_CanSetting) || flags & Dock::Attribute_ForceDock) {
             continue;
@@ -89,7 +102,12 @@ bool TrayItem::loopDockItemInfosModel(QAbstractItemModel *model, const std::func
         itemInfo.itemKey = item->property("itemKey").toString();
         itemInfo.settingKey = DockQuickPlugins;
         itemInfo.dccIcon = item->property("dccIcon").toString();
-        itemInfo.visible = TraySettings::instance()->trayItemIsOnDock(itemInfo.name + "::" + itemInfo.itemKey);
+        if (itemInfo.name.isEmpty() || itemInfo.itemKey.isEmpty() || !m_orderModel)
+            continue;
+        const QString id = itemInfo.name + "::" + itemInfo.itemKey;
+        if (!QMetaObject::invokeMethod(m_orderModel, "isDisplayedSurface", Q_RETURN_ARG(bool, itemInfo.visible),
+                                       Q_ARG(QString, id)))
+            continue;
 
         if (!cb(itemInfo)) {
             return false;
@@ -99,12 +117,17 @@ bool TrayItem::loopDockItemInfosModel(QAbstractItemModel *model, const std::func
     return true;
 }
 
-DockItemInfos TrayItem::dockItemInfos()
+DockItemInfos TrayService::dockItemInfos()
 {
     DockItemInfos itemInfos;
 
-    auto cb = [&itemInfos](const DockItemInfo &itemInfo) {
-        itemInfos << itemInfo;
+    QSet<QString> seen;
+    auto cb = [&](const DockItemInfo &itemInfo) {
+        const auto id = itemInfo.name + "::" + itemInfo.itemKey;
+        if (!seen.contains(id)) {
+            seen.insert(id);
+            itemInfos << itemInfo;
+        }
         return true;
     };
     loopDockItemInfosModel(m_trayPluginModel, cb);
@@ -113,34 +136,55 @@ DockItemInfos TrayItem::dockItemInfos()
     return itemInfos;
 }
 
-void TrayItem::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
+void TrayService::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
 {
-    Q_UNUSED(settingKey)
-    QString pluginId;
-    auto cb = [&pluginId, &itemKey](const DockItemInfo &itemInfo) {
-        if (itemInfo.itemKey == itemKey) {
-            pluginId = itemInfo.name;
-            return false;
-        }
-
-        return true;
-    };
-    loopDockItemInfosModel(m_trayPluginModel, cb) && loopDockItemInfosModel(m_fixedPluginModel, cb);
-
-    if (pluginId.isEmpty()) {
+    if (!m_orderModel || settingKey != DockQuickPlugins || itemKey.isEmpty())
         return;
+    QString id;
+    const auto items = dockItemInfos();
+    for (const auto &item : items) {
+        if (item.itemKey != itemKey)
+            continue;
+        if (!id.isEmpty() || item.visible == visible)
+            return;
+        id = item.name + "::" + itemKey;
     }
-
-    visible ? TraySettings::instance()->addTrayItemOnDock(pluginId + "::" + itemKey) :
-              TraySettings::instance()->removeTrayItemOnDock(pluginId + "::" + itemKey);
+    if (!id.isEmpty())
+        QMetaObject::invokeMethod(m_orderModel, "setSurfaceVisible", Q_ARG(QString, id), Q_ARG(bool, visible));
 }
 
-void TrayItem::emitPluginsChanged()
+void TrayService::emitPluginsChanged()
 {
+    QList<QStringList> snapshot;
+    const auto items = dockItemInfos();
+    for (const auto &item : items)
+        snapshot.append(QStringList{item.name, item.itemKey, item.displayName, item.dccIcon, QString::number(item.visible)});
+    if (snapshot == m_snapshot)
+        return;
+    m_snapshot = snapshot;
     Q_EMIT pluginsChanged();
 }
 
-D_APPLET_CLASS(TrayItem)
+bool TrayItem::load()
+{
+    auto shared = qobject_cast<TrayService *>(service());
+    if (!shared)
+        return false;
+    connect(shared, &TrayService::pluginsChanged, this, &TrayItem::pluginsChanged);
+    return DApplet::load();
+}
+
+DockItemInfos TrayItem::dockItemInfos()
+{
+    return static_cast<TrayService *>(service())->dockItemInfos();
+}
+
+void TrayItem::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
+{
+    static_cast<TrayService *>(service())->setItemOnDock(settingKey, itemKey, visible);
+}
+
+D_APPLET_SERVICE(TrayService, TrayItem)
 }
 
 

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -26,6 +26,8 @@ QList<DApplet *> DAppletBridgePrivate::applets() const
     QList<DApplet *> applets;
     auto rootApplet = DPluginLoader::instance()->rootApplet();
     auto root = qobject_cast<DContainment *>(rootApplet);
+    if (!root)
+        return {};
 
     QQueue<DContainment *> containments;
     containments.enqueue(root);
@@ -94,6 +96,16 @@ DAppletProxy *DAppletBridge::applet() const
         if (auto proxy = item->d_func()->appletProxy()) {
             return proxy;
         }
+    }
+    return nullptr;
+}
+
+DAppletService *DAppletBridge::service() const
+{
+    D_DC(DAppletBridge);
+    for (auto applet : d->applets()) {
+        if (auto service = applet->service())
+            return service;
     }
     return nullptr;
 }

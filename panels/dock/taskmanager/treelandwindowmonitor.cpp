@@ -31,10 +31,8 @@ void ForeignToplevelManager::treeland_foreign_toplevel_manager_v3_toplevel(struc
     connect(handle, &ForeignToplevelHandle::handlerIsReady, m_monitor, &TreeLandWindowMonitor::handleForeignToplevelHandleAdded, Qt::UniqueConnection);
 }
 
-TreeLandWindowMonitor::TreeLandWindowMonitor(QObject *panel, QObject *parent)
-    :AbstractWindowMonitor(parent)
-    , m_panel(panel)
-    , m_fullscreenState(false)
+TreeLandWindowMonitor::TreeLandWindowMonitor(QObject *parent)
+    : AbstractWindowMonitor(parent)
 {
 }
 
@@ -65,7 +63,6 @@ void TreeLandWindowMonitor::clear()
     clearTrackedWindows();
     m_windows.clear();
     releaseDockPreviewContext();
-    updateFullscreenState();
 }
 
 QPointer<AbstractWindow> TreeLandWindowMonitor::getWindowByWindowId(ulong windowId)
@@ -84,12 +81,10 @@ void TreeLandWindowMonitor::hideItemPreview()
         QMetaObject::invokeMethod(m_dockPreview, "hideWindowsPreview", Qt::DirectConnection);
 }
 
-void TreeLandWindowMonitor::ensureDockPreviewContext(QWindow *anchor)
+void TreeLandWindowMonitor::ensureDockPreviewContext(ds::DPanel *panel)
 {
     QObject *context = nullptr;
-    if (m_panel)
-        QMetaObject::invokeMethod(m_panel, "dockPreviewContext", Qt::DirectConnection,
-                                  Q_RETURN_ARG(QObject *, context), Q_ARG(QObject *, anchor));
+    QMetaObject::invokeMethod(panel, "dockPreviewContext", Qt::DirectConnection, Q_RETURN_ARG(QObject *, context));
     if (m_dockPreview == context)
         return;
 
@@ -109,11 +104,7 @@ void TreeLandWindowMonitor::releaseDockPreviewContext()
     m_dockPreview.clear();
 }
 
-void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
-                                           QWindow *relativePositionItem,
-                                           int32_t previewXoffset,
-                                           int32_t previewYoffset,
-                                           uint32_t direction)
+void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel, ds::DPanel *panel, int32_t previewXoffset, int32_t previewYoffset)
 {
     if (!sourceModel || !m_foreignToplevelManager || !m_foreignToplevelManager->isActive()) {
         return;
@@ -131,7 +122,8 @@ void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
     if (array.isEmpty())
         return;
 
-    ensureDockPreviewContext(relativePositionItem);
+    const auto direction = panel->property("position").toUInt();
+    ensureDockPreviewContext(panel);
     if (!m_dockPreview)
         return;
 
@@ -145,9 +137,9 @@ void TreeLandWindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &i
 {
     uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
     auto window = m_windows.value(winId, nullptr);
-    if (window) {
-        window->setWindowIconGeometry(qobject_cast<QWindow *>(delegate), geometry);
-    }
+    auto panel = qobject_cast<ds::DPanel *>(delegate);
+    if (window && panel && panel->property("dockScreen").value<QScreen *>() && panel->window())
+        window->setWindowIconGeometry(panel->window(), geometry);
 }
 
 void TreeLandWindowMonitor::handleForeignToplevelHandleAdded()
@@ -165,8 +157,6 @@ void TreeLandWindowMonitor::handleForeignToplevelHandleAdded()
         window = QSharedPointer<TreeLandWindow>(new TreeLandWindow(id));
         m_windows.insert(id, window);
     }
-
-    connect(window.data(), &AbstractWindow::stateChanged, this, &TreeLandWindowMonitor::updateFullscreenState, Qt::UniqueConnection);
 
     window->setForeignToplevelHandle(handle);
 
@@ -189,25 +179,6 @@ void TreeLandWindowMonitor::handleForeignToplevelHandleRemoved()
     if (window) {
         destroyWindow(window.get());
         m_windows.remove(id);
-        updateFullscreenState();
-    }
-}
-
-void TreeLandWindowMonitor::updateFullscreenState()
-{
-    for (auto window : std::as_const(m_windows)) {
-        if (window && window->isFullscreen() && !window->isMinimized()) {
-            if (!m_fullscreenState) {
-                m_fullscreenState = true;
-                emit windowFullscreenChanged(true);
-            }
-            return;
-        }
-    }
-
-    if (m_fullscreenState) {
-        m_fullscreenState = false;
-        emit windowFullscreenChanged(false);
     }
 }
 }

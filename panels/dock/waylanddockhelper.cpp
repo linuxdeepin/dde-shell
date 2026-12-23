@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "waylanddockhelper.h"
-#include "appletbridge.h"
 #include "constants.h"
 #include "dockhelper.h"
 #include "dockpanel.h"
@@ -118,7 +117,6 @@ void TreeLandDockPreviewContext::treeland_dock_preview_context_v3_leave()
 WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
     : DockHelper(panel)
     , m_isWindowOverlap(false)
-    , m_isCurrentActiveWindowFullscreened(false)
     , m_panel(panel)
 {
     m_previewManager.reset(new TreeLandDockPreviewManager());
@@ -131,11 +129,6 @@ WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
     setupTooltipWindow();
     m_xwindowControl.reset(new TreeLandXWindowControl());
     m_regionWatchManager.reset(new TreeLandRegionWatchManager());
-    DS_NAMESPACE::DAppletBridge bridge("org.deepin.ds.dock.taskmanager");
-    if (auto applet = bridge.applet()) {
-        connect(applet, SIGNAL(windowFullscreenChanged(bool)), this, SLOT(setCurrentActiveWindowFullscreened(bool)));
-    }
-    
     // Store dock window's wl_surface for XEmbed window positioning
     if (m_panel->window()) {
         auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(m_panel->window()->handle());
@@ -165,6 +158,7 @@ WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
 
 WaylandDockHelper::~WaylandDockHelper()
 {
+    clearAreas();
     resetDockPreview();
 }
 
@@ -349,17 +343,6 @@ QString WaylandDockHelper::dockScreenName()
     return {};
 }
 
-bool WaylandDockHelper::currentActiveWindowFullscreened()
-{
-    return m_isCurrentActiveWindowFullscreened;
-}
-
-void WaylandDockHelper::setCurrentActiveWindowFullscreened(bool isFullscreen)
-{
-    m_isCurrentActiveWindowFullscreened = isFullscreen;
-    emit currentActiveWindowFullscreenChanged(isFullscreen);
-}
-
 bool WaylandDockHelper::isWindowOverlap()
 {
     return m_isWindowOverlap;
@@ -428,12 +411,13 @@ bool WaylandDockHelper::moveXEmbedWindow(uint32_t wid, double dx, double dy, QQu
         return true;
     }
 
-    struct CallbackData { uint32_t wid; WaylandDockHelper *helper; };
+    struct CallbackData { uint32_t wid; QPointer<WaylandDockHelper> helper; };
     static struct wl_callback_listener s_callbackListener = {
         .done = [](void *data, wl_callback *callback, uint32_t callback_data) {
             auto *d = static_cast<CallbackData *>(data);
             bool success = (callback_data == 0);
-            Q_EMIT d->helper->xembedWindowMoveResult(d->wid, success);
+            if (d->helper)
+                Q_EMIT d->helper->xembedWindowMoveResult(d->wid, success);
             wl_callback_destroy(callback);
             delete d;
         }

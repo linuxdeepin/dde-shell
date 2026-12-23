@@ -46,6 +46,10 @@ add_library(frame_test_objects OBJECT
     ${CMAKE_SOURCE_DIR}/frame/pluginmetadata.cpp
     ${CMAKE_SOURCE_DIR}/frame/appletdata.h
     ${CMAKE_SOURCE_DIR}/frame/appletdata.cpp
+    ${CMAKE_SOURCE_DIR}/frame/appletservice.h
+    ${CMAKE_SOURCE_DIR}/frame/appletservice.cpp
+    ${CMAKE_SOURCE_DIR}/frame/qmlengine.h
+    ${CMAKE_SOURCE_DIR}/frame/qmlengine.cpp
     ${CMAKE_SOURCE_DIR}/frame/appletitemmodel.h
     ${CMAKE_SOURCE_DIR}/frame/appletitemmodel.cpp
     ${CMAKE_SOURCE_DIR}/frame/models/kextracolumnsproxymodel.h
@@ -65,7 +69,8 @@ add_library(frame_test_objects OBJECT
     ${CMAKE_SOURCE_DIR}/frame/dsutility.h
     ${CMAKE_SOURCE_DIR}/frame/dsutility.cpp
 )
-target_compile_definitions(frame_test_objects PRIVATE DS_LIB)
+target_compile_definitions(frame_test_objects PRIVATE DS_LIB
+    DDE_SHELL_QML_INSTALL_DIR="${CMAKE_INSTALL_PREFIX}/${QML_INSTALL_DIR}")
 target_include_directories(frame_test_objects PUBLIC
     ${CMAKE_SOURCE_DIR}/frame
     ${CMAKE_SOURCE_DIR}/frame/models
@@ -154,6 +159,47 @@ frame_add_test(types_tests            typestests.cpp)
 frame_add_test(applet_tests           applettests.cpp)
 frame_add_test(appletproxy_tests      appletproxytests.cpp)
 frame_add_test(utility_tests          utilitytests.cpp)
+
+# Exercise service loading with a real plugin outside the installed plugin path.
+add_library(service_fixture SHARED servicefixture.cpp)
+set_property(TARGET service_fixture APPEND PROPERTY AUTOMOC_MACRO_NAMES "D_APPLET_SERVICE")
+target_link_libraries(service_fixture PRIVATE dde-shell-frame)
+set_target_properties(service_fixture PROPERTIES PREFIX "" OUTPUT_NAME "org.deepin.ds.test.service")
+qt_add_translation(service_qm servicefixture.ts)
+add_executable(appletservice_tests appletservicetests.cpp ${service_qm})
+target_compile_definitions(appletservice_tests PRIVATE SERVICE_QM="${service_qm}")
+add_executable(multitarget_tests multitargettests.cpp ${CMAKE_SOURCE_DIR}/shell/appletconfigmanager.cpp)
+foreach(target appletservice_tests multitarget_tests)
+    target_sources(${target} PRIVATE
+        ${CMAKE_SOURCE_DIR}/shell/appletmanager.cpp
+        ${CMAKE_SOURCE_DIR}/shell/appletloader.cpp)
+    target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/shell)
+    target_link_libraries(${target} PRIVATE service_fixture dde-shell-frame Qt${QT_VERSION_MAJOR}::Test)
+    add_dependencies(${target} dde-shell-plugin)
+endforeach()
+add_test(NAME frame_appletservice COMMAND appletservice_tests)
+add_test(NAME frame_multitarget COMMAND multitarget_tests)
+
+# Debian disables build RPATH, so load the fixture and frame from this build.
+set_property(TEST frame_appletservice frame_multitarget PROPERTY ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen"
+    "QT_QUICK_BACKEND=software"
+    "QML_IMPORT_PATH=${PROJECT_BINARY_DIR}/plugins"
+    "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:service_fixture>:$<TARGET_FILE_DIR:dde-shell-frame>")
+list(APPEND FRAME_TEST_TARGETS appletservice_tests multitarget_tests)
+
+if(TARGET dde-shell-plugin)
+    add_executable(panelscreen_tests panelscreentests.cpp)
+    target_link_libraries(panelscreen_tests PRIVATE dde-shell-frame Qt6::Quick Qt6::Test)
+    add_dependencies(panelscreen_tests dde-shell-plugin)
+    add_test(NAME frame_panelscreen COMMAND panelscreen_tests)
+    set_property(TEST frame_panelscreen PROPERTY ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen"
+        "QT_QUICK_BACKEND=software"
+        "QML_IMPORT_PATH=${PROJECT_BINARY_DIR}/plugins"
+        "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:dde-shell-frame>")
+    list(APPEND FRAME_TEST_TARGETS panelscreen_tests)
+endif()
 
 # Visibility: private-member access for ListToTableProxyModel::m_roles /
 # m_sourceColumn is done via a scoped `#define private public` block in

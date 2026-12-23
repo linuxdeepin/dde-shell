@@ -107,8 +107,44 @@ void ForeignToplevelHandle::treeland_foreign_toplevel_handle_v3_state(wl_array *
     Q_EMIT stateChanged();
 }
 
+void ForeignToplevelHandle::treeland_foreign_toplevel_handle_v3_output_enter(struct ::wl_output *output)
+{
+    for (auto screen : qGuiApp->screens()) {
+        auto native = screen->nativeInterface<QNativeInterface::QWaylandScreen>();
+        if (native && native->output() == output && !m_pendingOutputs.contains(screen))
+            m_pendingOutputs.append(screen);
+    }
+}
+
+void ForeignToplevelHandle::treeland_foreign_toplevel_handle_v3_output_leave(struct ::wl_output *output)
+{
+    m_pendingOutputs.removeIf([output](const auto &screen) {
+        auto native = screen ? screen->template nativeInterface<QNativeInterface::QWaylandScreen>() : nullptr;
+        return !native || native->output() == output;
+    });
+}
+
+QList<QScreen *> ForeignToplevelHandle::outputs() const
+{
+    QList<QScreen *> result;
+    for (auto screen : qGuiApp->screens()) {
+        if (m_outputs.contains(screen))
+            result.append(screen);
+    }
+    return result;
+}
+
+QList<QScreen *> TreeLandWindow::visibleOutputs() const
+{
+    return m_foreignToplevelHandle ? m_foreignToplevelHandle->outputs() : QList<QScreen *>();
+}
+
 void ForeignToplevelHandle::treeland_foreign_toplevel_handle_v3_done()
 {
+    if (m_outputs != m_pendingOutputs) {
+        m_outputs = m_pendingOutputs;
+        Q_EMIT outputsChanged();
+    }
     if (!m_isReady) {
         m_isReady = true;
         Q_EMIT handlerIsReady();
@@ -247,6 +283,7 @@ void TreeLandWindow::setForeignToplevelHandle(ForeignToplevelHandle* handle)
     m_foreignToplevelHandle.reset(handle);
     m_id = m_foreignToplevelHandle->id();
 
+    connect(handle, &ForeignToplevelHandle::outputsChanged, this, &AbstractWindow::outputsChanged);
     connect(m_foreignToplevelHandle.get(), &ForeignToplevelHandle::appidChanged, this, &AbstractWindow::identityChanged);
     connect(m_foreignToplevelHandle.get(), &ForeignToplevelHandle::pidChanged, this, &AbstractWindow::pidChanged);
     connect(m_foreignToplevelHandle.get(), &ForeignToplevelHandle::titleChanged, this, &AbstractWindow::titleChanged);

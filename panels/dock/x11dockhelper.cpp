@@ -385,6 +385,7 @@ void X11DockHelper::destroyArea(DockWakeUpArea *area)
         return;
 
     m_areas.remove(x11Area->m_triggerWindow);
+    x11Area->close();
     x11Area->deleteLater();
 }
 
@@ -545,11 +546,6 @@ void X11DockHelper::updateDockArea()
     }
 }
 
-bool X11DockHelper::currentActiveWindowFullscreened()
-{
-    return false;
-}
-
 bool X11DockHelper::isWindowOverlap()
 {
     // 如果当前处于显示桌面状态，则认为没有窗口重叠
@@ -581,10 +577,14 @@ X11DockWakeUpArea::X11DockWakeUpArea(QScreen *screen, X11DockHelper *helper)
 
 X11DockWakeUpArea::~X11DockWakeUpArea()
 {
+    close();
 }
 
 void X11DockWakeUpArea::open()
 {
+    if (m_open == true)
+        return;
+    m_open = true;
     uint32_t values_list[] = {1};
     xcb_create_window(m_connection,
                       XCB_COPY_FROM_PARENT,
@@ -606,6 +606,9 @@ void X11DockWakeUpArea::open()
 
 void X11DockWakeUpArea::close()
 {
+    if (m_open == false)
+        return;
+    m_open = false;
     xcb_destroy_window(m_connection, m_triggerWindow);
 }
 

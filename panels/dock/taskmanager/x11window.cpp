@@ -107,6 +107,11 @@ bool X11Window::shouldSkip()
     return false;
 }
 
+bool X11Window::isFullscreen()
+{
+    return m_windowStates.contains(X11->getAtomByName("_NET_WM_STATE_FULLSCREEN"));
+}
+
 bool X11Window::isMinimized()
 {
     checkWindowState();
@@ -151,6 +156,25 @@ void X11Window::minimize()
 void X11Window::killClient()
 {
     X11->killClient(m_windowID);
+}
+
+QList<QScreen *> X11Window::visibleOutputs() const
+{
+    const auto geometry = X11Utils::instance()->getWindowGeometry(m_windowID);
+    QList<QScreen *> outputs;
+    qint64 largest = 0;
+    for (auto screen : qGuiApp->screens()) {
+        const auto rect = screen->geometry();
+        const auto overlap = QRect(rect.topLeft(), rect.size() * screen->devicePixelRatio()).intersected(geometry);
+        const auto area = qint64(overlap.width()) * overlap.height();
+        if (area <= 0 || area < largest)
+            continue;
+        if (area > largest)
+            outputs.clear();
+        outputs.append(screen);
+        largest = area;
+    }
+    return outputs;
 }
 
 void X11Window::setWindowIconGeometry(const QWindow* baseWindow, const QRect& gemeotry)

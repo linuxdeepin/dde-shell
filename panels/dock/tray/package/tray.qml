@@ -4,7 +4,6 @@
 
 import QtQuick
 import QtQuick.Controls
-import QtWayland.Compositor
 import Qt.labs.platform 1.1 as LP
 import org.deepin.dtk 1.0 as D
 
@@ -16,11 +15,45 @@ import org.deepin.ds.dock.tray 1.0 as DDT
 AppletItem {
     id: tray
 
+    property bool actionsAlwaysVisible: false
+    property bool isCollapsing: false
+    readonly property var visualOrder: DDT.TraySortOrderModel.isUpdating
+        ? [] : DDT.TraySortOrderModel.visualOrder(actionsAlwaysVisible)
+
+    DDT.TrayLayout {
+        id: trayLayout
+        orientation: tray.useColumnLayout ? Qt.Vertical : Qt.Horizontal
+        dockHeight: trayContainter.trayHeight
+        visualItemCount: Panel.showTray ? tray.visualOrder.length : trayContainter.displayCount
+    }
+
+    // Keep the clock and UOS AI on a secondary panel with other plugins hidden.
+    // Never write the filtered subset back to the shared order.
+    DDT.SortFilterProxyModel {
+        id: compactTray
+        sourceModel: Panel.showTray ? null : DDT.TraySortOrderModel
+        sortRoleName: "visualIndex"
+        sortOrder: Qt.AscendingOrder
+        filterRowCallback: (row, parent) => {
+            let index = sourceModel.index(row, 0, parent)
+            let id = sourceModel.data(index, DDT.TraySortOrderModel.SurfaceIdRole)
+            return (id === "uosai::uosai" || id.startsWith("datetime::"))
+                && sourceModel.data(index, DDT.TraySortOrderModel.VisibilityRole)
+                && sourceModel.data(index, DDT.TraySortOrderModel.DockVisibleRole)
+        }
+    }
+
+    Connections {
+        target: DDT.TraySortOrderModel
+        function onIsUpdatingChanged(updating) {
+            if (updating && Panel.showTray)
+                trayLayout.clearRegisteredSizes()
+        }
+    }
+
     readonly property int nextAppletSpacing: 6
     property bool useColumnLayout: Panel.rootObject.positionForAnimation % 2
     property int dockOrder: 25
-    readonly property string quickpanelTrayItemPluginId: "sound"
-    readonly property var filterTrayPlugins: [quickpanelTrayItemPluginId]
 
     implicitWidth: useColumnLayout ? Panel.rootObject.dockSize : trayContainter.implicitWidth + nextAppletSpacing
     implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.rootObject.dockSize
@@ -29,18 +62,6 @@ AppletItem {
         target: Panel.rootObject
         property: "traySizeAnimationRunning"
         value: trayContainter.sizeAnimationRunning
-    }
-
-    Component.onCompleted: {
-        Applet.trayPluginModel = Qt.binding(function () {
-            return DockCompositor.trayPluginSurfaces
-        })
-        Applet.quickPluginModel = Qt.binding(function () {
-            return DockCompositor.quickPluginSurfaces
-        })
-        Applet.fixedPluginModel = Qt.binding(function () {
-            return DockCompositor.fixedPluginSurfaces
-        })
     }
 
     PanelPopup {
@@ -77,7 +98,8 @@ AppletItem {
                     filterRowCallback: (sourceRow, sourceParent) => {
                         let index = sourceModel.index(sourceRow, 0, sourceParent)
                         return sourceModel.data(index, DDT.TraySortOrderModel.SectionTypeRole) === "stashed" &&
-                               sourceModel.data(index, DDT.TraySortOrderModel.VisibilityRole) === true
+                               sourceModel.data(index, DDT.TraySortOrderModel.VisibilityRole) === true &&
+                               sourceModel.data(index, DDT.TraySortOrderModel.DockVisibleRole) === true
                     }
                     sortRole: DDT.TraySortOrderModel.VisualIndexRole
                 }
@@ -101,9 +123,9 @@ AppletItem {
         }
     }
     Connections {
-        target: DDT.TraySortOrderModel
-        function onActionsAlwaysVisibleChanged(val) {
-            if (!val && !Panel.contextDragging && !stashedPopup.dropHover) {
+        target: tray
+        function onActionsAlwaysVisibleChanged() {
+            if (!tray.actionsAlwaysVisible && !Panel.contextDragging && !stashedPopup.dropHover) {
                 closeStashPopupTimer.start()
             }
         }
@@ -129,6 +151,12 @@ AppletItem {
 
     Connections {
         target: Panel
+        function onPolicyChanged() {
+            if (!Panel.showTray) {
+                tray.actionsAlwaysVisible = false
+                stashedPopup.close()
+            }
+        }
         function onContextDraggingChanged() {
             // 拖拽开始时记录面板状态，拖拽结束后据此决定是否自动关闭
             if (Panel.contextDragging) {
@@ -144,13 +172,13 @@ AppletItem {
         Accessible.id: "TrayContainter"
         id: trayContainter
         isHorizontal: !tray.useColumnLayout
-        model: DDT.TraySortOrderModel
+        model: Panel.showTray ? DDT.TraySortOrderModel : compactTray
         collapsed: DDT.TraySortOrderModel.collapsed
         trayHeight: Panel.rootObject.dockSize
         surfaceAcceptor: isTrayPluginPopup
         color: "transparent"
         Component.onCompleted: {
-            DDT.TrayItemPositionManager.layoutHealthCheck(1500)
+            trayLayout.layoutHealthCheck(1500)
         }
         // 拖拽成功移入 stash 时由 TrayContainer 回调（命中 action-show-stash）
         onStashDropSucceeded: function() {
@@ -161,84 +189,12 @@ AppletItem {
     function isTrayPluginPopup(surfaceId) {
         if (stashContainer.isStashPopup(surfaceId))
             return false
-        if (DockCompositor.findSurfaceFromModel(DockCompositor.trayPluginSurfaces, surfaceId))
+        if (Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.trayPluginSurfaces, surfaceId))
             return true
-        if (DockCompositor.findSurfaceFromModel(DockCompositor.fixedPluginSurfaces, surfaceId))
+        if (Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.fixedPluginSurfaces, surfaceId))
             return true
-        if (DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId))
+        if (Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.cardPluginSurfaces, surfaceId))
             return true
         return false
-    }
-
-    Connections {
-        target: DockCompositor
-        function onPluginSurfacesUpdated() {
-            let surfacesData = []
-            for (let i = 0; i < DockCompositor.trayPluginSurfaces.count; i++) {
-                let item = DockCompositor.trayPluginSurfaces.get(i).shellSurface
-                if (filterTrayPlugins.indexOf(item.pluginId) >= 0)
-                    continue;
-                let surfaceId = `${item.pluginId}::${item.itemKey}`
-                let forbiddenSections = ["fixed"]
-                let preferredSection = item.pluginId === "application-tray" ? "stashed" : "collapsable"
-
-                if (item.pluginSizePolicy === Dock.Custom) {
-                    forbiddenSections = ["stashed", "fixed"]
-                    preferredSection = "pinned"
-                }
-
-                if (item.pluginFlags & 0x1000) { // force dock.
-                    forbiddenSections = ["stashed", "collapsable", "fixed"]
-                    preferredSection = "pinned"
-                }
-
-                surfacesData.push({"surfaceId": surfaceId, "delegateType": "legacy-tray-plugin", "sectionType": preferredSection, "forbiddenSections": forbiddenSections, "pluginFlags": item.pluginFlags})
-            }
-            // actually only for datetime plugin currently
-            for (let i = 0; i < DockCompositor.fixedPluginSurfaces.count; i++) {
-                let item = DockCompositor.fixedPluginSurfaces.get(i).shellSurface
-                let surfaceId = `${item.pluginId}::${item.itemKey}`
-                let forbiddenSections = ["stashed", "collapsable", "pinned"]
-                let preferredSection = "fixed"
-
-                surfacesData.push({"surfaceId": surfaceId, "delegateType": "legacy-tray-plugin", "sectionType": preferredSection, "forbiddenSections": forbiddenSections, "pluginFlags": item.pluginFlags})
-            }
-            DDT.TraySortOrderModel.availableSurfaces = surfacesData
-            console.log("onPluginSurfacesUpdated", surfacesData.length)
-            Applet.emitPluginsChanged()
-        }
-
-        function onRequestShutdown(type) {
-            var shutdown = DS.applet("org.deepin.ds.dde-shutdown")
-            if (shutdown) {
-                shutdown.requestShutdown(type)
-            } else {
-                console.warn("shutdown applet not found")
-            }
-        }
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.rootObject
-        sizeFollowsWindow: true
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.popupWindow
-        sizeFollowsWindow: false
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.toolTipWindow
-        sizeFollowsWindow: false
-    }
-
-    WaylandOutput {
-        compositor: DockCompositor.compositor
-        window: Panel.menuWindow
-        sizeFollowsWindow: false
     }
 }

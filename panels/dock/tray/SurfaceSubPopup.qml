@@ -17,7 +17,7 @@ Item {
     property alias transientParent: menuWindow.transientParent
 
     WaylandOutput {
-        compositor: DockCompositor.compositor
+        compositor: Panel.service.rootObject.compositor
         sizeFollowsWindow: false
         window: PanelMenuWindow {
             id: menuWindow
@@ -74,7 +74,7 @@ Item {
     }
 
     Connections {
-        target: DockCompositor
+        target: Panel.rootObject
         function onPopupCreated(popupSurface) {
             let surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
             if (surfaceAcceptor && !surfaceAcceptor(surfaceId))

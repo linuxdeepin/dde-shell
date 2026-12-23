@@ -157,6 +157,48 @@ ContainmentItem {
         model: DelegateModel {
             id: visualModel
             model: taskmanager.Applet.dataModel
+            readonly property bool localOrder: Panel.appDisplayScope === 2
+            property bool restoreSourceOrder: false
+            function orderKey(row) {
+                const entry = items.get(row).model
+                return JSON.stringify([entry.itemId, taskmanager.Applet.windowSplit && entry.windows.length
+                                       ? entry.windows[0] : ""])
+            }
+            function restoreOrder() {
+                if (Panel.contextDragging || (!localOrder && !restoreSourceOrder))
+                    return
+                const order = localOrder ? taskmanager.Applet.sessionOrder() : []
+                let destination = 0
+                for (const key of order) {
+                    for (let row = destination; row < items.count; ++row) {
+                        if (orderKey(row) !== key)
+                            continue
+                        if (row !== destination)
+                            items.move(row, destination)
+                        ++destination
+                        break
+                    }
+                }
+                if (!localOrder) {
+                    for (let i = 0; i < items.count; ++i) {
+                        for (let j = i + 1; j < items.count; ++j) {
+                            if (items.get(j).model.index === i) {
+                                items.move(j, i)
+                                break
+                            }
+                        }
+                    }
+                }
+                restoreSourceOrder = false
+                taskOverflow.scheduleSync()
+            }
+            onLocalOrderChanged: {
+                restoreSourceOrder = !localOrder
+                Qt.callLater(restoreOrder)
+            }
+            items.onCountChanged: Qt.callLater(restoreOrder)
+            Component.onCompleted: Qt.callLater(restoreOrder)
+
             function sourceIndexAt(visualIndex) {
                 // modelIndex() takes a source row, whereas items can be reordered.
                 return modelIndex(items.get(visualIndex).model.index)
@@ -255,10 +297,21 @@ ContainmentItem {
                     function preparePosition() {
                         if (hiddenByOverflow || !delegateRoot.ListView.view)
                             return
-                        // Lay out and center the returning icon before revealing it.
+                        // forceLayout can remove this delegate. Let its timer own
+                        // the remaining work so it is cancelled with the delegate.
+                        revealPositionTimer.start()
                         delegateRoot.ListView.view.forceLayout()
-                        appItem.syncIconPosition()
-                        positionAnimationEnabled = true
+                    }
+
+                    Timer {
+                        id: revealPositionTimer
+                        interval: 0
+                        onTriggered: {
+                            if (appItemRect.hiddenByOverflow || !delegateRoot.ListView.view)
+                                return
+                            appItem.syncIconPosition()
+                            appItemRect.positionAnimationEnabled = true
+                        }
                     }
 
                     Behavior on x {
@@ -344,11 +397,19 @@ ContainmentItem {
             }
 
             function saveOrder() {
+                if (visualModel.localOrder) {
+                    let keys = []
+                    for (let row = 0; row < visualModel.items.count; ++row)
+                        keys.push(visualModel.orderKey(row))
+                    taskmanager.Applet.saveSessionOrder(keys)
+                    return
+                }
                 let appIds = []
                 for (let i = 0; i < visualModel.items.count; i++) {
                     appIds.push(visualModel.items.get(i).model.itemId)
                 }
-                taskmanager.Applet.saveDockElementsOrder(appIds)
+                // Reordering shared groups can destroy the drag source during onDropped.
+                Qt.callLater(taskmanager.Applet.saveDockElementsOrder, appIds)
             }
 
             function moveApp(appId, winId, targetIndex) {
@@ -357,7 +418,7 @@ ContainmentItem {
                     : taskmanager.findAppIndex(appId)
                 if (currentIndex < 0 || targetIndex < 0) return false
                 if (currentIndex !== targetIndex) {
-                    if (taskmanager.Applet.windowSplit)
+                    if (taskmanager.Applet.windowSplit && !visualModel.localOrder)
                         taskmanager.Applet.moveItem(currentIndex, targetIndex)
                     else
                         visualModel.items.move(currentIndex, targetIndex)
@@ -450,15 +511,7 @@ ContainmentItem {
                 if (isOverflowButtonIndex(targetIndex) || !requestDockIfNeeded()) return
                 drag.acceptProposedAction()
                 let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
-                let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
-                if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
-                    if (taskmanager.Applet.windowSplit) {
-                        taskmanager.Applet.moveItem(currentIndex, targetIndex)
-                    } else {
-                        visualModel.items.move(currentIndex, targetIndex)
-                        taskOverflow.scheduleSync()
-                    }
-                }
+                moveApp(appId, launcherDndWinId, targetIndex)
             }
 
             onDropped: function(drop) {
@@ -481,15 +534,7 @@ ContainmentItem {
                 }
                 if (!requestDockIfNeeded()) return
                 let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
-                let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
-                if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
-                    if (taskmanager.Applet.windowSplit) {
-                        taskmanager.Applet.moveItem(currentIndex, targetIndex)
-                    } else {
-                        visualModel.items.move(currentIndex, targetIndex)
-                        taskOverflow.scheduleSync()
-                    }
-                }
+                moveApp(appId, launcherDndWinId, targetIndex)
                 saveOrder()
                 if (drop.formats.indexOf("text/x-dde-dock-dnd-folder") !== -1) {
                     drop.accept(Qt.CopyAction)

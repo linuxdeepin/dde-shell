@@ -4,25 +4,30 @@
 
 #pragma once
 
-#include "panel.h"
-#include "dsglobal.h"
 #include "constants.h"
+#include "dsglobal.h"
+#include "panel.h"
 
-#include <QDBusContext>
 #include <QPointer>
 #include <QPointF>
 
 namespace dock {
 class DockHelper;
 
-class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
+class DockPanel : public DS_NAMESPACE::DPanel
 {
     Q_OBJECT
-    Q_PROPERTY(QRect geometry READ geometry FINAL)
+    Q_PROPERTY(int dockDisplayScope READ dockDisplayScope NOTIFY policyChanged FINAL)
+    Q_PROPERTY(int appDisplayScope READ appDisplayScope NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool showTray READ showTray NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool primary READ primary NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool multiple READ multiple NOTIFY policyChanged FINAL)
+    Q_PROPERTY(bool compatibility READ compatibility NOTIFY policyChanged FINAL)
+    Q_PROPERTY(QRect geometry READ geometry NOTIFY geometryChanged FINAL)
     Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
     Q_PROPERTY(QRect frontendWindowRect READ frontendWindowRect NOTIFY frontendWindowRectChanged FINAL)
-    Q_PROPERTY(bool compositorReady READ compositorReady WRITE setCompositorReady NOTIFY compositorReadyChanged FINAL)
+    Q_PROPERTY(bool launcherShown READ launcherShown WRITE setLauncherShown NOTIFY launcherShownChanged FINAL)
 
     Q_PROPERTY(HideState hideState READ hideState WRITE setHideState NOTIFY hideStateChanged FINAL)
     Q_PROPERTY(ColorTheme colorTheme READ colorTheme WRITE setColorTheme NOTIFY colorThemeChanged FINAL)
@@ -34,6 +39,7 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
     Q_PROPERTY(bool fashionMode READ fashionMode NOTIFY fashionModeChanged FINAL)
     Q_PROPERTY(IndicatorStyle indicatorStyle READ indicatorStyle WRITE setIndicatorStyle NOTIFY indicatorStyleChanged FINAL)
     Q_PROPERTY(bool showInPrimary READ showInPrimary WRITE setShowInPrimary NOTIFY showInPrimaryChanged FINAL)
+    Q_PROPERTY(QScreen *dockScreen READ dockScreen NOTIFY dockScreenChanged FINAL)
     Q_PROPERTY(QString screenName READ screenName NOTIFY screenNameChanged FINAL)
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged FINAL)
     Q_PROPERTY(bool isResizing READ isResizing WRITE setIsResizing NOTIFY isResizingChanged FINAL)
@@ -54,9 +60,13 @@ public:
 
     bool load() override;
     bool init() override;
-
-    void ReloadPlugins();
-    void callShow();
+    int dockDisplayScope() const;
+    int appDisplayScope() const;
+    bool showTray() const;
+    bool primary() const;
+    bool multiple() const;
+    bool compatibility() const;
+    void followScreen(QScreen *screen);
 
     QRect geometry();
     QRect contentRectInWindow();
@@ -71,11 +81,12 @@ public:
 
     uint dockSize();
     void setDockSize(const uint& size);
+    Q_INVOKABLE void commitResize(QScreen *source, int size);
 
     HideMode hideMode();
     void setHideMode(const HideMode& mode);
 
-    Position position();
+    Position position() const;
     void setPosition(const Position& position);
 
     ItemAlignment itemAlignment();
@@ -92,15 +103,14 @@ public:
     IndicatorStyle indicatorStyle();
     void setIndicatorStyle(const IndicatorStyle& style);
 
-    bool compositorReady();
-    void setCompositorReady(bool ready);
+    bool launcherShown() const { return m_launcherShown; }
+    void setLauncherShown(bool visible);
 
     bool debugMode() const;
 
     Q_INVOKABLE void openDockSettings();
 
-    // All dock applets share the panel's Wayland tooltip/preview context.
-    Q_INVOKABLE QObject *dockPreviewContext(QObject *anchor);
+    Q_INVOKABLE QObject *dockPreviewContext();
 
     Q_INVOKABLE void notifyDockPositionChanged(int offsetX, int offsetY);
     
@@ -140,18 +150,17 @@ protected:
 
 private Q_SLOTS:
     void onWindowGeometryChanged();
-    void launcherVisibleChanged(bool visible);
     void updateDockScreen();
-    void onPrimaryScreenChanged();
     void onScreenRemoved(QScreen *screen);
     void syncSpotlightTracking();
 
 Q_SIGNALS:
+    void policyChanged();
     void geometryChanged(QRect geometry);
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
     void colorThemeChanged(ColorTheme theme);
-    void compositorReadyChanged();
+    void launcherShownChanged();
 
     void dockSizeChanged(uint size);
     void hideModeChanged(HideMode mode);
@@ -190,7 +199,8 @@ private:
     HideState m_hideState;
     DockHelper* m_helper = nullptr;
     QPointer<QScreen> m_dockScreen;
-    bool m_compositorReady;
+    QMetaObject::Connection m_screenGeometry;
+    bool m_retiring = false;
     bool m_launcherShown;
     bool m_contextDragging;
     bool m_isResizing;

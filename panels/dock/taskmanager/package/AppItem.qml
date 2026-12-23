@@ -113,6 +113,14 @@ Item {
         }
     }
 
+    Connections {
+        target: Service
+        function onOutputsChanged(windowId) {
+            if (root.updateIconGeometry && root.windows.includes(windowId))
+                updateWindowIconGeometryTimer.start()
+        }
+    }
+
     AppItemPalette {
         Accessible.role: Accessible.Pane
         Accessible.id: "ItemPalette"
@@ -221,11 +229,11 @@ Item {
                 }
 
                 function mapToScene(px, py) {
-                    return parent.mapToItem(Window.window.contentItem, Qt.point(px, py))
+                    return parent.mapToItem(null, Qt.point(px, py))
                 }
 
                 function mapFromScene(px, py) {
-                    return parent.mapFromItem(Window.window.contentItem, Qt.point(px, py))
+                    return parent.mapFromItem(null, Qt.point(px, py))
                 }
 
                 function fixPosition() {
@@ -376,7 +384,7 @@ Item {
             id: animationRoot
             anchors.fill: parent
             z: -1
-            active: root.attention && !Panel.rootObject.isDragging && TaskManager.showAttentionAnimation 
+            active: root.attention && !Panel.rootObject.isDragging && TaskManager.showAttentionAnimation
             onActiveChanged: {
                 if (!active) {
                     Qt.callLater(function() {
@@ -540,7 +548,7 @@ Item {
             icon.DockPositioner.updatePosition()
             const pos = Qt.point(icon.DockPositioner.x, icon.DockPositioner.y)
             taskmanager.Applet.requestUpdateWindowIconGeometry(root.modelIndex, Qt.rect(pos.x, pos.y,
-                icon.width, icon.height), Panel.rootObject)
+                icon.width, icon.height))
         }
     }
 
@@ -556,7 +564,7 @@ Item {
             yOffset = root.previewAnchor.DockPanelPositioner.y
             if (root.windows.length != 0 || Qt.platform.pluginName === "wayland") {
                 // 使用基于 modelIndex 的预览API，确保精确匹配
-                taskmanager.Applet.requestPreview(root.modelIndex, Panel.rootObject, xOffset, yOffset, Panel.position);
+                taskmanager.Applet.requestPreview(root.modelIndex, xOffset, yOffset);
             }
         }
     }

@@ -55,7 +55,7 @@ Item {
 
     function updatePopupMinHeight(value)
     {
-        DockCompositor.updatePopupMinHeight(value)
+        dockService.updatePopupMinHeight(value)
     }
 
     PanelTrayItem {
@@ -66,6 +66,10 @@ Item {
         isOpened: popup.popupVisible
         itemMargins: root.trayItemMargins
         onClicked: function () {
+            if (!Panel.showTray) return
+            dockService.switchQuickPanel(ownerWindow)
+            if (!popup.popupVisible && dockService.quickEmbed)
+                quickpanelModel.requestShowSubPlugin(dockService.quickEmbed.pluginId, dockService.quickEmbed)
             console.log("show quickpanel")
             popup.DockPanelPositioner.bounding = Qt.binding(function () {
                 var point = panelTrayItem.mapToItem(null, panelTrayItem.width / 2, panelTrayItem.height / 2)
@@ -79,6 +83,14 @@ Item {
         Accessible.id: "QuickPanel_Dialog"
         Accessible.role: Accessible.Dialog
         id: popup
+        onPopupVisibleChanged: {
+            if (!popupVisible) {
+                popupContent.resetPage()
+                dockService.releaseQuickPanel(ownerWindow)
+            } else if (root.quickPanelActive) {
+                root.updatePopupMinHeight(popupContent.popupMinHeight)
+            }
+        }
         width: popupContent.width
         height: popupContent.height
         popupX: DockPanelPositioner.x
@@ -102,7 +114,8 @@ Item {
             }
 
             onPopupMinHeightChanged: function () {
-                root.updatePopupMinHeight(popupContent.popupMinHeight)
+                if (popup.popupVisible && root.quickPanelActive)
+                    root.updatePopupMinHeight(popupContent.popupMinHeight)
             }
         }
     }
@@ -123,28 +136,46 @@ Item {
         }
     }
 
+    readonly property QtObject dockService: Panel.service.rootObject
+    readonly property QtObject ownerWindow: Panel.rootObject
+    readonly property bool quickPanelActive: dockService.quickPanelOwner === ownerWindow
+    Component.onDestruction: if (ownerWindow) dockService?.releaseQuickPanel(ownerWindow)
+
     QuickPanelModel {
         id: quickpanelModel
-        sourceModel: DockCompositor.quickPluginSurfaces
-        trayPluginModel: DockCompositor.trayPluginSurfaces
+        sourceModel: dockService.quickPluginSurfaces
+        trayPluginModel: dockService.trayPluginSurfaces
         trayItemPluginId: root.trayItemPluginId
     }
 
+    onQuickPanelActiveChanged: {
+        if (!quickPanelActive) {
+            popupContent.resetPage()
+            popup.close()
+        }
+    }
+
     Connections {
-        target: DockCompositor
+        target: root.ownerWindow
         function onPopupCreated(popupSurface)
         {
             if (popupSurface.popupType === Dock.TrayPopupTypeEmbed) {
                 console.log("popup created", popupSurface.popupType, popupSurface.pluginId)
-                if (!popup.popupVisible) {
-                    panelTrayItem.clicked()
+                if (!Panel.showTray) {
+                    popupSurface.close()
+                    return
                 }
+                if (!popup.popupVisible && !popup.openPending)
+                    panelTrayItem.clicked()
+                if (dockService.quickEmbed && dockService.quickEmbed !== popupSurface)
+                    dockService.quickEmbed.close()
+                dockService.quickEmbed = popupSurface
                 quickpanelModel.requestShowSubPlugin(popupSurface.pluginId, popupSurface)
             }
         }
 
         function onPopupClosed() {
-            popup.close()
+            if (root.quickPanelActive) popup.close()
         }
     }
 }

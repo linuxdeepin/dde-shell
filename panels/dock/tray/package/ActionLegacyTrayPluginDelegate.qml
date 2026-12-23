@@ -23,8 +23,8 @@ AppletItemButton {
     property size visualSize: isHorizontal ? Qt.size(pluginItem.implicitWidth, Math.min(itemHeight, pluginItem.implicitHeight))
                                            : Qt.size(Math.min(itemWidth, pluginItem.implicitWidth), pluginItem.implicitHeight)
 
-    readonly property int itemWidth: isHorizontal ? 0 : DDT.TrayItemPositionManager.dockHeight
-    readonly property int itemHeight: isHorizontal ? DDT.TrayItemPositionManager.dockHeight : 0
+    readonly property int itemWidth: isHorizontal ? 0 : trayLayout.dockHeight
+    readonly property int itemHeight: isHorizontal ? trayLayout.dockHeight : 0
 
     required property bool itemVisible
     property bool dragable: true
@@ -41,7 +41,7 @@ AppletItemButton {
 
     contentItem: Item {
         id: pluginItem
-        property var plugin: DockCompositor.findSurface(model.surfaceId)
+        property var plugin: Panel.service.rootObject.findSurface(model.surfaceId)
         implicitHeight: plugin ? plugin.height : 0
         implicitWidth: plugin ? plugin.width : 0
 
@@ -57,23 +57,8 @@ AppletItemButton {
             return Qt.point(x, y)
         }
         
-        property var itemGlobalPos: {
-            var a = pluginItem
-            var x = 0, y = 0
-
-            if (a.Window.window && surfaceItem.visible) {
-                while (a.parent) {
-                    x += a.x
-                    y += a.y
-                    a = a.parent
-                }
-                x += pluginItem.Window.window.x
-                y += pluginItem.Window.window.y
-
-            }
-
-            return Qt.point(x, y)
-        }
+        readonly property point itemGlobalPos: surfaceItem.visible
+            ? Panel.service.rootObject.globalPosition(pluginItem, itemGlobalPoint) : Qt.point(0, 0)
 
         HoverHandler {
             id: hoverHandler
@@ -96,8 +81,7 @@ AppletItemButton {
             if (!pluginItem.plugin || !itemVisible)
                 return
             updatePluginMargins()
-            pluginItem.plugin.setAnchorWindow(pluginItem.Window.window)
-            pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0))
+            Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
             pluginItem.plugin.setGlobalPos(pluginItem.itemGlobalPos)
         }
 
@@ -110,9 +94,8 @@ AppletItemButton {
                 if (!pluginItem.plugin || !itemVisible)
                     return
                 updatePluginMargins()
-                pluginItem.plugin.setAnchorWindow(pluginItem.Window.window)
                 if (pluginItem.itemGlobalPoint.x >= 0 && pluginItem.itemGlobalPoint.y >= 0) {
-                    pluginItem.plugin.updatePluginGeometry(Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0))
+                    Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, pluginItem.plugin, Qt.rect(pluginItem.itemGlobalPoint.x, pluginItem.itemGlobalPoint.y, 0, 0), pluginItem)
                 }
             }
         }
@@ -176,7 +159,7 @@ AppletItemButton {
     Drag.onActiveChanged: {
         // only drag application-tray plugin can activate application-tray action
         if (model.surfaceId.startsWith("application-tray")) {
-            DDT.TraySortOrderModel.actionsAlwaysVisible = Drag.active
+            tray.actionsAlwaysVisible = Drag.active
         }
 
         if (Qt.platform.pluginName !== "xcb") {

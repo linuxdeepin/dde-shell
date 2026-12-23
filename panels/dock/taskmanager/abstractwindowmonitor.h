@@ -42,8 +42,7 @@ public:
     void requestClose(const QModelIndex &index, bool force = false) const override;
     void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate = nullptr) const override;
 
-    virtual void
-    requestPreview(QAbstractItemModel *sourceModel, QWindow *relativePositionItem, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction) = 0;
+    virtual void requestPreview(QAbstractItemModel *sourceModel, ds::DPanel *panel, int32_t previewXoffset, int32_t previewYoffset) = 0;
 
     void requestWindowsView(const QModelIndexList &indexes) const override;
 
@@ -53,8 +52,6 @@ public:
 
 Q_SIGNALS:
     void windowAdded(QPointer<AbstractWindow> window);
-    // true -> At least one window is at fullscreen state. false -> none of the windows is at fullscreen state.
-    void windowFullscreenChanged(bool);
     void WindowMonitorShutdown();
     void previewShouldClear();
 

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -64,6 +64,18 @@ QString DApplet::id() const
     return d->m_data.id();
 }
 
+DAppletService *DApplet::service() const
+{
+    D_DC(DApplet);
+    return d->m_service;
+}
+
+void DApplet::setService(DAppletService *service)
+{
+    D_D(DApplet);
+    d->m_service = service;
+}
+
 void DApplet::setMetaData(const DPluginMetaData &metaData)
 {
     D_D(DApplet);
@@ -74,6 +86,7 @@ void DApplet::setAppletData(const DAppletData &data)
 {
     D_D(DApplet);
     d->m_data = data;
+    Q_EMIT appletDataChanged();
 }
 
 void DApplet::setRootObject(QObject *root)

@@ -42,7 +42,15 @@ public:
     IndicatorStyle indicatorStyle();
     QVariantMap pluginsVisible();
     QString cardCurrent() const;
+    int dockDisplayScope() const { return m_scope; }
+    int appDisplayScope() const { return m_apps; }
+    bool showRightPluginsOnAll() const { return m_pluginsOnAll; }
+    bool policyFlag(const QString &key) const;
+    void setDockDisplayScope(int scope);
+    void setAppDisplayScope(int scope);
+    void setShowRightPluginsOnAll(bool enabled);
     bool showInPrimary() const;
+    bool enableShowDesktop() const;
     bool locked() const;
     bool contextMenuEnabled() const;
     // 时尚模式是否允许开启，由 DConfig 的 enableFashionMode 控制，默认开启
@@ -83,7 +91,9 @@ Q_SIGNALS:
     void pluginsVisibleChanged(const QVariantMap &pluginsVisible);
     void cardCurrentChanged(const QString &cardCurrent);
 
+    void policyChanged();
     void showInPrimaryChanged(bool showInPrimary);
+    void enableShowDesktopChanged();
     void lockedChanged(bool locked);
     void contextMenuEnabledChanged(bool enabled);
     void fashionModeEnabledChanged(bool enabled);
@@ -103,7 +113,12 @@ private:
     IndicatorStyle m_style;
     QVariantMap m_pluginsVisible;
     QString m_cardCurrent;
-    bool m_showInPrimary;
+    void refreshPolicy();
+    int m_scope = 0;
+    int m_apps = 0;
+    bool m_pluginsOnAll = true;
+    QVariantMap m_flags;
+    bool m_refreshPending = false;
     bool m_locked;
     bool m_contextMenuEnabled;
     bool m_fashionModeEnabled = true;

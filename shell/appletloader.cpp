@@ -1,382 +1,437 @@
-// SPDX-FileCopyrightText: 2023 -2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "appletloader.h"
-#include "appletconfigmanager.h"
-#include "pluginloader.h"
-#include "applet.h"
 #include "containment.h"
-#include "appletdata.h"
+#include "pluginloader.h"
 #include "qmlengine.h"
 
-#include <dobject_p.h>
-
-#include <QMap>
-#include <QLoggingCategory>
-#include <QElapsedTimer>
-#include <QTranslator>
-#include <QApplication>
-#include <QFile>
+#include <QCoreApplication>
 #include <QDir>
-#include <DWindowManagerHelper>
+#include <QElapsedTimer>
+#include <QLoggingCategory>
+#include <QScopeGuard>
+#include <QTranslator>
+
+#include <memory>
+#include <optional>
 
 DS_BEGIN_NAMESPACE
-DCORE_USE_NAMESPACE;
-DGUI_USE_NAMESPACE
 
 Q_LOGGING_CATEGORY(dsLoaderLog, "org.deepin.dde.shell.loader")
 
-namespace {
-    class Benchmark
-    {
-    public:
-        explicit Benchmark(const QString &text)
-            : m_text(text)
-        {
-            m_timer.start();
-        }
-        ~Benchmark()
-        {
-            const auto elasped = m_timer.elapsed();
-            if (elasped >= m_timeout) {
-                qCWarning(dsLoaderLog) << qPrintable(m_text) << ": elasped time [" << elasped << "].";
-            }
-        }
-    private:
-        QString m_text;
-        int m_timeout = 100;
-        QElapsedTimer m_timer;
-    };
-}
-
-class DAppletLoaderPrivate : public DObjectPrivate
+namespace
+{
+class Benchmark
 {
 public:
-    explicit DAppletLoaderPrivate(DAppletLoader *qq)
-        : DTK_CORE_NAMESPACE::DObjectPrivate(qq)
+    explicit Benchmark(const QString &text)
+        : m_text(text)
     {
+        m_timer.start();
     }
-    QList<DAppletData> groupList(DApplet *applet, const DAppletData &data) const
+    ~Benchmark()
     {
-        if (!data.groupList().isEmpty())
-            return data.groupList();
-
-        QList<DAppletData> groups;
-        const auto children = DPluginLoader::instance()->childrenPlugin(applet->pluginMetaData().pluginId());
-        for (const auto &item : children) {
-            groups << DAppletData::fromPluginMetaData(item);
-        }
-        return groups;
-    }
-
-    ~DAppletLoaderPrivate()
-    {
-        for (const auto &tl : std::as_const(m_pluginTranslators)) {
-            tl->deleteLater();
+        const auto elapsed = m_timer.elapsed();
+        if (elapsed >= m_timeout) {
+            qCWarning(dsLoaderLog) << qPrintable(m_text) << ": elapsed time [" << elapsed << "].";
         }
     }
 
-    bool doLoad(DApplet *applet);
-    void doCreateRootObject(DApplet *applet);
-    bool doInit(DApplet *applet);
-
-    bool load(DApplet *applet);
-    void createRootObject(DApplet *applet);
-    bool init(DApplet *applet);
-
-    void createChildren(DApplet *applet);
-    DApplet *findApplet(DApplet *applet, const QString &pluginId) const;
-    DApplet *parentApplet(const QString &pluginId) const;
-    void fail(const QString &pluginId, const QString &reason);
-
-    void loadTranslation(const DPluginMetaData &pluginData);
-    void removeTranslation(const QString &pluginId);
-    void removeTranslations(const QString &pluginId);
-
-    QPointer<DApplet> m_applet = nullptr;
-    QPointer<AppletConfigManager> m_configManager = nullptr;
-    QString m_pluginId;
-    QMap<QString, QTranslator *> m_pluginTranslators;
-
-    D_DECLARE_PUBLIC(DAppletLoader);
+private:
+    QString m_text;
+    int m_timeout = 100;
+    QElapsedTimer m_timer;
 };
+}
 
-DAppletLoader::DAppletLoader(DApplet *applet, AppletConfigManager *configManager, QObject *parent)
+static bool isActive(DApplet *applet)
+{
+    auto parent = applet ? qobject_cast<DContainment *>(applet->parentApplet()) : nullptr;
+    return parent && parent->applets().contains(applet);
+}
+
+void DAppletLoader::createRootObject(DApplet *applet)
+{
+    if (!isActive(applet) || applet->pluginMetaData().url().isEmpty())
+        return;
+
+    auto engine = new DQmlEngine(applet, applet);
+    connect(engine, &DQmlEngine::createFinished, applet, [applet, engine] {
+        if (!engine->rootObject()) {
+            qCWarning(dsLoaderLog) << "Create root failed:" << applet->pluginId();
+            removeInstance(applet);
+            return;
+        }
+        applet->setRootObject(engine->rootObject());
+        if (isActive(applet))
+            engine->completeCreate();
+    });
+    QMetaObject::invokeMethod(engine, &DQmlEngine::create, Qt::QueuedConnection);
+}
+
+void DAppletLoader::init(QPointer<DApplet> applet)
+{
+    if (!isActive(applet))
+        return;
+
+    const auto id = applet->pluginId();
+    Benchmark benchmark(QString("Init applet %1").arg(id));
+    if (!applet->init()) {
+        qCWarning(dsLoaderLog) << "Plugin init failed:" << id;
+        removeInstance(applet);
+    }
+}
+
+void DAppletLoader::destroyService(DAppletService *service)
+{
+    service->setRootObject(nullptr);
+    service->destroy();
+    delete service;
+}
+
+static std::unique_ptr<QTranslator> loadTranslation(const DPluginMetaData &metadata)
+{
+    const auto dir = metadata.pluginDir() + "/translations/";
+    if (!QDir(dir).exists())
+        return {};
+
+    auto translator = std::make_unique<QTranslator>();
+    if (!translator->load(QLocale::system(), metadata.pluginId(), QLatin1String("_"), dir)) {
+        qCWarning(dsLoaderLog) << "Failed to load translation:" << dir << metadata.pluginId() << QLocale::system().uiLanguages();
+        return {};
+    }
+    qApp->installTranslator(translator.get());
+    return translator;
+}
+
+DAppletLoader::DAppletLoader(DContainment *rootContainment, const QString &rootPluginId, QObject *parent)
     : QObject(parent)
-    , DObject(*new DAppletLoaderPrivate(this))
+    , m_rootContainment(rootContainment)
+    , m_rootPluginId(rootPluginId)
 {
-    D_D(DAppletLoader);
-    d->m_applet = applet;
-    d->m_configManager = configManager;
-    Q_ASSERT(configManager);
 }
 
-DAppletLoader::~DAppletLoader()
+void DAppletLoader::addAppletConfig(const DAppletData &data)
 {
-
+    m_appletConfigs.append(data);
 }
 
-void DAppletLoader::setPluginId(const QString &pluginId)
+void DAppletLoader::prepare()
 {
-    D_D(DAppletLoader);
-    d->m_pluginId = pluginId;
+    connect(this, &DAppletLoader::targetsChanged, this, &DAppletLoader::onTargetsChanged, Qt::QueuedConnection);
+    m_rootApplets = createChildren(m_rootContainment);
 }
 
 void DAppletLoader::exec()
 {
-    D_D(DAppletLoader);
-    auto applet = d->m_applet.data();
-
-    if (!d->m_pluginId.isEmpty()) {
-        applet = d->findApplet(applet, d->m_pluginId);
-        if (applet) {
-            return;
-        }
-        auto containment = qobject_cast<DContainment *>(d->parentApplet(d->m_pluginId));
-        if (!containment) {
-            d->fail(d->m_pluginId, QStringLiteral("Parent containment was not found."));
-            return;
-        }
-
-        applet = containment->createApplet(DAppletData(d->m_pluginId));
-        if (!applet) {
-            d->fail(d->m_pluginId, QStringLiteral("Failed to create applet in its parent containment."));
-            return;
-        }
-    }
-
-    d->loadTranslation(applet->pluginMetaData());
-
-    if (!d->load(applet))
-        return;
-    
-    d->createRootObject(applet);
-
-    if (!d->init(applet))
-        return;
+    exec(m_rootApplets);
+    m_rootApplets.clear();
 }
 
-void DAppletLoader::remove(const QString &pluginId)
+void DAppletLoader::onTargetsChanged(const QString &pluginId)
 {
-    D_D(DAppletLoader);
-    auto applet = d->findApplet(d->m_applet, pluginId);
-    if (auto containment = applet ? qobject_cast<DContainment *>(applet->parentApplet()) : nullptr) {
-        containment->removeApplet(applet);
-        d->removeTranslations(pluginId);
-    }
+    refresh(m_rootContainment, pluginId);
 }
 
-DApplet *DAppletLoader::applet() const
+void DAppletLoader::setEnabled(const QString &pluginId, bool enabled)
 {
-    D_DC(DAppletLoader);
-    return d->m_applet;
-}
-
-void DAppletLoaderPrivate::doCreateRootObject(DApplet *applet)
-{
-    if (applet->pluginMetaData().url().isEmpty())
+    if (!m_rootContainment || enabled == !m_disabledPlugins.contains(pluginId))
         return;
 
-    DQmlEngine *engine = new DQmlEngine(applet, applet);
-    QObject::connect(engine, &DQmlEngine::createFinished, applet, [this, applet, engine]() {
-        auto rootObject = engine->rootObject();
-        applet->setRootObject(rootObject);
-        engine->completeCreate();
-        if (!rootObject) {
-            D_Q(DAppletLoader);
-            qCWarning(dsLoaderLog) << "Create root failed:" << applet->pluginId();
-            Q_EMIT q->failed(applet->pluginId());
-        } else {
-            qCDebug(dsLoaderLog) << "Created rootObject for the applet:" << applet->pluginId();
-        }
+    if (enabled)
+        m_disabledPlugins.remove(pluginId);
+    else
+        m_disabledPlugins.insert(pluginId);
+    Q_EMIT targetsChanged(pluginId);
+}
+
+DAppletService *DAppletLoader::service(const QString &pluginId) const
+{
+    return m_disabledPlugins.contains(pluginId) ? nullptr : m_services.value(pluginId);
+}
+
+DAppletService *DAppletLoader::loadService(const QString &pluginId)
+{
+    if (!m_rootContainment || m_disabledPlugins.contains(pluginId))
+        return nullptr;
+    if (m_services.contains(pluginId))
+        return m_services.value(pluginId);
+
+    auto loader = DPluginLoader::instance();
+    const auto metadata = loader->plugin(pluginId);
+    if (!metadata.isValid())
+        return nullptr;
+
+    // Reserve the ID before resolving Parent so a dependency cycle cannot recurse.
+    m_services.insert(pluginId, nullptr);
+    DAppletService *service = nullptr;
+    auto rollback = qScopeGuard([&] {
+        m_services.remove(pluginId);
+        if (service)
+            destroyService(service);
     });
-    qCDebug(dsLoaderLog) << "Begin to create rootObject the applet:" << applet->pluginId();
-    QMetaObject::invokeMethod(engine, [engine]() {
-        if (!engine->create()) {
-            engine->deleteLater();
-        }
-    }, Qt::QueuedConnection);
-}
-
-bool DAppletLoaderPrivate::doLoad(DApplet *applet)
-{
-    D_Q(DAppletLoader);
-    Benchmark benchmark(QString("Load applet %1").arg(applet->pluginId()));
-    Q_UNUSED(benchmark);
-    if (!applet->load()) {
-        qCWarning(dsLoaderLog) << "Plugin load failed:" << applet->pluginId();
-        if (auto containment = qobject_cast<DContainment *>(applet->parentApplet())) {
-            containment->removeApplet(applet);
-        }
-        Q_EMIT q->failed(applet->pluginId());
-        return false;
-    }
-    return true;
-}
-
-bool DAppletLoaderPrivate::doInit(DApplet *applet)
-{
-    D_Q(DAppletLoader);
-    Benchmark benchmark(QString("Init applet %1").arg(applet->pluginId()));
-    Q_UNUSED(benchmark);
-    if (!applet->init()) {
-        qCWarning(dsLoaderLog) << "Plugin init failed:" << applet->pluginId();
-        if (auto containment = qobject_cast<DContainment *>(applet->parentApplet())) {
-            containment->removeApplet(applet);
-        }
-        Q_EMIT q->failed(applet->pluginId());
-        return false;
-    }
-    return true;
-}
-
-void DAppletLoaderPrivate::createChildren(DApplet *applet)
-{
-    if (auto containment = qobject_cast<DContainment *>(applet)) {
-        const auto data = applet->appletData();
-        auto groups = groupList(applet, data);
-        for (const auto &item : std::as_const(groups)) {
-            if (!m_configManager->isAppletEnabled(item.pluginId()))
-                continue;
-            if (findApplet(m_applet, item.pluginId()))
-                continue;
-
-            auto child = containment->createApplet(item);
-            if (!child) {
-                continue;
-            }
-        }
-    }
-}
-
-DApplet *DAppletLoaderPrivate::findApplet(DApplet *applet, const QString &pluginId) const
-{
-    if (!applet)
+    DAppletService *parentService = nullptr;
+    const auto parentId = metadata.value("Parent").toString();
+    if (parentId.isEmpty() && pluginId != m_rootPluginId)
         return nullptr;
-    if (applet->pluginId() == pluginId)
-        return applet;
+    if (!parentId.isEmpty()) {
+        parentService = loadService(parentId);
+        if (!parentService)
+            return nullptr;
+    }
 
-    auto containment = qobject_cast<DContainment *>(applet);
-    if (!containment)
+    auto translator = loadTranslation(metadata);
+    service = loader->createService(metadata, this);
+    if (!service)
+        return nullptr;
+    service->setParentService(parentService);
+    if (translator)
+        translator.release()->setParent(service);
+
+    if (!service->load()) {
+        qCWarning(dsLoaderLog) << "Service load failed:" << pluginId;
+        return nullptr;
+    }
+
+    if (!service->init()) {
+        qCWarning(dsLoaderLog) << "Service init failed:" << pluginId;
+        return nullptr;
+    }
+
+    if (!service->createRootObject(QUrl::fromLocalFile(metadata.serviceUrl())))
         return nullptr;
 
-    const auto children = containment->applets();
-    for (const auto &child : children) {
-        if (auto result = findApplet(child, pluginId))
-            return result;
-    }
-    return nullptr;
+    m_services.insert(pluginId, service);
+    rollback.dismiss();
+    connect(service, &DAppletService::targetsChanged, this, [this, pluginId] {
+        if (this->service(pluginId))
+            Q_EMIT targetsChanged(pluginId);
+    });
+    return service;
 }
 
-DApplet *DAppletLoaderPrivate::parentApplet(const QString &pluginId) const
+void DAppletLoader::destroy()
 {
-    const auto parentPlugin = DPluginLoader::instance()->parentPlugin(pluginId);
-    if (!parentPlugin.isValid())
-        return m_applet;
-
-    return findApplet(m_applet, parentPlugin.pluginId());
-}
-
-void DAppletLoaderPrivate::fail(const QString &pluginId, const QString &reason)
-{
-    D_Q(DAppletLoader);
-    qCWarning(dsLoaderLog) << reason << pluginId;
-    Q_EMIT q->failed(pluginId);
-}
-
-bool DAppletLoaderPrivate::load(DApplet *applet)
-{
-    if (!doLoad(applet)) {
-        return false;
+    m_rootContainment.clear();
+    QMultiHash<DAppletService *, DAppletService *> children;
+    for (auto service : std::as_const(m_services)) {
+        if (service)
+            children.insert(service->parentService(), service);
     }
 
-    createChildren(applet);
-
-    if (auto containment = qobject_cast<DContainment *>(applet)) {
-        auto applets = containment->applets();
-        for (const auto &child : std::as_const(applets)) {
-
-            load(child);
+    // A child can still use its parent service's QML root during shutdown.
+    const auto destroyChildren = [&](auto &self, DAppletService *parent) -> void {
+        for (auto service : children.values(parent)) {
+            self(self, service);
+            m_services.remove(service->pluginId());
+            destroyService(service);
         }
-    }
-    return true;
+    };
+    destroyChildren(destroyChildren, nullptr);
 }
 
-void DAppletLoaderPrivate::createRootObject(DApplet *applet)
+void DAppletLoader::exec(const AppletList &applets)
 {
-    doCreateRootObject(applet);
-    if (auto containment = qobject_cast<DContainment *>(applet)) {
-        auto applets = containment->applets();
-        for (const auto &child : std::as_const(applets)) {
-
-            createRootObject(child);
-        }
+    for (const auto &applet : applets) {
+        AppletList batch;
+        loadTree(applet, batch);
+        for (const auto &item : std::as_const(batch))
+            createRootObject(item);
+        for (const auto &item : std::as_const(batch))
+            init(item);
     }
 }
 
-bool DAppletLoaderPrivate::init(DApplet *applet)
+void DAppletLoader::refresh(DContainment *parent, const QString &pluginId)
 {
-    if (!doInit(applet))
-        return false;
-
-    if (auto containment = qobject_cast<DContainment *>(applet)) {
-        QList<DApplet *> applets = containment->applets();
-        for (const auto &child : std::as_const(applets)) {
-            init(child);
-        }
-    }
-    return true;
-}
-
-void DAppletLoaderPrivate::loadTranslation(const DPluginMetaData &pluginData)
-{
-    const QString baseDir = pluginData.pluginDir();
-    const QString pluginId = pluginData.pluginId();
-
-    if (!m_configManager->isAppletEnabled(pluginId))
+    if (!parent)
         return;
 
-    const QString pluginTranslationDir(baseDir + "/translations/");
-    // Not every plugin ships translations; a missing directory is expected,
-    // only warn when the directory exists but no matching qm can be loaded.
-    if (!QDir(pluginTranslationDir).exists()) {
-        qCDebug(dsLoaderLog) << "Skip translation loading, directory does not exist:" << pluginTranslationDir
-                             << "plugin id:" << pluginId;
-    } else {
-        auto translator = new QTranslator(qApp);
-        if (translator->load(QLocale::system(), pluginId, QLatin1String("_"), pluginTranslationDir)) {
-            m_pluginTranslators[pluginId] = translator;
-            qApp->installTranslator(translator);
-            qInfo(dsLoaderLog) << "Loaded translation:" << translator->filePath();
-        } else {
-            qCWarning(dsLoaderLog) << "Failed to load translation:" << pluginTranslationDir << "plugin id:" << pluginId
-                                   << "locale:" << QLocale::system().uiLanguages();
-            translator->deleteLater();
+    const auto added = createChildren(parent, pluginId);
+    exec(added);
+
+    if (pluginId.isEmpty())
+        return;
+
+    const auto children = parent->applets();
+    for (auto child : children) {
+        // The host root is shared. Only descend into explicitly requested branches.
+        if (parent == m_rootContainment && !m_services.contains(child->pluginId()))
+            continue;
+        if (!added.contains(child))
+            refresh(qobject_cast<DContainment *>(child), pluginId);
+    }
+}
+
+void DAppletLoader::loadTree(QPointer<DApplet> applet, AppletList &batch)
+{
+    if (!isActive(applet))
+        return;
+
+    const auto id = applet->pluginId();
+    {
+        Benchmark benchmark(QString("Load applet %1").arg(id));
+        if (!applet->load()) {
+            qCWarning(dsLoaderLog) << "Plugin load failed:" << id;
+            removeInstance(applet);
+            return;
+        }
+    }
+    if (!isActive(applet))
+        return;
+
+    batch.append(applet);
+    if (auto container = qobject_cast<DContainment *>(applet)) {
+        const auto children = createChildren(container);
+        for (const auto &child : children)
+            loadTree(child, batch);
+    }
+}
+
+DAppletLoader::AppletList DAppletLoader::createChildren(DContainment *parent, const QString &pluginId)
+{
+    const auto data = parent->appletData();
+    auto configs = parent == m_rootContainment ? m_appletConfigs : data.groupList();
+    const bool explicitGroup = parent != m_rootContainment && data.toMap().contains("Group");
+    if (parent != m_rootContainment && !explicitGroup) {
+        const auto children = DPluginLoader::instance()->childrenPlugin(parent->pluginId());
+        for (const auto &child : children)
+            configs.append(DAppletData::fromPluginMetaData(child));
+    }
+
+    QHash<QString, QList<DAppletData>> configsByPlugin;
+    QStringList pluginOrder;
+    for (const auto &item : std::as_const(configs)) {
+        const auto id = item.pluginId();
+        if (!pluginId.isEmpty() && id != pluginId)
+            continue;
+        if (explicitGroup && DPluginLoader::instance()->plugin(id).value("Parent").toString() != parent->pluginId())
+            continue;
+        auto &items = configsByPlugin[id];
+        if (items.isEmpty())
+            pluginOrder.append(id);
+        if (!items.contains(item))
+            items.append(item);
+    }
+
+    // Only a complete configuration list can retire a whole plugin from a container.
+    if (parent != m_rootContainment && pluginId.isEmpty()) {
+        const auto children = parent->applets();
+        for (auto child : children) {
+            if (!configsByPlugin.contains(child->pluginId()))
+                removeInstance(child);
         }
     }
 
-    const auto children = DPluginLoader::instance()->childrenPlugin(pluginId);
-    for (const auto &childPluginData : children) {
-        loadTranslation(childPluginData);
-    }
+    AppletList added;
+    for (const auto &id : std::as_const(pluginOrder))
+        added.append(syncApplets(parent, configsByPlugin.value(id)));
+    return added;
 }
 
-void DAppletLoaderPrivate::removeTranslation(const QString &pluginId)
+void DAppletLoader::removeInstance(DApplet *applet)
 {
-    if (m_pluginTranslators.contains(pluginId)) {
-        qApp->removeTranslator(m_pluginTranslators.value(pluginId));
-        m_pluginTranslators.value(pluginId)->deleteLater();
-        m_pluginTranslators.remove(pluginId);
+    auto parent = applet ? qobject_cast<DContainment *>(applet->parentApplet()) : nullptr;
+    if (!parent || !parent->applets().contains(applet))
+        return;
+
+    Q_EMIT applet->aboutToRemove();
+    if (auto container = qobject_cast<DContainment *>(applet)) {
+        const auto children = container->applets();
+        for (auto child : children)
+            removeInstance(child);
     }
+    parent->removeApplet(applet);
 }
 
-void DAppletLoaderPrivate::removeTranslations(const QString &pluginId)
+// Prepare a complete snapshot from values only, before touching any live objects.
+struct InstancePlan {
+    QStringList order;
+    QHash<QString, QVariantMap> data;
+};
+
+static std::optional<InstancePlan>
+prepareInstances(const QString &pluginId, const QList<QVariantMap> &appletConfigs, const QList<QVariantMap> &targets, const QString &defaultId)
 {
-    const auto children = DPluginLoader::instance()->childrenPlugin(pluginId);
-    for (const auto &child : children)
-        removeTranslations(child.pluginId());
-    removeTranslation(pluginId);
+    QHash<QString, QVariantMap> saved;
+    for (const auto &item : appletConfigs)
+        saved.insert(item.value("Id").toString(), item);
+
+    InstancePlan plan;
+    const bool useAppletConfigs = targets.size() == 1 && targets.first().value("Id").toString().isEmpty();
+    const auto &instances = useAppletConfigs ? appletConfigs : targets;
+    for (const auto &instance : instances) {
+        const auto &target = useAppletConfigs ? targets.first() : instance;
+        auto id = instance.value("Id").toString();
+        if (target.value("PluginId").toString() != pluginId || (instances.size() > 1 && id.isEmpty()) || plan.data.contains(id))
+            return std::nullopt;
+
+        auto data = saved.value(id, saved.value(QString()));
+        data.insert(target);
+        if (id.isEmpty())
+            id = defaultId;
+        if (!id.isEmpty())
+            data.insert("Id", id);
+        plan.data.insert(id, data);
+        plan.order.append(id);
+    }
+    return plan;
+}
+
+DAppletLoader::AppletList DAppletLoader::syncApplets(DContainment *parent, const QList<DAppletData> &appletConfigs)
+{
+    const auto id = appletConfigs.first().pluginId();
+    DAppletService *service = nullptr;
+    QList<QVariantMap> targets;
+    if (!m_disabledPlugins.contains(id)) {
+        service = loadService(id);
+        if (!service)
+            return {};
+        const auto snapshot = service->targets();
+        for (const auto &target : snapshot)
+            targets.append(target.toMap());
+    }
+
+    QList<QVariantMap> saved;
+    for (const auto &item : appletConfigs)
+        saved.append(item.toMap());
+    QList<DApplet *> existing;
+    const auto children = parent->applets();
+    for (auto child : children) {
+        if (child->pluginId() == id)
+            existing.append(child);
+    }
+    auto plan = prepareInstances(id, saved, targets, existing.isEmpty() ? QString() : existing.first()->id());
+    if (!plan) {
+        qCWarning(dsLoaderLog) << "Invalid target snapshot for" << id;
+        return {};
+    }
+
+    for (auto applet : std::as_const(existing)) {
+        const auto key = applet->id();
+        if (!plan->data.contains(key)) {
+            removeInstance(applet);
+            continue;
+        }
+        const auto data = plan->data.take(key);
+        const auto previous = applet->appletData().toMap();
+        if (data == previous)
+            continue;
+        applet->setAppletData(DAppletData(data));
+        if (previous.value("Group") != data.value("Group"))
+            refresh(qobject_cast<DContainment *>(applet));
+    }
+
+    AppletList added;
+    for (const auto &key : std::as_const(plan->order)) {
+        if (!plan->data.contains(key))
+            continue;
+        if (auto child = parent->createApplet(DAppletData(plan->data.value(key)), service))
+            added.append(child);
+    }
+    return added;
 }
 
 DS_END_NAMESPACE

@@ -93,7 +93,7 @@ Item {
             Accessible.id: "SubPluginPage_Pane"
             Accessible.role: Accessible.Pane
             id: surfaceLayer
-            autoClose: true
+            autoClose: false
             Layout.fillWidth: true
 
             onSurfaceDestroyed: {

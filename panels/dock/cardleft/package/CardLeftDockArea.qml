@@ -41,7 +41,7 @@ AppletDockItem {
     // Card surfaces show up in whatever order their plugin processes manage to
     // connect to the compositor, so they are sorted by the order each plugin
     // reports before being displayed.
-    readonly property int sourceCount: DockCompositor.cardPluginSurfaces.count
+    readonly property int sourceCount: Panel.service.rootObject.cardPluginSurfaces.count
 
     visible: shouldVisible
     implicitWidth: adaptiveCardLeftWidth
@@ -84,7 +84,7 @@ AppletDockItem {
     // arrived yet, since it is reported right after the surface is created.
     // The sort is stable, cards sharing an order stay in creation order.
     function desiredSurfaces() {
-        const source = DockCompositor.cardPluginSurfaces
+        const source = Panel.service.rootObject.cardPluginSurfaces
         const cards = []
 
         for (let i = 0; i < source.count; ++i) {
@@ -175,7 +175,7 @@ AppletDockItem {
     }
     Component.onCompleted: syncTimer.restart()
 
-    // Sorted view of DockCompositor.cardPluginSurfaces, see syncSortedCards().
+    // Sorted view of Panel.service.rootObject.cardPluginSurfaces, see syncSortedCards().
     ListModel {
         id: sortedCards
     }
@@ -328,11 +328,11 @@ AppletDockItem {
                 }
 
                 function updateSurfaceGeometry() {
-                    if (!plugin || !SwipeView.isCurrentItem || !surfaceHost.Window.window) {
+                    if (!plugin || !SwipeView.isCurrentItem) {
                         return
                     }
 
-                    plugin.updatePluginGeometry(Qt.rect(Math.round(windowPosition.x),
+                    Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, plugin, Qt.rect(Math.round(windowPosition.x),
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
                                                         Math.round(height)))
@@ -486,7 +486,7 @@ AppletDockItem {
     }
 
     Connections {
-        target: DockCompositor
+        target: Panel.rootObject
 
         function onPopupCreated(popupSurface) {
             const isTooltip = popupSurface.popupType === Dock.TrayPopupTypeTooltip
@@ -496,7 +496,7 @@ AppletDockItem {
             }
 
             const surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
-            if (!DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId)) {
+            if (!Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.cardPluginSurfaces, surfaceId)) {
                 return
             }
 

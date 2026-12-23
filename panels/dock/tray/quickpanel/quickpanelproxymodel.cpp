@@ -6,6 +6,7 @@
 
 #include <DConfig>
 #include <QDebug>
+#include <dde-dock/constants.h>
 #include <QLoggingCategory>
 #include <QProcess>
 
@@ -135,20 +136,11 @@ void QuickPanelProxyModel::updateQuickPlugins()
 
 void QuickPanelProxyModel::watchingCountChanged()
 {
-    static const struct {
-        const char *signalName;
-        const char *slotName;
-    } connectionTable[] = {
-                           { SIGNAL(rowsInserted(QModelIndex,int,int)), SLOT(updateTrayItemSurface()) },
-                           { SIGNAL(rowsRemoved(QModelIndex,int,int)), SLOT(updateTrayItemSurface()) },
-                           };
-
-    for (const auto &c : connectionTable) {
-        disconnect(m_trayPluginModel, c.signalName, this, c.slotName);
-    }
-    for (const auto &c : connectionTable) {
-        connect(m_trayPluginModel, c.signalName, this, c.slotName);
-    }
+    connect(m_trayPluginModel, &QAbstractItemModel::rowsInserted, this, &QuickPanelProxyModel::updateTrayItemSurface);
+    connect(m_trayPluginModel, &QAbstractItemModel::rowsRemoved, this, &QuickPanelProxyModel::updateTrayItemSurface);
+    connect(m_trayPluginModel, &QAbstractItemModel::dataChanged, this, &QuickPanelProxyModel::updateTrayItemSurface);
+    connect(m_trayPluginModel, &QAbstractItemModel::modelReset, this, &QuickPanelProxyModel::updateTrayItemSurface);
+    connect(m_trayPluginModel, &QObject::destroyed, this, &QuickPanelProxyModel::updateTrayItemSurface);
 }
 
 int QuickPanelProxyModel::pluginOrder(const QModelIndex &index) const
@@ -242,16 +234,17 @@ QObject *QuickPanelProxyModel::traySurfaceObject(const QString &pluginId) const
     const auto modelDataRole = roleNames.key("shellSurface", -1);
     if (modelDataRole < 0)
         return nullptr;
+    QObject *candidate = nullptr;
     for (int i = 0; i < targetModel->rowCount(); i++) {
-        const auto index = targetModel->index(i, 0);
-        const auto item = index.data(modelDataRole).value<QObject *>();
-        if (!item)
+        const auto item = targetModel->index(i, 0).data(modelDataRole).value<QObject *>();
+        if (!item || item->property("pluginId").toString() != pluginId
+            || !(item->property("pluginFlags").toInt() & Dock::Attribute_CanDrag) || item->property("itemKey").toString().isEmpty())
+            continue;
+        if (candidate && candidate != item)
             return nullptr;
-        const auto id = item->property("pluginId").toString();
-        if (id == pluginId)
-            return item;
+        candidate = item;
     }
-    return nullptr;
+    return candidate;
 }
 
 QString QuickPanelProxyModel::traySurfaceItemKey(const QString &pluginId) const
@@ -322,8 +315,12 @@ void QuickPanelProxyModel::setTrayPluginModel(QAbstractItemModel *newTrayPluginM
 {
     if (m_trayPluginModel == newTrayPluginModel)
         return;
+    if (m_trayPluginModel)
+        disconnect(m_trayPluginModel, nullptr, this, nullptr);
     m_trayPluginModel = newTrayPluginModel;
-    watchingCountChanged();
+    if (m_trayPluginModel)
+        watchingCountChanged();
+    updateTrayItemSurface();
     emit trayPluginModelChanged();
 }
 

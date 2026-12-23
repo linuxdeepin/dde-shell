@@ -83,6 +83,7 @@ target_link_libraries(hoverpreviewproxymodel_tests PRIVATE
     GTest::Main
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Gui
+    Qt${QT_VERSION_MAJOR}::Quick
     Qt${QT_VERSION_MAJOR}::Test
     Dtk${DTK_VERSION_MAJOR}::Core
 )
@@ -234,3 +235,58 @@ add_custom_target(dock_coverage
     COMMENT "Run dock unit tests and generate coverage report in ${DOCK_COVERAGE_DIR}"
     VERBATIM
 )
+
+# Keep the Dock service and DConfig writes out of the developer's session.
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION AND TARGET dockpanel)
+    add_executable(dockservice_tests dockservicetests.cpp
+        ${CMAKE_SOURCE_DIR}/shell/appletmanager.cpp
+        ${CMAKE_SOURCE_DIR}/shell/appletloader.cpp)
+    target_include_directories(dockservice_tests PRIVATE ${CMAKE_SOURCE_DIR}/panels/dock ${CMAKE_SOURCE_DIR}/shell)
+    target_link_libraries(dockservice_tests PRIVATE dockpanel dde-shell-frame Qt6::Test Qt6::DBus)
+    add_dependencies(dockservice_tests dockpanel)
+    if(TARGET trayitem AND TARGET dock-tray)
+        add_dependencies(dockservice_tests trayitem dock-tray)
+        target_compile_definitions(dockservice_tests PRIVATE
+            TRAY_PACKAGE="${CMAKE_SOURCE_DIR}/panels/dock/tray/package")
+    endif()
+    target_compile_definitions(dockservice_tests PRIVATE
+        DOCK_SERVICE_QML="${CMAKE_SOURCE_DIR}/panels/dock/package/DockService.qml"
+        DOCK_CONFIG="${CMAKE_SOURCE_DIR}/panels/dock/dconfig/org.deepin.ds.dock.json"
+        DOCK_PLUGIN="$<TARGET_FILE:dockpanel>"
+    )
+    add_test(NAME dock_multiscreen_service COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:dockservice_tests>)
+    set_tests_properties(dock_multiscreen_service PROPERTIES
+        ENVIRONMENT "DSG_DCONFIG_BACKEND_TYPE=FileBackend;QML_IMPORT_PATH=${PROJECT_BINARY_DIR}/plugins:${CMAKE_INSTALL_FULL_LIBDIR}/qt6/qml")
+endif()
+
+if(DBUS_RUN_SESSION AND TARGET trayitem AND TARGET dock-tray)
+    add_executable(trayservice_tests trayservicetests.cpp
+        ${CMAKE_SOURCE_DIR}/panels/dock/tray/traysortordermodel.cpp)
+    dock_expose_visibility(trayservice_tests)
+    target_include_directories(trayservice_tests PRIVATE ${CMAKE_SOURCE_DIR}/panels/dock/tray)
+    target_link_libraries(trayservice_tests PRIVATE trayitem Dtk6::Core dde-shell-frame Qt6::Test Qt6::DBus)
+    target_compile_definitions(trayservice_tests PRIVATE
+        TRAY_CONFIG="${CMAKE_SOURCE_DIR}/panels/dock/dconfig/org.deepin.ds.dock.tray.json"
+    )
+    add_test(NAME dock_multiscreen_tray COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:trayservice_tests>)
+set_tests_properties(dock_multiscreen_tray PROPERTIES ENVIRONMENT "DSG_DCONFIG_BACKEND_TYPE=FileBackend")
+endif()
+
+if(DBUS_RUN_SESSION AND TARGET dock-plugin)
+    find_package(DdeTrayLoader REQUIRED)
+    find_package(Qt6 REQUIRED COMPONENTS WaylandCompositor Widgets)
+    find_program(DOCK_WAYLAND_SCANNER wayland-scanner REQUIRED)
+    set(client_header "${CMAKE_CURRENT_BINARY_DIR}/dock-client.h")
+    add_custom_command(OUTPUT "${client_header}"
+        COMMAND ${DOCK_WAYLAND_SCANNER} client-header "${DDE_TRAY_LOADER_PROTOCOL}" "${client_header}"
+        DEPENDS "${DDE_TRAY_LOADER_PROTOCOL}" VERBATIM)
+    add_executable(dockprotocol_tests dockprotocoltests.cpp "${client_header}")
+    target_include_directories(dockprotocol_tests PRIVATE
+        "${CMAKE_SOURCE_DIR}/panels/dock" "${CMAKE_BINARY_DIR}/panels/dock" "${CMAKE_CURRENT_BINARY_DIR}")
+    add_dependencies(dockprotocol_tests dock-plugin)
+    target_link_libraries(dockprotocol_tests PRIVATE "$<TARGET_FILE:dock-plugin>"
+        Qt6::Test Qt6::WaylandCompositor Qt6::Widgets dde-shell-frame dde-shell-dock wayland-client wayland-server)
+    add_test(NAME dock_multiscreen_protocol COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:dockprotocol_tests>)
+    set_tests_properties(dock_multiscreen_protocol PROPERTIES TIMEOUT 20)
+endif()

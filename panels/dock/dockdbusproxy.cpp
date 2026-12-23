@@ -6,10 +6,13 @@
 #include "dsglobal.h"
 #include "constants.h"
 #include "dockpanel.h"
+#include "dockservice.h"
 #include "dockdbusproxy.h"
 
-#include <QObject>
 #include <QJsonObject>
+#include <QObject>
+#include <QQuickWindow>
+#include <pluginloader.h>
 
 #ifdef HAVE_DDE_API_EVENTLOGGER
 #include <dde-api/eventlogger.hpp>
@@ -40,29 +43,21 @@ QList<DS_NAMESPACE::DAppletDock *> dockApplets(dock::DockPanel *panel)
 }
 }
 namespace dock {
-DockDBusProxy::DockDBusProxy(DockPanel* parent)
-    : QObject(parent)
+DockDBusProxy::DockDBusProxy(DockService *service)
+    : QObject(service)
+    , m_service(service)
     , m_oldDockApplet(nullptr)
     , m_trayApplet(nullptr)
 {
     registerPluginInfoMetaType();
-
-    connect(DockSettings::instance(), &DockSettings::pluginsVisibleChanged, this, [this] (const QVariantMap &pluginsVisible) {
-        updateDockPluginsVisible(pluginsVisible);
-    });
-    connect(parent, &DockPanel::rootObjectChanged, this, [this]() {
-        auto pluginsVisible = DockSettings::instance()->pluginsVisible();
-        updateDockPluginsVisible(pluginsVisible);
-    });
-
-    for (auto *dockApplet : dockApplets(parent)) {
-        connect(dockApplet, &DS_NAMESPACE::DAppletDock::supportedChanged, this, [this]() {
-            auto pluginsVisible = DockSettings::instance()->pluginsVisible();
-            updateDockPluginsVisible(pluginsVisible);
-            Q_EMIT pluginsChanged();
-        });
-    }
-
+    connect(
+        service,
+        &DockService::outputsChanged,
+        this,
+        [this] {
+            Q_EMIT frontendChanged(frontendWindowRect());
+        },
+        Qt::QueuedConnection);
     // TODO: DQmlGlobal maybe missing a  signal which named `appletListChanged`?
     QTimer *timer = new QTimer(this);
     timer->setInterval(1000);
@@ -79,26 +74,57 @@ DockDBusProxy::DockDBusProxy(DockPanel* parent)
     timer->start();
 }
 
-DockPanel* DockDBusProxy::parent() const
+DockPanel *DockDBusProxy::compatibilityPanel() const
 {
-    return static_cast<DockPanel*>(QObject::parent());
+    auto root = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
+    if (!root)
+        return nullptr;
+    const auto children = root->applets();
+    for (auto child : children) {
+        if (auto panel = qobject_cast<DockPanel *>(child);
+            panel && panel->compatibility() && panel->dockScreen() && panel->window() && panel->dockScreen() == panel->window()->screen())
+            return panel;
+    }
+    return nullptr;
+}
+
+void DockDBusProxy::observe(DockPanel *panel)
+{
+    connect(panel, &DockPanel::frontendWindowRectChanged, this, [this, panel](const QRect &rect) {
+        if (compatibilityPanel() == panel)
+            Q_EMIT frontendChanged(rect);
+    });
+    auto refresh = [this, panel] {
+        updateDockPluginsVisible(panel, DockSettings::instance()->pluginsVisible());
+    };
+    connect(DockSettings::instance(), &DockSettings::pluginsVisibleChanged, panel, refresh);
+    connect(panel, &DockPanel::rootObjectChanged, panel, refresh);
+    for (auto *item : dockApplets(panel)) {
+        connect(item, &DAppletDock::supportedChanged, panel, [this, panel, refresh] {
+            refresh();
+            if (compatibilityPanel() == panel)
+                Q_EMIT pluginsChanged();
+        });
+    }
 }
 
 QObject *DockDBusProxy::trayApplet()
 {
     DAppletBridge bridge("org.deepin.ds.dock.tray");
-    QObject *currentApplet = bridge.applet();
+    QObject *currentApplet = bridge.service();
     if (m_trayApplet.data() == currentApplet) {
         return m_trayApplet.data();
     }
 
     if (m_trayApplet) {
         QObject::disconnect(m_trayApplet.data(), SIGNAL(pluginsChanged()), this, SIGNAL(pluginsChanged()));
+        QObject::disconnect(m_trayApplet.data(), SIGNAL(pluginVisibleChanged(QString,bool)), this, SIGNAL(pluginVisibleChanged(QString,bool)));
     }
 
     m_trayApplet = currentApplet;
     if (m_trayApplet) {
         QObject::connect(m_trayApplet.data(), SIGNAL(pluginsChanged()), this, SIGNAL(pluginsChanged()), Qt::UniqueConnection);
+        QObject::connect(m_trayApplet.data(), SIGNAL(pluginVisibleChanged(QString,bool)), this, SIGNAL(pluginVisibleChanged(QString,bool)), Qt::UniqueConnection);
     }
     return m_trayApplet.data();
 }
@@ -111,14 +137,21 @@ QString DockDBusProxy::getAppID(const QString &desktopfile)
     return desktopfile.mid(desktopfile.lastIndexOf(desktopLeft) + desktopLeft.size(), desktopfile.lastIndexOf(desktopSuffix) - desktopfile.lastIndexOf(desktopLeft) - desktopLeft.size());
 }
 
-QRect DockDBusProxy::geometry()
+QRect DockDBusProxy::windowGeometry() const
 {
-    return parent()->window() ? parent()->contentRectOnScreen() : QRect();
+    auto panel = compatibilityPanel();
+    return panel ? panel->geometry() : QRect();
 }
 
-void DockDBusProxy::updateDockPluginsVisible(const QVariantMap &pluginsVisible)
+QRect DockDBusProxy::geometry()
 {
-    for (auto *dockApplet : dockApplets(parent())) {
+    auto panel = compatibilityPanel();
+    return panel ? panel->contentRectOnScreen() : QRect();
+}
+
+void DockDBusProxy::updateDockPluginsVisible(DockPanel *panel, const QVariantMap &pluginsVisible)
+{
+    for (auto *dockApplet : dockApplets(panel)) {
         if (!dockApplet->isSupported()) {
             continue;
         }
@@ -136,63 +169,67 @@ void DockDBusProxy::updateDockPluginsVisible(const QVariantMap &pluginsVisible)
 
 QRect DockDBusProxy::frontendWindowRect()
 {
-    return parent()->frontendWindowRect();
+    auto panel = compatibilityPanel();
+    return panel ? panel->frontendWindowRect() : QRect();
 }
 
 Position DockDBusProxy::position()
 {
-    return parent()->position();
+    return DockSettings::instance()->position();
 }
 
 void DockDBusProxy::setPosition(Position position)
 {
-    parent()->setPosition(position);
+    DockSettings::instance()->setPosition(position);
 }
 
 HideMode DockDBusProxy::hideMode()
 {
-    return parent()->hideMode();
+    return DockSettings::instance()->hideMode();
 }
 
 void DockDBusProxy::setHideMode(HideMode mode)
 {
-    parent()->setHideMode(mode);
+    DockSettings::instance()->setHideMode(mode);
 }
 
 HideState DockDBusProxy::hideState()
 {
-    return parent()->hideState();
+    auto panel = compatibilityPanel();
+    return panel ? panel->hideState() : Hide;
 }
 
 uint DockDBusProxy::windowSizeEfficient()
 {
-    return parent()->dockSize();
+    return DockSettings::instance()->dockSize();
 }
 
 void DockDBusProxy::setWindowSizeEfficient(uint size)
 {
     qDebug() << size;
-    parent()->setDockSize(size);
+    if (size >= MIN_DOCK_SIZE && size <= MAX_DOCK_SIZE)
+        DockSettings::instance()->setDockSize(size);
 }
 
 uint DockDBusProxy::windowSizeFashion()
 {
-    return parent()->dockSize();
+    return DockSettings::instance()->dockSize();
 }
 
 void DockDBusProxy::setWindowSizeFashion(uint size)
 {
-    parent()->setDockSize(size);
+    if (size >= MIN_DOCK_SIZE && size <= MAX_DOCK_SIZE)
+        DockSettings::instance()->setDockSize(size);
 }
 
 int DockDBusProxy::displayMode()
 {
-    return parent()->itemAlignment();
+    return DockSettings::instance()->itemAlignment();
 }
 
 void DockDBusProxy::setDisplayMode(int displayMode)
 {
-    parent()->setItemAlignment(static_cast<ItemAlignment>(displayMode));
+    DockSettings::instance()->setItemAlignment(static_cast<ItemAlignment>(displayMode));
 }
 
 bool DockDBusProxy::RequestDock(const QString &desktopFile, int index) {
@@ -264,7 +301,7 @@ DockItemInfos DockDBusProxy::plugins()
         QMetaObject::invokeMethod(tray, "dockItemInfos", Qt::DirectConnection, qReturnArg(iteminfos));
     }
 
-    for (auto *dockApplet : dockApplets(parent())) {
+    for (auto *dockApplet : dockApplets(compatibilityPanel())) {
         if (!dockApplet->isSupported()) {
             continue;
         }
@@ -313,18 +350,21 @@ void DockDBusProxy::logCurrentVisiblePluginList(const QString &changedItemKey, b
 
 void DockDBusProxy::ReloadPlugins()
 {
-    parent()->ReloadPlugins();
+    m_service->ReloadPlugins();
 }
 
 void DockDBusProxy::callShow()
 {
-    parent()->callShow();
+    m_service->callShow();
 }
 
 void DockDBusProxy::setItemOnDock(const QString &settingKey, const QString &itemKey, bool visible)
 {
-    for (auto *dockApplet : dockApplets(parent())) {
-        if (dockApplet->dockItemInfo().itemKey == itemKey) {
+    for (auto *dockApplet : dockApplets(compatibilityPanel())) {
+        const auto info = dockApplet->dockItemInfo();
+        if (info.itemKey == itemKey && info.settingKey == settingKey) {
+            if (info.visible == visible)
+                return;
             dockApplet->setVisible(visible);
             auto pluginsVisible = DockSettings::instance()->pluginsVisible();
             pluginsVisible[itemKey] = visible;
@@ -335,11 +375,8 @@ void DockDBusProxy::setItemOnDock(const QString &settingKey, const QString &item
         }
     }
 
-    if (auto *tray = trayApplet()) {
-        Q_EMIT pluginVisibleChanged(itemKey, visible);
-        QMetaObject::invokeMethod(tray, "setItemOnDock", Qt::QueuedConnection, settingKey, itemKey, visible);
-        logCurrentVisiblePluginList(itemKey, visible);
-    }
+    if (auto *tray = trayApplet())
+        QMetaObject::invokeMethod(tray, "setItemOnDock", Qt::DirectConnection, settingKey, itemKey, visible);
 }
 
 void DockDBusProxy::setPluginVisible(const QString &pluginName, bool visible)
@@ -366,35 +403,32 @@ QString DockDBusProxy::getPluginKey(const QString &pluginName)
 void DockDBusProxy::resizeDock(int offset, bool dragging)
 {
     Q_UNUSED(dragging)
-    parent()->setIsResizing(true);
-    parent()->setDockSize(offset);
-    parent()->setIsResizing(false);
+    if (offset >= MIN_DOCK_SIZE && offset <= MAX_DOCK_SIZE)
+        DockSettings::instance()->setDockSize(offset);
 }
 
 bool DockDBusProxy::showInPrimary() const
 {
-    return parent()->showInPrimary();
+    return DockSettings::instance()->showInPrimary();
 }
 
 void DockDBusProxy::setShowInPrimary(bool newShowInPrimary)
 {
-    if (parent()->showInPrimary() == newShowInPrimary)
-        return;
 
-    parent()->setShowInPrimary(newShowInPrimary);
+    DockSettings::instance()->setShowInPrimary(newShowInPrimary);
 }
 
 bool DockDBusProxy::locked() const
 {
-    return parent()->locked();
+    return DockSettings::instance()->locked();
 }
 
 void DockDBusProxy::setLocked(bool newLocked)
 {
-    if (parent()->locked() == newLocked)
+    if (DockSettings::instance()->locked() == newLocked)
         return;
 
-    parent()->setLocked(newLocked);
+    DockSettings::instance()->setLocked(newLocked);
 }
 
 }

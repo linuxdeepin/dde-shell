@@ -7,6 +7,9 @@
 #include <QMap>
 #include <QPointer>
 #include <QQuickWindow>
+#include <QQuickItem>
+#include <QTimer>
+#include <QtWaylandCompositor/QWaylandOutput>
 #include <QtWaylandCompositor/QWaylandCompositor>
 #include <QtWaylandCompositor/QWaylandCompositorExtensionTemplate>
 #include <QtWaylandCompositor/QWaylandQuickExtension>
@@ -86,7 +89,7 @@ public:
     // Called from QML when moveXEmbedWindowRequested is handled
     // wid: the XEmbed window ID from the original request
     // result: true = success, false = error
-    Q_INVOKABLE void notifyXEmbedWindowMoveResult(uint32_t wid, bool result);
+    Q_INVOKABLE void notifyXEmbedWindowMoveResult(uint32_t wid, bool result, QQuickWindow *panel);
 
     // Called from QML to synthesize a right-click (mouse press + release)
     // on the given Wayland surface, e.g. on long press from touch input
@@ -107,6 +110,9 @@ public:
     void setFashionMode(bool newFashionMode);
 
     void removePluginSurface(PluginSurface *plugin);
+    uint32_t nextSerial();
+    Q_INVOKABLE void cancelQuickInput(QQuickWindow *panel);
+    Q_INVOKABLE void cancelPanelInput(QQuickWindow *panel);
 
     //处理鼠标焦点给到相应插件
     void setupMouseFocusListener();
@@ -115,7 +121,7 @@ public:
 
 Q_SIGNALS:
     void pluginPopupCreated(PluginPopup*);
-    void pluginCloseQuickPanelPopup();
+    void pluginCloseQuickPanelPopup(QQuickWindow *panel);
     void pluginSurfaceCreated(PluginSurface*);
     void pluginSurfaceDestroyed(PluginSurface*);
     void messageRequest(PluginSurface *, const QString &msg);
@@ -124,7 +130,7 @@ Q_SIGNALS:
     void requestShutdown(const QString &type);
     // Signal emitted when XEmbed window move is requested
     // Parameters: wid (window ID), pluginId, itemKey, dx, dy, anchorWindow (the window containing the plugin item)
-    void moveXEmbedWindowRequested(uint32_t wid, const QString &pluginId, const QString &itemKey, double dx, double dy, QQuickWindow *anchorWindow);
+    void moveXEmbedWindowRequested(uint32_t wid, const QString &pluginId, const QString &itemKey, double dx, double dy, QQuickWindow *anchorWindow, QQuickWindow *panelWindow);
 
 private Q_SLOTS:
     void onFontChanged();
@@ -134,11 +140,13 @@ private Q_SLOTS:
 
 protected:
     Resource *plugin_manager_v1_allocate() override;
+    void plugin_manager_v1_destroy_resource(Resource *resource) override;
     void plugin_manager_v1_bind_resource(Resource *resource) override;
     virtual void plugin_manager_v1_request_message(Resource *resource, const QString &plugin_id, const QString &item_key, const QString &msg) override;
-    virtual void plugin_manager_v1_create_popup_at(Resource *resource, const QString &plugin_id, const QString &item_key, int32_t type, int32_t x, int32_t y, struct ::wl_resource *surface, uint32_t id) override;
+    virtual void plugin_manager_v1_create_popup_at(Resource *resource, const QString &plugin_id, const QString &item_key, int32_t type, int32_t x, int32_t y,
+        wl_resource *output, uint32_t serial, wl_resource *parentPopup, wl_resource *surface, uint32_t id) override;
     virtual void plugin_manager_v1_create_plugin(Resource *resource, const QString &plugin_id, const QString &item_key, const QString &display_name, int32_t plugin_flags, int32_t type, int32_t size_policy, struct ::wl_resource *surface, uint32_t id) override;
-    virtual void plugin_manager_v1_move_xembed_window(Resource *resource, uint32_t xembed_winid, const QString &plugin_id, const QString &item_key, uint32_t callback) override;
+    virtual void plugin_manager_v1_move_xembed_window(Resource *resource, uint32_t xembed_winid, const QString &plugin_id, const QString &item_key, wl_resource *output, uint32_t serial, uint32_t callback) override;
 
 private:
     static QJsonObject getRootObj(const QString &jsonStr);
@@ -150,10 +158,13 @@ private:
     QString popupMinHeightMsg() const;
     using PluginSurfaceCallback = std::function<void(Resource *)>;
     void foreachPluginSurface(PluginSurfaceCallback callback);
-    PluginSurface* findPluginSurface(const QString &pluginId, const QString &itemKey) const;
+    PluginSurface *inputSource(wl_client *client, const QString &pluginId, const QString &itemKey,
+                               wl_resource *output, uint32_t serial, bool embed = false) const;
+    uint32_t m_serial = 0;
 
 private:
     struct PendingXEmbedCallback {
+        QPointer<QQuickWindow> panel;
         uint32_t callback;
         struct ::wl_resource *resource; // Store resource instead of client for lifecycle safety
     };
@@ -229,7 +240,13 @@ public:
     int cardOrder() const;
     void setCardOrder(int order);
 
-    Q_INVOKABLE void updatePluginGeometry(const QRect &geometry);
+    Q_INVOKABLE void updatePluginGeometry(const QRect &geometry, QQuickWindow *panel);
+    bool beginInput(QQuickItem *item, QQuickWindow *panel);
+    void cancelInput();
+    void retire();
+    bool matchesInput(wl_resource *output, uint32_t serial) const;
+    QQuickWindow *panelWindow() const { return m_panel; }
+    uint32_t inputSerial() const { return m_serial; }
     Q_INVOKABLE void setGlobalPos(const QPoint &pos);
     Q_INVOKABLE void setAnchorWindow(QQuickWindow *window);
 
@@ -255,7 +272,7 @@ protected:
     virtual void plugin_mouse_event(Resource *resource, int32_t type) override;
     virtual void plugin_dcc_icon(Resource *resource, const QString &icon) override;
     virtual void plugin_request_shutdown(Resource *resource, const QString &type) override;
-    virtual void plugin_close_quick_panel(Resource *resource) override;
+    virtual void plugin_close_quick_panel(Resource *resource, wl_resource *output, uint32_t serial) override;
     virtual void plugin_destroy_resource(Resource *resource) override;
     virtual void plugin_destroy(Resource *resource) override;
     virtual void plugin_source_size(Resource *resource, int32_t width, int32_t height) override;
@@ -280,6 +297,13 @@ private:
     int m_width;
     QPoint m_itemPosition;
     QPointer<QQuickWindow> m_anchorWindow;
+    QPointer<QQuickWindow> m_panel;
+    QPointer<QQuickItem> m_inputItem;
+    QPointer<QWaylandOutput> m_output;
+    QMetaObject::Connection m_screenChanged;
+    bool m_retired = false;
+    QTimer m_inputTimeout;
+    uint32_t m_serial = 0;
 };
 
 class PluginPopup : public QWaylandShellSurface, public QtWaylandServer::plugin_popup
@@ -290,6 +314,7 @@ class PluginPopup : public QWaylandShellSurface, public QtWaylandServer::plugin_
     Q_PROPERTY(QString pluginId READ pluginId)
     Q_PROPERTY(QString itemKey READ itemKey)
     Q_PROPERTY(int32_t popupType READ popupType)
+    Q_PROPERTY(QQuickWindow *panelWindow READ panelWindow NOTIFY panelWindowChanged)
     Q_PROPERTY(int height READ height NOTIFY heightChanged)
     Q_PROPERTY(int width READ width NOTIFY widthChanged)
     QML_ELEMENT
@@ -306,7 +331,12 @@ public:
 
     QWaylandSurface *surface() const;
 
-    Q_INVOKABLE void close() { send_close(); }
+    void bindOrigin(QQuickWindow *panel, uint32_t serial, const QPoint &anchor);
+    QQuickWindow *panelWindow() const { return m_panel; }
+    uint32_t inputSerial() const { return m_serial; }
+    Q_INVOKABLE bool moveToPanel(QQuickWindow *panel);
+    Q_INVOKABLE void close();
+    Q_SIGNAL void panelWindowChanged();
     Q_INVOKABLE void updatePluginGeometry(const QRect &geometry);
     Q_INVOKABLE void setEmbedPanelMinHeight(int height);
 
@@ -347,6 +377,12 @@ private:
 
     QString m_itemKey;
     QString m_pluginId;
+    QPointer<QQuickWindow> m_panel;
+    bool m_closed = false;
+    QMetaObject::Connection m_screenChanged;
+    QMetaObject::Connection m_panelDestroyed;
+    QPoint m_anchor;
+    uint32_t m_serial = 0;
     int32_t m_popupType;
 
     int32_t m_x;

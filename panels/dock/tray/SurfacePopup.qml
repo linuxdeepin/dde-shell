@@ -130,13 +130,13 @@ Item {
     }
 
     WaylandOutput {
-        compositor: DockCompositor.compositor
+        compositor: Panel.service.rootObject.compositor
         window: menu.menuWindow
         sizeFollowsWindow: false
     }
 
     Connections {
-        target: DockCompositor
+        target: Panel.rootObject
         function onPopupCreated(popupSurface) {
             let surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
             if (surfaceAcceptor && !surfaceAcceptor(surfaceId))

@@ -6,18 +6,54 @@
 
 #include "abstracttaskmanagerinterface.h"
 #include "abstractwindow.h"
-#include "containment.h"
+#include "appletservice.h"
 #include "dockcombinemodel.h"
 #include "dockglobalelementmodel.h"
 #include "dockitemmodel.h"
-#include "hoverpreviewproxymodel.h"
 #include "foldermenuregistry.h"
+#include "hoverpreviewproxymodel.h"
+#include "panel.h"
 
 #include <QPointer>
+#include <QSortFilterProxyModel>
 
 namespace dock {
 class AppItem;
 class AbstractWindowMonitor;
+class TaskManager;
+class TaskManagerService : public ds::DAppletService
+{
+    Q_OBJECT
+    Q_PROPERTY(bool windowSplit READ windowSplit NOTIFY windowSplitChanged)
+    Q_PROPERTY(bool allowForceQuit READ allowForceQuit NOTIFY allowedForceQuitChanged)
+public:
+    explicit TaskManagerService(QObject *parent);
+    ~TaskManagerService() override;
+    bool load() override;
+    void destroy() override;
+    bool windowSplit() const;
+    bool allowForceQuit() const;
+
+Q_SIGNALS:
+    void windowSplitChanged();
+    void allowedForceQuitChanged();
+    void outputsChanged(const QString &windowId);
+
+private Q_SLOTS:
+    void handleWindowAdded(QPointer<AbstractWindow> window);
+    void modifyOpacityChanged();
+
+private:
+    friend class TaskManager;
+    bool ensureModels();
+    QScopedPointer<AbstractWindowMonitor> m_windowMonitor;
+    DockCombineModel *m_activeAppModel = nullptr;
+    DockGlobalElementModel *m_dockGlobalElementModel = nullptr;
+    QPointer<TaskManager> m_previewOwner;
+    QHash<QString, QStringList> m_sessionOrders;
+    bool m_registered = false;
+};
+
 class TaskManager : public DS_NAMESPACE::DContainment, public AbstractTaskManagerInterface
 {
     Q_OBJECT
@@ -96,7 +132,7 @@ public:
     Q_INVOKABLE void requestClose(const QModelIndex &index, bool force = false) const override;
     Q_INVOKABLE void requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate = nullptr) const override;
     Q_INVOKABLE void
-    requestPreview(const QModelIndex &index, QObject *relativePositionItem, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction);
+    requestPreview(const QModelIndex &index, int32_t previewXoffset, int32_t previewYoffset);
     Q_INVOKABLE void requestWindowsView(const QModelIndexList &indexes) const override;
 
     Q_INVOKABLE QString desktopIdToAppId(const QString& desktopId);
@@ -110,6 +146,8 @@ public:
     Q_INVOKABLE void hideItemPreview();
 
     Q_INVOKABLE void activateWindow(uint32_t windowID);
+    Q_INVOKABLE QStringList sessionOrder() const;
+    Q_INVOKABLE void saveSessionOrder(const QStringList &keys);
     Q_INVOKABLE void saveDockElementsOrder(const QStringList &appIds);
     Q_INVOKABLE void moveItem(int from, int to);
     Q_INVOKABLE QString getTrashTipText();
@@ -130,15 +168,14 @@ Q_SIGNALS:
     void showAttentionAnimationChanged();
     void fashionModeChanged();
 
-private Q_SLOTS:
-    void handleWindowAdded(QPointer<AbstractWindow> window);
-    void modifyOpacityChanged();
-
 private:
+    QString sessionOrderKey() const;
+    Q_SLOT void refreshFullscreen();
     FolderMenuRegistry m_folderMenuRegistry;
-    QScopedPointer<AbstractWindowMonitor> m_windowMonitor;
+    AbstractWindowMonitor *m_windowMonitor = nullptr;
+    ds::DPanel *m_panel = nullptr;
+    QSortFilterProxyModel *m_projection = nullptr;
     bool m_windowFullscreen;
-    DockCombineModel *m_activeAppModel = nullptr;
     DockGlobalElementModel *m_dockGlobalElementModel = nullptr;
     DockItemModel *m_itemModel = nullptr;
     HoverPreviewProxyModel *m_hoverPreviewModel = nullptr;

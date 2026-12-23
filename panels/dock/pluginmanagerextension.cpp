@@ -179,6 +179,8 @@ PluginSurface::PluginSurface(PluginManager *manager,
     , m_height(1)
     , m_width(1)
 {
+    m_inputTimeout.setSingleShot(true);
+    connect(&m_inputTimeout, &QTimer::timeout, this, &PluginSurface::cancelInput);
     init(resource.resource());
     setExtensionContainer(surface);
     QWaylandCompositorExtension::initialize();
@@ -269,15 +271,72 @@ void PluginSurface::setCardOrder(int order)
     Q_EMIT cardOrderChanged();
 }
 
-void PluginSurface::updatePluginGeometry(const QRect &geometry)
+static QWaylandOutput *panelOutput(QWaylandSurface *surface, QQuickWindow *panel)
 {
-    m_itemPosition = geometry.topLeft();
-    send_geometry(geometry.x(), geometry.y(), geometry.width(), geometry.height());
+    if (!surface || !surface->client() || !panel)
+        return nullptr;
+    for (auto output : surface->compositor()->outputs()) {
+        if (output->window() == panel && output->resourceForClient(surface->client()))
+            return output;
+    }
+    return nullptr;
+}
+
+void PluginSurface::updatePluginGeometry(const QRect &geometry, QQuickWindow *panel)
+{
+    if (auto output = panelOutput(m_surface, panel)) {
+        send_geometry(output->resourceForClient(m_surface->client()), 0,
+                      geometry.x(), geometry.y(), geometry.width(), geometry.height());
+    }
+}
+
+bool PluginSurface::beginInput(QQuickItem *item, QQuickWindow *panel)
+{
+    cancelInput();
+    auto output = panelOutput(m_surface, panel);
+    if (m_retired || !output || !item || !item->window() || !item->isVisible())
+        return false;
+    m_panel = panel;
+    m_inputItem = item;
+    m_output = output;
+    m_serial = m_manager->nextSerial();
+    m_screenChanged = connect(panel, &QWindow::screenChanged, this, &PluginSurface::cancelInput);
+    m_inputTimeout.start(30000);
+    const auto rect = item->mapRectToScene(item->boundingRect()).toAlignedRect();
+    send_geometry(output->resourceForClient(m_surface->client()), m_serial,
+                  rect.x(), rect.y(), rect.width(), rect.height());
+    return true;
+}
+
+bool PluginSurface::matchesInput(wl_resource *output, uint32_t serial) const
+{
+    return output && serial && serial == m_serial && m_panel && m_output && m_inputItem
+        && m_surface && m_surface->client() && m_inputItem->window() && m_inputItem->isVisible()
+        && m_output->window() == m_panel && m_output->resourceForClient(m_surface->client()) == output;
+}
+
+void PluginSurface::retire()
+{
+    if (m_retired)
+        return;
+    m_retired = true;
+    cancelInput();
+    Q_EMIT aboutToDestroy();
+}
+
+void PluginSurface::cancelInput()
+{
+    disconnect(m_screenChanged);
+    m_inputTimeout.stop();
+    m_panel.clear();
+    m_inputItem.clear();
+    m_output.clear();
+    m_serial = 0;
 }
 
 QPoint PluginSurface::itemPosition() const
 {
-    return m_itemPosition;
+    return m_inputItem ? m_inputItem->mapToScene(QPointF()).toPoint() : m_itemPosition;
 }
 
 void PluginSurface::setAnchorWindow(QQuickWindow *window)
@@ -287,7 +346,7 @@ void PluginSurface::setAnchorWindow(QQuickWindow *window)
 
 QQuickWindow *PluginSurface::anchorWindow() const
 {
-    return m_anchorWindow;
+    return m_inputItem ? m_inputItem->window() : m_anchorWindow.data();
 }
 
 void PluginSurface::plugin_mouse_event(QtWaylandServer::plugin::Resource *resource, int32_t type)
@@ -310,16 +369,18 @@ void PluginSurface::plugin_request_shutdown(Resource *resource, const QString &t
     Q_EMIT m_manager->requestShutdown(type);
 }
 
-void PluginSurface::plugin_close_quick_panel(Resource *resource) {
+void PluginSurface::plugin_close_quick_panel(Resource *resource, wl_resource *output, uint32_t serial) {
     Q_UNUSED(resource)
-    qInfo() << "close_quick_panel";
-    Q_EMIT m_manager->pluginCloseQuickPanelPopup();
+    if (m_pluginType == dock::Quick && matchesInput(output, serial)) {
+        Q_EMIT m_manager->pluginCloseQuickPanelPopup(m_panel);
+        cancelInput();
+    }
 }
 
 void PluginSurface::plugin_destroy_resource(Resource *resource)
 {
     Q_UNUSED(resource);
-    Q_EMIT aboutToDestroy();
+    retire();
     m_manager->removePluginSurface(this);
     delete this;
 }
@@ -397,9 +458,43 @@ QWaylandQuickShellIntegration* PluginPopup::createIntegration(QWaylandQuickShell
     return new PluginPopupIntegration(item);
 }
 
+void PluginPopup::bindOrigin(QQuickWindow *panel, uint32_t serial, const QPoint &anchor)
+{
+    disconnect(m_screenChanged);
+    disconnect(m_panelDestroyed);
+    m_panel = panel;
+    m_serial = serial;
+    m_anchor = anchor;
+    if (panel) {
+        m_screenChanged = connect(panel, &QWindow::screenChanged, this, &PluginPopup::close);
+        m_panelDestroyed = connect(panel, &QObject::destroyed, this, &PluginPopup::close);
+    }
+    Q_EMIT panelWindowChanged();
+}
+
+bool PluginPopup::moveToPanel(QQuickWindow *panel)
+{
+    if (m_closed || !panelOutput(m_surface, panel))
+        return false;
+    bindOrigin(panel, 0, {});
+    updatePluginGeometry(QRect(0, 0, m_width, m_height));
+    return true;
+}
+
+void PluginPopup::close()
+{
+    if (m_closed)
+        return;
+    m_closed = true;
+    send_close();
+}
+
 void PluginPopup::updatePluginGeometry(const QRect &geometry)
 {
-    send_geometry(geometry.x(), geometry.y(), geometry.width(), geometry.height());
+    if (auto output = panelOutput(m_surface, m_panel)) {
+        send_geometry(output->resourceForClient(m_surface->client()), geometry.x() - m_anchor.x(),
+                      geometry.y() - m_anchor.y(), geometry.width(), geometry.height());
+    }
 }
 
 void PluginPopup::setEmbedPanelMinHeight(int height)
@@ -457,12 +552,13 @@ int32_t PluginPopup::popupType() const
 void PluginPopup::plugin_popup_set_position(Resource *resource, int32_t x, int32_t y)
 {
     Q_UNUSED(resource)
-    setX(x);
-    setY(y);
+    setX(x + m_anchor.x());
+    setY(y + m_anchor.y());
 }
 
 void PluginPopup::plugin_popup_destroy_resource(Resource *resource)
 {
+    m_closed = true;
     Q_UNUSED(resource);
     // TODO why we get a same address with the object when new PluginPopup, if we delete the object.
     Q_EMIT aboutToDestroy();
@@ -649,7 +745,9 @@ void PluginManager::plugin_manager_v1_request_message(Resource *resource, const 
     qInfo() << "server pluginManager receive client:" << plugin_id << item_key << " msg:" << msg;
     PluginSurface *dstPlugin = nullptr;
     for (PluginSurface *plugin : m_pluginSurfaces) {
-        if (plugin->pluginId() == plugin_id && plugin->itemKey() == item_key) {
+        if (plugin->pluginId() == plugin_id && plugin->itemKey() == item_key
+            && plugin->surface() && plugin->surface()->client()
+            && plugin->surface()->client()->client() == resource->client()) {
             dstPlugin = plugin;
             break;
         }
@@ -688,6 +786,13 @@ PluginManager::Resource *PluginManager::plugin_manager_v1_allocate()
     return resource;
 }
 
+void PluginManager::plugin_manager_v1_destroy_resource(Resource *resource)
+{
+    m_pendingXEmbedCallbacks.removeIf([resource](const auto &entry) {
+        return entry.value().resource == resource->handle;
+    });
+}
+
 void PluginManager::plugin_manager_v1_bind_resource(Resource *resource)
 {
     sendEventMsg(resource, fashionModeMsg());
@@ -708,6 +813,15 @@ void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QS
     send_theme_changed(resource->handle, theme->themeName(), theme->iconThemeName());
 
     auto plugin = new PluginSurface(this, pluginId, itemKey, display_name, plugin_flags, type, size_policy, qwaylandSurface, shellSurfaceResource);
+    // A replacement may arrive before the old connection has disconnected.
+    // Revoke its actions now. Its eventual destroy must not remove the new row.
+    for (auto old : QList<PluginSurface *>(m_pluginSurfaces)) {
+        if (old->pluginId() == pluginId && old->itemKey() == itemKey && old->pluginType() == uint32_t(type)) {
+            old->retire();
+            m_pluginSurfaces.removeOne(old);
+            break;
+        }
+    }
     m_pluginSurfaces << plugin;
     Q_EMIT pluginSurfaceCreated(plugin);
 
@@ -715,24 +829,51 @@ void PluginManager::plugin_manager_v1_create_plugin(Resource *resource, const QS
     sendEventMsg(resource, popupMinHeightMsg());
 }
 
-void PluginManager::plugin_manager_v1_create_popup_at(Resource *resource, const QString &pluginId, const QString &itemKey, int32_t type, int32_t x, int32_t y, struct ::wl_resource *surface, uint32_t id)
+void PluginManager::plugin_manager_v1_create_popup_at(Resource *resource, const QString &pluginId, const QString &itemKey, int32_t type, int32_t x, int32_t y,
+        wl_resource *output, uint32_t serial, wl_resource *parentPopup, wl_resource *surface, uint32_t id)
 {
     QWaylandSurface *qwaylandSurface = QWaylandSurface::fromResource(surface);
     QWaylandResource shellSurfaceResource(wl_resource_create(resource->client(), &::plugin_popup_interface,
                                                            wl_resource_get_version(resource->handle), id));
 
     auto plugin = new PluginPopup(this, pluginId, itemKey, x, y, type, qwaylandSurface, shellSurfaceResource);
-    plugin->setX(x), plugin->setY(y);
+    QQuickWindow *panel = nullptr;
+    QPoint anchor;
+    if (parentPopup) {
+        auto parentResource = QtWaylandServer::plugin_popup::Resource::fromResource(parentPopup);
+        auto parent = parentResource ? dynamic_cast<PluginPopup *>(parentResource->object()) : nullptr;
+        if (!parent || !parent->panelWindow() || parent->inputSerial() != serial
+            || !output || panelOutput(qwaylandSurface, parent->panelWindow()) != QWaylandOutput::fromResource(output)) {
+            plugin->close();
+            return;
+        }
+        panel = parent->panelWindow();
+        anchor = QPoint(parent->x(), parent->y());
+        connect(parent, &PluginPopup::aboutToDestroy, plugin, &PluginPopup::close);
+    } else if (output || serial) {
+        auto source = inputSource(resource->client(), pluginId, itemKey, output, serial, type == dock::TrayPopupTypeEmbed);
+        if (!source || (type == dock::TrayPopupTypeEmbed && source->pluginType() != dock::Quick)) {
+            // The new_id must exist even when its originating screen has gone.
+            plugin->close();
+            return;
+        }
+        panel = source->panelWindow();
+        anchor = source->itemPosition();
+        connect(source, &PluginSurface::aboutToDestroy, plugin, &PluginPopup::close);
+    }
+    plugin->bindOrigin(panel, serial, anchor);
+    plugin->setX(x + anchor.x());
+    plugin->setY(y + anchor.y());
     Q_EMIT pluginPopupCreated(plugin);
 }
 
-void PluginManager::plugin_manager_v1_move_xembed_window(Resource *resource, uint32_t xembed_winid, const QString &plugin_id, const QString &item_key, uint32_t callback)
+void PluginManager::plugin_manager_v1_move_xembed_window(Resource *resource, uint32_t xembed_winid, const QString &plugin_id, const QString &item_key, wl_resource *output, uint32_t serial, uint32_t callback)
 {
     qInfo() << "server pluginManager receive move_xembed_window:" << xembed_winid << plugin_id << item_key;
     
     // Look up the plugin surface to get its position relative to the dock window
-    PluginSurface *pluginSurface = findPluginSurface(plugin_id, item_key);
-    if (!pluginSurface) {
+    auto pluginSurface = inputSource(resource->client(), plugin_id, item_key, output, serial);
+    if (!pluginSurface || m_pendingXEmbedCallbacks.contains(xembed_winid)) {
         qWarning() << "move_xembed_window: plugin surface not found for" << plugin_id << item_key;
         // Send error response immediately if surface not found
         wl_resource *callbackResource = wl_resource_create(resource->client(), &wl_callback_interface, 
@@ -750,19 +891,21 @@ void PluginManager::plugin_manager_v1_move_xembed_window(Resource *resource, uin
     double dy = pluginSurface->itemPosition().y();
     
     // Store pending callback for later response (supports concurrent requests)
-    m_pendingXEmbedCallbacks[xembed_winid] = {callback, resource->handle};
-    
+    m_pendingXEmbedCallbacks[xembed_winid] = {pluginSurface->panelWindow(), callback, resource->handle};
+
     // Emit signal with position info and anchor window for QML to handle
-    Q_EMIT moveXEmbedWindowRequested(xembed_winid, plugin_id, item_key, dx, dy, pluginSurface->anchorWindow());
+    Q_EMIT moveXEmbedWindowRequested(xembed_winid, plugin_id, item_key, dx, dy, pluginSurface->anchorWindow(), pluginSurface->panelWindow());
 }
 
-void PluginManager::notifyXEmbedWindowMoveResult(uint32_t wid, bool success)
+void PluginManager::notifyXEmbedWindowMoveResult(uint32_t wid, bool success, QQuickWindow *panel)
 {
     if (!m_pendingXEmbedCallbacks.contains(wid)) {
         qWarning() << "notifyXEmbedWindowMoveResult: no pending callback for wid" << wid;
         return;
     }
-    
+
+    if (m_pendingXEmbedCallbacks.value(wid).panel != panel)
+        return;
     PendingXEmbedCallback pending = m_pendingXEmbedCallbacks.take(wid);
     
     // Get client from stored resource (safe during request handling)
@@ -859,8 +1002,8 @@ void PluginManager::setFashionMode(bool newFashionMode)
 
 void PluginManager::removePluginSurface(PluginSurface *plugin)
 {
-    Q_EMIT pluginSurfaceDestroyed(plugin);
-    m_pluginSurfaces.removeAll(plugin);
+    if (m_pluginSurfaces.removeOne(plugin))
+        Q_EMIT pluginSurfaceDestroyed(plugin);
 }
 
 void PluginManager::onFontChanged()
@@ -879,12 +1022,44 @@ void PluginManager::onActiveColorChanged()
     });
 }
 
-PluginSurface* PluginManager::findPluginSurface(const QString &pluginId, const QString &itemKey) const
+uint32_t PluginManager::nextSerial()
 {
-    for (PluginSurface *plugin : m_pluginSurfaces) {
-        if (plugin->pluginId() == pluginId && plugin->itemKey() == itemKey) {
-            return plugin;
-        }
+    do {
+        ++m_serial;
+    } while (!m_serial || std::any_of(m_pluginSurfaces.begin(), m_pluginSurfaces.end(),
+                                      [this](auto surface) { return surface->inputSerial() == m_serial; }));
+    return m_serial;
+}
+
+void PluginManager::cancelPanelInput(QQuickWindow *panel)
+{
+    for (auto surface : std::as_const(m_pluginSurfaces)) {
+        if (surface->panelWindow() == panel)
+            surface->cancelInput();
+    }
+    // The retiring output can no longer acknowledge a native move.
+    for (auto wid : m_pendingXEmbedCallbacks.keys()) {
+        if (m_pendingXEmbedCallbacks.value(wid).panel == panel)
+            notifyXEmbedWindowMoveResult(wid, false, panel);
+    }
+}
+
+void PluginManager::cancelQuickInput(QQuickWindow *panel)
+{
+    for (auto surface : std::as_const(m_pluginSurfaces)) {
+        if (surface->pluginType() == dock::Quick && surface->panelWindow() == panel)
+            surface->cancelInput();
+    }
+}
+
+PluginSurface *PluginManager::inputSource(wl_client *client, const QString &pluginId, const QString &itemKey,
+                                          wl_resource *output, uint32_t serial, bool embed) const
+{
+    for (auto surface : m_pluginSurfaces) {
+        const bool matchesKey = embed ? surface->pluginType() == dock::Quick : surface->itemKey() == itemKey;
+        if (surface->pluginId() == pluginId && matchesKey
+            && surface->matchesInput(output, serial) && wl_resource_get_client(output) == client)
+            return surface;
     }
     return nullptr;
 }

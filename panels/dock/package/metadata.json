@@ -2,6 +2,7 @@
     "Plugin": {
         "Version": "1.0",
         "Id": "org.deepin.ds.dock",
+        "ServiceUrl": "DockService.qml",
         "Url": "main.qml",
         "ContainmentType": "Panel",
         "Category": "DDE"

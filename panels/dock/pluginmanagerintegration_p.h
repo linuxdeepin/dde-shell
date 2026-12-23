@@ -16,6 +16,9 @@ public:
     PluginManagerIntegration(QWaylandQuickShellSurfaceItem *item);
     ~PluginManagerIntegration() override;
 
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
+
 private Q_SLOTS:
     void handleDockPluginSurfaceDestroyed();
 

@@ -9,10 +9,23 @@
 #include <QSize>
 #include <QTimer>
 #include <QTest>
+#include <optional>
 
 #include "trayitempositionmanager.h"
 
 using namespace docktray;
+
+TEST(TrayLayout, PanelsKeepSeparateIconSizes)
+{
+    TrayLayout primary;
+    TrayLayout secondary;
+    primary.registerVisualItemSize(0, QSize(24, 24));
+    secondary.registerVisualItemSize(0, QSize(48, 24));
+    EXPECT_EQ(primary.visualItemSize(0), QSize(24, 24));
+    EXPECT_EQ(secondary.visualItemSize(0), QSize(48, 24));
+    primary.clearRegisteredSizes();
+    EXPECT_EQ(secondary.visualItemSize(0), QSize(48, 24));
+}
 
 // Helper: reset singleton to a known state before each test.
 // The singleton persists across tests, so we must clear its mutable state.
@@ -420,6 +433,20 @@ TEST(TrayItemPositionManager, ClearRegisteredSizesIdempotent)
 }
 
 // =================== layoutHealthCheck ===================
+
+TEST(TrayLayout, RetiredPanelCannotRelayoutReplacement)
+{
+    // Reuse the same address so a stale callback would affect the new panel.
+    std::optional<TrayLayout> panel(std::in_place);
+    panel->layoutHealthCheck(0);
+    panel.emplace();
+    panel->m_dockHeight = 50;
+    panel->m_visualItemCount = 1;
+    panel->m_visualSize = QSize(0, 0);
+    QSignalSpy changed(&*panel, &TrayItemPositionManager::orientationChanged);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(changed.count(), 0);
+}
 
 TEST(TrayItemPositionManager, LayoutHealthCheckDockHeightZero)
 {

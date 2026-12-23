@@ -18,7 +18,6 @@ PopupWindow {
     property int requestedWidth: 10
     property int requestedHeight: 10
     property bool enableDWindow: true
-    property bool geometryUpdatePending: false
     signal requestUpdateGeometry()
     signal updateGeometryFinished()
 
@@ -88,16 +87,23 @@ PopupWindow {
     D.ColorSelector.family: D.Palette.CrystalColor
     color: "transparent"
 
-    onVisibleChanged: DS.singleShot(200, (function () {
-        if(root.visible)
-            return
-        currentItem = null
-        root.requestedWidth = 10
-        root.requestedHeight = 10
-        root.width = 10
-        root.height = 10
-        DS.closeChildrenWindows(root)
-    }))
+    // A popup can disappear with its output during the hide animation.
+    // Keep the delayed reset in the window's own QML lifetime.
+    onVisibleChanged: visible ? resetAfterHide.stop() : resetAfterHide.restart()
+    Timer {
+        id: resetAfterHide
+        interval: 200
+        onTriggered: {
+            if (root.visible)
+                return
+            root.currentItem = null
+            root.requestedWidth = 10
+            root.requestedHeight = 10
+            root.width = 10
+            root.height = 10
+            DS.closeChildrenWindows(root)
+        }
+    }
 
     Connections {
         target: root.transientParent
@@ -136,17 +142,15 @@ PopupWindow {
     onXOffsetChanged: requestUpdateGeometry()
     onYOffsetChanged: requestUpdateGeometry()
 
-    onRequestUpdateGeometry: {
-        if (!updateGeometryer || geometryUpdatePending)
+    function applyPendingGeometry() {
+        if (!updateGeometryer)
             return
-
-        geometryUpdatePending = true
-        Qt.callLater(function () {
-            geometryUpdatePending = false
-            updateGeometryer()
-            updateGeometryFinished()
-        })
+        updateGeometryer()
+        updateGeometryFinished()
     }
+
+    // A bound method coalesces requests and expires with this window.
+    onRequestUpdateGeometry: Qt.callLater(root.applyPendingGeometry)
 
     D.StyledBehindWindowBlur {
         control: parent

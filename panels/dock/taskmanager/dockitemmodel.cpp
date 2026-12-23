@@ -82,6 +82,10 @@ void DockItemModel::setSourceModel(QAbstractItemModel *model)
         auto last = bottomRight.row();
         Q_EMIT dataChanged(index(first, 0), index(last, 0), roles);
     });
+    connect(sourceModel(), &QAbstractItemModel::layoutChanged, this, [this] {
+        if (!m_isUpdating && rowCount())
+            Q_EMIT dataChanged(index(0, 0), index(rowCount() - 1, 0));
+    });
     connect(sourceModel(), &QAbstractItemModel::rowsMoved, this, [this](const QModelIndex &parent, int start, int end, const QModelIndex &destination, int row) {
         Q_UNUSED(destination)
         if (parent.isValid() || m_isUpdating)

@@ -10,9 +10,27 @@
 #include "dsglobal.h"
 #include "treelandcompositoraction.h"
 
-#include <DConfig>
 
 namespace dock {
+
+class MultiTaskService : public DS_NAMESPACE::DAppletService
+{
+    Q_OBJECT
+public:
+    using DAppletService::DAppletService;
+    bool init() override;
+    bool supported() const;
+    Q_INVOKABLE void openWorkspace();
+
+Q_SIGNALS:
+    void supportChanged();
+
+private:
+    void queryKwinVersion();
+    bool m_kWinEffect = true;
+    QString m_kwinVersion;
+    QScopedPointer<TreelandCompositorAction> m_compositorAction;
+};
 
 class MultiTaskView : public DS_NAMESPACE::DAppletDock
 {
@@ -25,21 +43,13 @@ public:
 
     QString iconName() const;
     void setIconName(const QString& iconName);
-    bool hasComposite();
-
-    Q_INVOKABLE void openWorkspace();
     DockItemInfo dockItemInfo() override;
 
 Q_SIGNALS:
     void iconNameChanged();
 
 private:
-    void queryKwinVersion();
-    bool m_kWinEffect = true;
-    QString m_kwinVersion;
     QString m_iconName;
-    QScopedPointer<TreelandCompositorAction> m_compositorAction;
-    Dtk::Core::DConfig *m_kWinCompositingConfig = nullptr;
 };
 
 }

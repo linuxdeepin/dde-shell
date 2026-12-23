@@ -8,6 +8,7 @@ import QtQuick.Layouts 2.15
 import QtQuick.Window 2.15
 
 import QtQml
+import QtWayland.Compositor as WC
 import Qt.labs.platform as LP
 
 import org.deepin.ds 1.0
@@ -148,9 +149,8 @@ Window {
     }
 
     property int dockPartSpacing: centerAligned ? appAreaSideSpacing : gridLayout.columnSpacing
-    // TODO
-    signal dockCenterPartPosChanged()
     signal pressedAndDragging(bool isDragging)
+    signal dockCenterPartPosChanged()
     signal viewDeactivated()
 
     property int dockSize: Applet.dockSize
@@ -775,6 +775,8 @@ Window {
 
             Item {  
                 id: dockCenterPart
+                onXChanged: dock.dockCenterPartPosChanged()
+                onYChanged: dock.dockCenterPartPosChanged()
                 transform: Translate {
                     // Compensate for the moving window origin so expansion
                     // alone does not move the icons before their animation starts.
@@ -787,8 +789,6 @@ Window {
                 Accessible.name: qsTr("Dock Center Area")
                 Layout.maximumWidth: useColumnLayout ? -1 : dockEffectiveCenterSpace
                 Layout.maximumHeight: useColumnLayout ? dockEffectiveCenterSpace : -1
-                onXChanged: dockCenterPartPosChanged()
-                onYChanged: dockCenterPartPosChanged()
                 Layout.leftMargin: {
                     if (fashionDock.enabled) {
                         return dockLeftPart.visible ? 0 : Math.max(10, Math.round(dockItemIconSize) / 3)
@@ -866,6 +866,8 @@ Window {
         parent: dock.useFullWidthWindow ? dockContainer : dock.contentItem
         property point oldMousePos: Qt.point(0, 0)
         property int oldDockSize: 0
+        property var resizeScreen: null
+        property int resizeGeneration: 0
         property list<int> recentDeltas: []
         property int averageCount: 5
         hoverEnabled: true
@@ -883,7 +885,9 @@ Window {
         }
 
         onPressed: function(mouse) {
-            if (Panel.locked) return
+            if (Panel.locked || !Panel.dockScreen || dock.isDragging) return
+            resizeScreen = Panel.dockScreen
+            ++resizeGeneration
             dock.isDragging = true
             oldMousePos = mapToGlobal(mouse.x, mouse.y)
             oldDockSize = dockSize
@@ -895,7 +899,7 @@ Window {
                     : Panel.position === Dock.Bottom ? Qt.TopEdge
                     : Panel.position === Dock.Left ? Qt.RightEdge : Qt.LeftEdge
                 if (!dock.startSystemResize(edge))
-                    finishResize()
+                    finishResize(false)
                 return
             }
             DS.grabMouse(Panel.rootObject, true)
@@ -943,26 +947,33 @@ Window {
             pressedAndDragging(true)
         }
 
-        onReleased: function(mouse) {
-            if (Panel.locked) return
-        
-            if (dock.DLayerShellWindow.resizing) return
-
-            finishResize()
+        onReleased: {
+            if (!dock.DLayerShellWindow.resizing)
+                finishResize(true)
         }
 
         onCanceled: {
             if (!dock.DLayerShellWindow.resizing)
-                finishResize()
+                finishResize(false)
         }
 
-        function finishResize() {
+        function finishResize(commit, finalSize = dock.dockSize) {
             if (!dock.isDragging) return
             dock.isDragging = false
-            Applet.dockSize = dockSize
+            if (commit && resizeScreen && finalSize !== Panel.dockSize)
+                Applet.commitResize(resizeScreen, finalSize)
+            resizeScreen = null
+            dock.dockSize = Panel.dockSize
             itemIconSizeBase = dockItemMaxSize
             pressedAndDragging(false)
-            DS.grabMouse(Panel.rootObject, false)
+            if (!dock.compositorDrivenResize)
+                DS.grabMouse(Panel.rootObject, false)
+        }
+
+        Connections {
+            target: Panel
+            function onDockScreenChanged() { dragArea.finishResize(false) }
+            function onLockedChanged() { if (Panel.locked) dragArea.finishResize(false) }
         }
 
         function anchorToTop() {
@@ -999,11 +1010,15 @@ Window {
     Connections {
         target: dock.DLayerShellWindow
         function onResizeFinished(size) {
-            Applet.dockSize = dock.useColumnLayout ? size.width : size.height
+            dragArea.finishResize(true, dock.useColumnLayout ? size.width : size.height)
         }
         function onResizingChanged() {
             if (!dock.DLayerShellWindow.resizing && dock.isDragging) {
-                dragArea.finishResize()
+                const generation = dragArea.resizeGeneration
+                Qt.callLater(function() {
+                    if (generation === dragArea.resizeGeneration)
+                        dragArea.finishResize(true)
+                })
             }
         }
     }
@@ -1017,13 +1032,13 @@ Window {
             && !dockAnimation.running
         function onWidthChanged() {
             if (dock.useColumnLayout) {
-                Applet.dockSize = dock.width
+                dock.dockSize = dock.width
             }
         }
 
         function onHeightChanged() {
             if (!dock.useColumnLayout) {
-                Applet.dockSize = dock.height
+                dock.dockSize = dock.height
             }
         }
     }
@@ -1089,7 +1104,7 @@ Window {
             }
         }
         function onDockSizeChanged() {
-            dock.dockSize = Panel.dockSize
+            if (!dock.isDragging) dock.dockSize = Panel.dockSize
         }
 
         function onHideStateChanged() {
@@ -1148,13 +1163,111 @@ Window {
         }
     }
 
-    // can not move into DockCompositor
-    // Panel get a object instead of ds::dock::DockPanel during DockCompositor creating
-    Binding {
+    // LayerShell already accounts for reserved space on Wayland.
+    readonly property int popupOffset: {
+        const thickness = dock.useColumnLayout ? dock.width : dock.height
+        const margin = dock.DLayerShellWindow.topMargin + dock.DLayerShellWindow.bottomMargin
+        const reserved = Qt.platform.pluginName.startsWith("wayland") ? dock.DLayerShellWindow.exclusionZone : 0
+        return Math.max(0, thickness + margin - reserved)
+    }
+
+    WC.WaylandOutput {
+        compositor: Service.rootObject.compositor
+        window: dock
+        sizeFollowsWindow: true
+    }
+
+    WC.WaylandOutput {
+        compositor: Service.rootObject.compositor
+        window: Panel.popupWindow
+        sizeFollowsWindow: false
+    }
+
+    WC.WaylandOutput {
+        compositor: Service.rootObject.compositor
+        window: Panel.toolTipWindow
+        sizeFollowsWindow: false
+    }
+
+    WC.WaylandOutput {
+        compositor: Service.rootObject.compositor
+        window: Panel.menuWindow
+        sizeFollowsWindow: false
+    }
+
+    signal popupCreated(var popup)
+    signal popupClosed()
+    property bool retiring: false
+    readonly property var pluginManager: Service.rootObject.pluginManager
+    readonly property size compositorSize: Qt.size(Math.round(dockContainer.width * Panel.devicePixelRatio),
+                                                   Math.round(dockContainer.height * Panel.devicePixelRatio))
+    Connections {
+        target: Applet
+        function onAboutToRemove() {
+            dock.retiring = true
+            dock.pluginManager?.cancelPanelInput(dock)
+        }
+    }
+    Connections {
         target: Panel
-        property: "compositorReady"
-        value: DockCompositor.compositor.created
-        when: DockCompositor.compositor.created
+        enabled: !dock.retiring
+        function onXembedWindowMoveResult(wid, success) {
+            dock.pluginManager?.notifyXEmbedWindowMoveResult(wid, success, dock)
+        }
+    }
+
+    Connections {
+        target: dock.pluginManager
+        enabled: !dock.retiring
+        function onPluginPopupCreated(popup) {
+            if (popup.panelWindow ? popup.panelWindow !== dock : !Panel.compatibility)
+                return
+            if (popup.popupType === Dock.TrayPopupTypeEmbed && popup.panelWindow
+                    && Service.rootObject.quickPanelOwner !== dock) {
+                popup.close()
+                return
+            }
+            dock.popupCreated(popup)
+        }
+        function onPluginCloseQuickPanelPopup(source) {
+            if (source === dock && Service.rootObject.quickPanelOwner === dock)
+                dock.popupClosed()
+        }
+        function onMoveXEmbedWindowRequested(wid, pluginId, itemKey, dx, dy, anchor, source) {
+            if (source === dock && !Panel.moveXEmbedWindow(wid, dx, dy, anchor))
+                dock.pluginManager.notifyXEmbedWindowMoveResult(wid, false, dock)
+        }
+    }
+
+    // Only the compatibility output publishes single-output protocol values.
+    readonly property bool publishSettings: !retiring && Panel.compatibility && !!pluginManager
+    Binding {
+        target: dock.pluginManager
+        property: "dockColorTheme"
+        value: Panel.colorTheme
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: dock.pluginManager
+        property: "dockPosition"
+        value: dock.positionForAnimation
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: dock.pluginManager
+        property: "dockSize"
+        value: dock.compositorSize
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: dock.pluginManager
+        property: "fashionMode"
+        value: dock.fashionDock.enabled
+        when: dock.publishSettings
+        restoreMode: Binding.RestoreNone
     }
 
     Component.onCompleted: {
@@ -1164,40 +1277,6 @@ Window {
 
         Panel.popupWindow.D.DWindow.themeType = Qt.binding(function(){
             return Panel.colorTheme
-        })
-
-        DockCompositor.dockColorTheme = Qt.binding(function(){
-            return Panel.colorTheme
-        })
-
-        DockCompositor.dockPosition = Qt.binding(function(){
-            return dock.positionForAnimation
-        })
-
-        DockCompositor.dockSize = Qt.binding(function(){
-            // The Wayland window shrinks during animations, but applets keep their full layout size.
-            const scale = Panel.devicePixelRatio
-            return Qt.size(Math.round(dockContainer.width * scale), Math.round(dockContainer.height * scale))
-        })
-
-        // 插件需要知道任务栏是否处于时尚模式，例如时间日期插件在时尚模式下
-        // 把时间和日期并排显示成一行
-        DockCompositor.fashionMode = Qt.binding(function(){
-            return dock.fashionDock.enabled
-        })
-
-        DockCompositor.panelScale = Qt.binding(function(){
-            return Panel.devicePixelRatio
-        })
-
-        DockCompositor.moveXEmbedWindowHandler = function(wid, dx, dy, anchorWindow) {
-            return Panel.moveXEmbedWindow(wid, dx, dy, anchorWindow)
-            // If true: result arrives asynchronously via Panel.xembedWindowMoveResult signal
-            // If false: pre-check failed, caller should notify failure immediately
-        }
-
-        Panel.xembedWindowMoveResult.connect(function(wid, success) {
-            DockCompositor.notifyXEmbedWindowMoveResult(wid, success)
         })
 
         dock.itemIconSizeBase = dock.dockItemMaxSize
