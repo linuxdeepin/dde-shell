@@ -49,7 +49,7 @@ Q_SIGNALS:
     void pluginScaleChanged(uint32_t scale);
 
 private:
-    uint32_t m_scale;
+    uint32_t m_scale = 120; // 1x until DockService publishes the output scale.
     QWaylandCompositor *m_compositor;
 };
 

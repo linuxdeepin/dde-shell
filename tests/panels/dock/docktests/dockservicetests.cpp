@@ -11,6 +11,7 @@
 
 #include <QAbstractItemModel>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusReply>
 #include <QGuiApplication>
 #include <QQmlEngine>
@@ -54,19 +55,18 @@ private Q_SLOTS:
         auto service = loader->service(dock.pluginId());
         QVERIFY(service);
         QVERIFY(service->rootObject());
-        QPointer<QObject> compositor = service->rootObject()->property("compositor").value<QObject *>();
-        QVERIFY(compositor);
-        QTRY_VERIFY(compositor->property("created").toBool());
         auto engine = qmlEngine(service->rootObject());
         QVERIFY(engine);
         const int typeId = qmlTypeId("org.deepin.ds.dock", 1, 0, "DockCompositor");
         QPointer<QObject> shared = engine->singletonInstance<QObject *>(typeId);
         QVERIFY(shared);
-        QCOMPARE(shared->property("backend").value<QObject *>(), service->rootObject());
-        QCOMPARE(shared->property("compositor").value<QObject *>(), compositor.data());
-        QVERIFY(shared->property("pluginManager").value<QObject *>());
-        auto trayModel = shared->property("trayPluginSurfaces").value<QAbstractItemModel *>();
-        QVERIFY(trayModel);
+        QPointer<QObject> compositor = shared->property("compositor").value<QObject *>();
+        QPointer<QObject> pluginManager = shared->property("pluginManager").value<QObject *>();
+        QVERIFY(compositor && pluginManager);
+        QTRY_VERIFY(compositor->property("created").toBool());
+        QCOMPARE(shared->property("pluginScale").toInt(), qRound(service->property("outputScale").toReal() * 120));
+        auto quickModel = shared->property("quickPluginSurfaces").value<QAbstractItemModel *>();
+        QVERIFY(quickModel);
 #ifdef TRAY_PACKAGE
         auto singlePanel = qobject_cast<ds::DContainment *>(root->applet("single"));
         QVERIFY(singlePanel);
@@ -74,10 +74,13 @@ private Q_SLOTS:
         auto trayService = loader->service(tray.pluginId());
         QVERIFY(trayService && trayService->rootObject());
         QCOMPARE(trayService->parentService(), service);
-        QCOMPARE(trayService->property("trayPluginModel").value<QAbstractItemModel *>(), trayModel);
+        QCOMPARE(trayService->property("quickPluginModel").value<QAbstractItemModel *>(), quickModel);
         QTRY_VERIFY(trayService->property("orderModel").value<QObject *>());
 #endif
         auto bus = QDBusConnection::sessionBus();
+        QVERIFY(bus.interface());
+        const auto dockName = QStringLiteral("org.deepin.dde.Dock1");
+        QTRY_COMPARE(bus.interface()->serviceOwner(dockName).value(), bus.baseService());
         auto request = QDBusMessage::createMethodCall("org.deepin.ds.Dock", "/org/deepin/ds/Dock",
                                                       "org.freedesktop.DBus.Introspectable", "Introspect");
         QDBusReply<QString> reply = bus.call(request);
@@ -185,26 +188,18 @@ private Q_SLOTS:
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             QCOMPARE(loader->service(dock.pluginId()), service);
         }
-        QCOMPARE(service->rootObject()->property("compositor").value<QObject *>(), compositor.data());
-        // The engine and its singleton outlive the service and its Wayland objects.
+        // A service restart must keep the Wayland server and existing plugin surfaces alive.
         QObject surface;
         QVERIFY(QMetaObject::invokeMethod(shared,
                                           "registerDockPluginSurface",
-                                          Q_ARG(QVariant, QVariant::fromValue(trayModel)),
+                                          Q_ARG(QVariant, QVariant::fromValue(quickModel)),
                                           Q_ARG(QVariant, QVariant::fromValue(&surface))));
-        QCOMPARE(trayModel->rowCount(), 1);
-        QVERIFY(shared->setProperty("quickPanelOwner", QVariant::fromValue(&surface)));
-        QVERIFY(shared->setProperty("quickEmbed", QVariant::fromValue(&surface)));
+        QCOMPARE(quickModel->rowCount(), 1);
         manager.destroy();
         cleanup.dismiss();
-        QVERIFY(!compositor);
-        QVERIFY(shared);
-        QVERIFY(!shared->property("backend").value<QObject *>());
-        QVERIFY(!shared->property("compositor").value<QObject *>());
-        QVERIFY(!shared->property("pluginManager").value<QObject *>());
-        QVERIFY(!shared->property("quickPanelOwner").value<QObject *>());
-        QVERIFY(!shared->property("quickEmbed").value<QObject *>());
-        QCOMPARE(trayModel->rowCount(), 0);
+        QTRY_VERIFY(!bus.interface()->isServiceRegistered(dockName).value());
+        QVERIFY(shared && compositor && pluginManager);
+        QCOMPARE(quickModel->rowCount(), 1);
 
         auto nextRoot = qobject_cast<ds::DContainment *>(ds::DPluginLoader::instance()->rootApplet());
         QVERIFY(nextRoot);
@@ -217,16 +212,24 @@ private Q_SLOTS:
         QVERIFY(nextLoader);
         auto nextService = nextLoader->service(dock.pluginId());
         QVERIFY(nextService && nextService->rootObject());
-        QCOMPARE(shared->property("backend").value<QObject *>(), nextService->rootObject());
-        auto nextCompositor = shared->property("compositor").value<QObject *>();
-        QVERIFY(nextCompositor);
-        QTRY_VERIFY(nextCompositor->property("created").toBool());
-        QCOMPARE(shared->property("pluginManager").value<QObject *>(), nextService->rootObject()->property("pluginManager").value<QObject *>());
+        QTRY_COMPARE(bus.interface()->serviceOwner(dockName).value(), bus.baseService());
+        QCOMPARE(qmlEngine(nextService->rootObject()), engine);
+        QCOMPARE(engine->singletonInstance<QObject *>(typeId), shared.data());
+        QCOMPARE(shared->property("compositor").value<QObject *>(), compositor.data());
+        QCOMPARE(shared->property("pluginManager").value<QObject *>(), pluginManager.data());
+        QCOMPARE(shared->property("pluginScale").toInt(), qRound(nextService->property("outputScale").toReal() * 120));
+        QCOMPARE(shared->property("quickPluginSurfaces").value<QAbstractItemModel *>(), quickModel);
+        QCOMPARE(quickModel->rowCount(), 1);
 #ifdef TRAY_PACKAGE
         auto nextTray = nextLoader->service(tray.pluginId());
         QVERIFY(nextTray);
-        QCOMPARE(nextTray->property("trayPluginModel").value<QAbstractItemModel *>(), trayModel);
+        QCOMPARE(nextTray->property("quickPluginModel").value<QAbstractItemModel *>(), quickModel);
 #endif
+        QVERIFY(QMetaObject::invokeMethod(shared,
+                                          "removeDockPluginSurface",
+                                          Q_ARG(QVariant, QVariant::fromValue(quickModel)),
+                                          Q_ARG(QVariant, QVariant::fromValue(&surface))));
+        QCOMPARE(quickModel->rowCount(), 0);
     }
 };
 

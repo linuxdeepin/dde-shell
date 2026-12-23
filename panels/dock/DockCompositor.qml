@@ -5,30 +5,29 @@
 pragma Singleton
 
 import QtQuick
+import QtWayland.Compositor
 import org.deepin.ds.dock 1.0
 
 Item {
     id: dockCompositor
 
-    // The shared QML engine outlives individual Dock services.
-    property QtObject backend: null
-    readonly property QtObject compositor: backend?.compositor ?? null
-    readonly property QtObject pluginManager: backend?.pluginManager ?? null
+    readonly property alias compositor: waylandCompositor
+    readonly property alias pluginManager: manager
+    property alias pluginScale: scaleManager.pluginScale
 
-    onBackendChanged: {
-        quickPanelOwner = null
-        quickEmbed = null
-        trayPluginSurfaces.clear()
-        quickPluginSurfaces.clear()
-        fixedPluginSurfaces.clear()
-        cardPluginSurfaces.clear()
-        pluginSurfacesUpdated()
-    }
+    WaylandCompositor {
+        id: waylandCompositor
+        socketName: "dockplugin"
 
-    Connections {
-        target: dockCompositor.pluginManager
-        function onPluginSurfaceCreated(surface) { dockCompositor.updateSurface(surface, true) }
-        function onPluginSurfaceDestroyed(surface) { dockCompositor.updateSurface(surface, false) }
+        // Keep the surface index current even between Dock service instances.
+        PluginManager {
+            id: manager
+            onPluginSurfaceCreated: surface => dockCompositor.updateSurface(surface, true)
+            onPluginSurfaceDestroyed: surface => dockCompositor.updateSurface(surface, false)
+        }
+
+        PluginScaleManager { id: scaleManager }
+        XdgActivationManager {}
     }
 
     property QtObject quickPanelOwner: null
@@ -51,7 +50,7 @@ Item {
         if (quickPanelOwner === window)
             return
         if (quickPanelOwner)
-            pluginManager?.cancelQuickInput(quickPanelOwner)
+            pluginManager.cancelQuickInput(quickPanelOwner)
         if (quickEmbed && !quickEmbed.moveToPanel(window)) {
             quickEmbed.close()
             quickEmbed = null
@@ -62,7 +61,7 @@ Item {
     function returnToQuickHome(window, embed) {
         if (window !== quickPanelOwner || embed !== quickEmbed)
             return
-        pluginManager?.cancelQuickInput(window)
+        pluginManager.cancelQuickInput(window)
         quickEmbed = null
         if (embed)
             embed.close()
@@ -70,7 +69,7 @@ Item {
 
     function releaseQuickPanel(window) {
         if (quickPanelOwner !== window) {
-            pluginManager?.cancelQuickInput(window)
+            pluginManager.cancelQuickInput(window)
             return
         }
         returnToQuickHome(window, quickEmbed)
@@ -78,7 +77,7 @@ Item {
     }
 
     function sendRightClickForSurface() {
-        pluginManager?.sendRightClickForSurface()
+        pluginManager.sendRightClickForSurface()
     }
 
     property ListModel trayPluginSurfaces: ListModel {}
@@ -128,7 +127,7 @@ Item {
 
     function updatePopupMinHeight(height)
     {
-        pluginManager?.setPopupMinHeight(height)
+        pluginManager.setPopupMinHeight(height)
     }
 
     function modelFor(type) {

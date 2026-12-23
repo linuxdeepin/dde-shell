@@ -73,8 +73,8 @@ AppletItem {
 
 | 模块 | 共享职责 | 每块屏幕的职责 |
 | --- | --- | --- |
-| Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockService.qml 持有 WaylandCompositor、PluginManager、缩放。属性接口沿用 org.deepin.dde.Dock1 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
-| 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor.qml 单例维护共享索引和弹窗归属，DockService.qml 在合成器就绪时绑定后端，销毁时解绑并清空共享状态 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
+| Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockCompositor.qml 单例持有 WaylandCompositor 和协议对象。DockService.qml 绑定缩放，处理合成器就绪和关机请求。服务重建时复用已就绪的合成器。属性接口沿用 org.deepin.dde.Dock1 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
+| 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor.qml 随合成器持续维护共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
 | 多任务和显示桌面 | 共享系统动作、KWin 特效配置和合成能力监听 | 本屏入口接收事件，调用一次系统动作 |
 | 启动器 | C++ LauncherService 接入应用模型和 D-Bus，记录面板 ID | launcheritem.qml 管理本屏窗口和唤起逻辑，LayerShell 根据锚边和边距定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
 
