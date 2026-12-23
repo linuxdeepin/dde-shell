@@ -57,8 +57,10 @@ QStringList X11Window::identity()
 
 QString X11Window::icon()
 {
+    // Fill the icon and title caches silently. Emitting change signals from
+    // these getters can re-enter the QML binding that requested the data.
     if (m_icon.isEmpty()) {
-        updateIcon();
+        m_icon = X11->getWindowIcon(m_windowID);
     }
 
     return m_icon;
@@ -67,7 +69,7 @@ QString X11Window::icon()
 QString X11Window::title()
 {
     if (m_title.isEmpty()) {
-        updateTitle();
+        m_title = X11->getWindowName(m_windowID);
     }
 
     return m_title;
