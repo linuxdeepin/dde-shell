@@ -9,9 +9,11 @@
 #include "pluginloader.h"
 #include "taskmanager/taskpolicy.h"
 
+#include <QAbstractItemModel>
 #include <QDBusConnection>
 #include <QDBusReply>
 #include <QGuiApplication>
+#include <QQmlEngine>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QTemporaryDir>
@@ -55,6 +57,16 @@ private Q_SLOTS:
         QPointer<QObject> compositor = service->rootObject()->property("compositor").value<QObject *>();
         QVERIFY(compositor);
         QTRY_VERIFY(compositor->property("created").toBool());
+        auto engine = qmlEngine(service->rootObject());
+        QVERIFY(engine);
+        const int typeId = qmlTypeId("org.deepin.ds.dock", 1, 0, "DockCompositor");
+        QPointer<QObject> shared = engine->singletonInstance<QObject *>(typeId);
+        QVERIFY(shared);
+        QCOMPARE(shared->property("backend").value<QObject *>(), service->rootObject());
+        QCOMPARE(shared->property("compositor").value<QObject *>(), compositor.data());
+        QVERIFY(shared->property("pluginManager").value<QObject *>());
+        auto trayModel = shared->property("trayPluginSurfaces").value<QAbstractItemModel *>();
+        QVERIFY(trayModel);
 #ifdef TRAY_PACKAGE
         auto singlePanel = qobject_cast<ds::DContainment *>(root->applet("single"));
         QVERIFY(singlePanel);
@@ -62,7 +74,7 @@ private Q_SLOTS:
         auto trayService = loader->service(tray.pluginId());
         QVERIFY(trayService && trayService->rootObject());
         QCOMPARE(trayService->parentService(), service);
-        QCOMPARE(trayService->rootObject()->property("dockService").value<QObject *>(), service->rootObject());
+        QCOMPARE(trayService->property("trayPluginModel").value<QAbstractItemModel *>(), trayModel);
         QTRY_VERIFY(trayService->property("orderModel").value<QObject *>());
 #endif
         auto bus = QDBusConnection::sessionBus();
@@ -174,9 +186,47 @@ private Q_SLOTS:
             QCOMPARE(loader->service(dock.pluginId()), service);
         }
         QCOMPARE(service->rootObject()->property("compositor").value<QObject *>(), compositor.data());
+        // The engine and its singleton outlive the service and its Wayland objects.
+        QObject surface;
+        QVERIFY(QMetaObject::invokeMethod(shared,
+                                          "registerDockPluginSurface",
+                                          Q_ARG(QVariant, QVariant::fromValue(trayModel)),
+                                          Q_ARG(QVariant, QVariant::fromValue(&surface))));
+        QCOMPARE(trayModel->rowCount(), 1);
+        QVERIFY(shared->setProperty("quickPanelOwner", QVariant::fromValue(&surface)));
+        QVERIFY(shared->setProperty("quickEmbed", QVariant::fromValue(&surface)));
         manager.destroy();
         cleanup.dismiss();
         QVERIFY(!compositor);
+        QVERIFY(shared);
+        QVERIFY(!shared->property("backend").value<QObject *>());
+        QVERIFY(!shared->property("compositor").value<QObject *>());
+        QVERIFY(!shared->property("pluginManager").value<QObject *>());
+        QVERIFY(!shared->property("quickPanelOwner").value<QObject *>());
+        QVERIFY(!shared->property("quickEmbed").value<QObject *>());
+        QCOMPARE(trayModel->rowCount(), 0);
+
+        auto nextRoot = qobject_cast<ds::DContainment *>(ds::DPluginLoader::instance()->rootApplet());
+        QVERIFY(nextRoot);
+        ds::DAppletManager next(nextRoot, {dock});
+        auto nextCleanup = qScopeGuard([&] {
+            next.destroy();
+        });
+        next.start();
+        auto nextLoader = next.loader(dock.pluginId());
+        QVERIFY(nextLoader);
+        auto nextService = nextLoader->service(dock.pluginId());
+        QVERIFY(nextService && nextService->rootObject());
+        QCOMPARE(shared->property("backend").value<QObject *>(), nextService->rootObject());
+        auto nextCompositor = shared->property("compositor").value<QObject *>();
+        QVERIFY(nextCompositor);
+        QTRY_VERIFY(nextCompositor->property("created").toBool());
+        QCOMPARE(shared->property("pluginManager").value<QObject *>(), nextService->rootObject()->property("pluginManager").value<QObject *>());
+#ifdef TRAY_PACKAGE
+        auto nextTray = nextLoader->service(tray.pluginId());
+        QVERIFY(nextTray);
+        QCOMPARE(nextTray->property("trayPluginModel").value<QAbstractItemModel *>(), trayModel);
+#endif
     }
 };
 

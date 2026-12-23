@@ -59,7 +59,7 @@ Item {
             id: tapHandler
             onLongPressed: {
                 if (tapHandler.point.device.type === PointerDevice.TouchScreen) {
-                    Panel.service.rootObject.sendRightClickForSurface()
+                    DockCompositor.sendRightClickForSurface()
                 }
             }
         }

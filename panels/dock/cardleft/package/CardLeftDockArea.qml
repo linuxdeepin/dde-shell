@@ -41,7 +41,7 @@ AppletDockItem {
     // Card surfaces show up in whatever order their plugin processes manage to
     // connect to the compositor, so they are sorted by the order each plugin
     // reports before being displayed.
-    readonly property int sourceCount: Panel.service.rootObject.cardPluginSurfaces.count
+    readonly property int sourceCount: DockCompositor.cardPluginSurfaces.count
 
     visible: shouldVisible
     implicitWidth: adaptiveCardLeftWidth
@@ -84,7 +84,7 @@ AppletDockItem {
     // arrived yet, since it is reported right after the surface is created.
     // The sort is stable, cards sharing an order stay in creation order.
     function desiredSurfaces() {
-        const source = Panel.service.rootObject.cardPluginSurfaces
+        const source = DockCompositor.cardPluginSurfaces
         const cards = []
 
         for (let i = 0; i < source.count; ++i) {
@@ -175,7 +175,7 @@ AppletDockItem {
     }
     Component.onCompleted: syncTimer.restart()
 
-    // Sorted view of Panel.service.rootObject.cardPluginSurfaces, see syncSortedCards().
+    // Sorted view of DockCompositor.cardPluginSurfaces, see syncSortedCards().
     ListModel {
         id: sortedCards
     }
@@ -332,7 +332,7 @@ AppletDockItem {
                         return
                     }
 
-                    Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, plugin, Qt.rect(Math.round(windowPosition.x),
+                    DockCompositor.updateSurfaceGeometry(Panel.rootObject, plugin, Qt.rect(Math.round(windowPosition.x),
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
                                                         Math.round(height)))
@@ -496,7 +496,7 @@ AppletDockItem {
             }
 
             const surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
-            if (!Panel.service.rootObject.findSurfaceFromModel(Panel.service.rootObject.cardPluginSurfaces, surfaceId)) {
+            if (!DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId)) {
                 return
             }
 

@@ -75,7 +75,7 @@ Item {
                     return
                 const embed = shellSurface
                 root.resetPage()
-                Panel.service.rootObject.returnToQuickHome(Panel.rootObject, embed)
+                DockCompositor.returnToQuickHome(Panel.rootObject, embed)
             }
             StackView.onActivating: function () {
                 panelView.contentHeight = Qt.binding(function() { return contentHeight})

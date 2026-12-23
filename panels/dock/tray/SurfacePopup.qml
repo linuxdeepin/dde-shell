@@ -130,7 +130,7 @@ Item {
     }
 
     WaylandOutput {
-        compositor: Panel.service.rootObject.compositor
+        compositor: DockCompositor.compositor
         window: menu.menuWindow
         sizeFollowsWindow: false
     }

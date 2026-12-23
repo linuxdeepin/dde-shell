@@ -1171,25 +1171,25 @@ Window {
     }
 
     WC.WaylandOutput {
-        compositor: Service.rootObject.compositor
+        compositor: DockCompositor.compositor
         window: dock
         sizeFollowsWindow: true
     }
 
     WC.WaylandOutput {
-        compositor: Service.rootObject.compositor
+        compositor: DockCompositor.compositor
         window: Panel.popupWindow
         sizeFollowsWindow: false
     }
 
     WC.WaylandOutput {
-        compositor: Service.rootObject.compositor
+        compositor: DockCompositor.compositor
         window: Panel.toolTipWindow
         sizeFollowsWindow: false
     }
 
     WC.WaylandOutput {
-        compositor: Service.rootObject.compositor
+        compositor: DockCompositor.compositor
         window: Panel.menuWindow
         sizeFollowsWindow: false
     }
@@ -1197,7 +1197,7 @@ Window {
     signal popupCreated(var popup)
     signal popupClosed()
     property bool retiring: false
-    readonly property var pluginManager: Service.rootObject.pluginManager
+    readonly property var pluginManager: DockCompositor.pluginManager
     readonly property size compositorSize: Qt.size(Math.round(dockContainer.width * Panel.devicePixelRatio),
                                                    Math.round(dockContainer.height * Panel.devicePixelRatio))
     Connections {
@@ -1222,14 +1222,14 @@ Window {
             if (popup.panelWindow ? popup.panelWindow !== dock : !Panel.compatibility)
                 return
             if (popup.popupType === Dock.TrayPopupTypeEmbed && popup.panelWindow
-                    && Service.rootObject.quickPanelOwner !== dock) {
+                    && DockCompositor.quickPanelOwner !== dock) {
                 popup.close()
                 return
             }
             dock.popupCreated(popup)
         }
         function onPluginCloseQuickPanelPopup(source) {
-            if (source === dock && Service.rootObject.quickPanelOwner === dock)
+            if (source === dock && DockCompositor.quickPanelOwner === dock)
                 dock.popupClosed()
         }
         function onMoveXEmbedWindowRequested(wid, pluginId, itemKey, dx, dy, anchor, source) {

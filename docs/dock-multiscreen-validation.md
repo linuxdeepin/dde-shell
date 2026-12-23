@@ -19,7 +19,7 @@
 
 本轮入口适配范围为 dde-shell 内置插件和 dde-launchpad。外部项目的入口及此前已有的压测问题不在验收范围内。
 
-- 入口通过 `Panel.rootObject` 读取 `dockItemMaxSize`、`dockItemIconSize` 和窗口尺寸，并监听本面板的弹窗事件。托盘通过 DockService.qml 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
+- 入口通过 `Panel.rootObject` 读取 `dockItemMaxSize`、`dockItemIconSize` 和窗口尺寸，并监听本面板的弹窗事件。托盘通过 DockCompositor.qml 更新协议几何信息。Dock 持有窗口和 WaylandOutput。各面板监听 PluginManager 信号，按来源处理本屏弹窗和 XEmbed 请求。
 - 任务管理器通过 DPanel 读取面板属性并监听 policyChanged 信号，自行处理窗口筛选和排序。平台后端使用面板窗口作为预览锚点。任务项只提交模型索引和偏移。
 - 每屏的 `launcheritem.qml` 独立持有窗口模式和全屏模式的原生窗口。点击只调用本地 `toggleLauncher()`。C++ LauncherService 共享应用模型、D-Bus 和 `activePanelId`。快捷键和 D-Bus 唤起沿用最近的面板 ID，首次或面板移除后由 `Panel.compatibility` 指定的入口响应。注销后忽略旧点击。
 
@@ -74,7 +74,7 @@ AppletItem {
 | 模块 | 共享职责 | 每块屏幕的职责 |
 | --- | --- | --- |
 | Dock | DockService 管理屏幕快照、配置约束、D-Bus 和兼容输出。DockService.qml 持有 WaylandCompositor、PluginManager、缩放。属性接口沿用 org.deepin.dde.Dock1 | DockPanel 和 main.qml 维护本屏窗口、保留区、布局、缩放、拖动、菜单和显隐 |
-| 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockService.qml 保留共享索引和弹窗归属 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
+| 托盘 | TrayService.qml 将 Surface 列表接入共享排序模型。DockCompositor.qml 单例维护共享索引和弹窗归属，DockService.qml 在合成器就绪时绑定后端，销毁时解绑并清空共享状态 | WaylandOutput、TrayLayout、拖动预览和收纳弹窗跟随对应窗口 |
 | 多任务和显示桌面 | 共享系统动作、KWin 特效配置和合成能力监听 | 本屏入口接收事件，调用一次系统动作 |
 | 启动器 | C++ LauncherService 接入应用模型和 D-Bus，记录面板 ID | launcheritem.qml 管理本屏窗口和唤起逻辑，LayerShell 根据锚边和边距定位。焦点、快捷键和收起清理由本屏窗口的可见性控制 |
 

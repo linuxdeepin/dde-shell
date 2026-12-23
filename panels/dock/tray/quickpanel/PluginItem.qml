@@ -63,17 +63,17 @@ Control {
 
         function updateSurfaceSize()
         {
-            if (Panel.service.rootObject.quickPanelOwner !== Panel.rootObject || !shellSurface || !(shellSurface.updatePluginGeometry))
+            if (DockCompositor.quickPanelOwner !== Panel.rootObject || !shellSurface || !(shellSurface.updatePluginGeometry))
                 return
-            Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(0, 0, surfaceLayer.width, surfaceLayer.height))
+            DockCompositor.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(0, 0, surfaceLayer.width, surfaceLayer.height))
         }
         function updateSurfacePosition()
         {
-            if (Panel.service.rootObject.quickPanelOwner !== Panel.rootObject || !shellSurface || !(shellSurface.updatePluginGeometry))
+            if (DockCompositor.quickPanelOwner !== Panel.rootObject || !shellSurface || !(shellSurface.updatePluginGeometry))
                 return
 
             var pos = surfaceLayer.mapToItem(null, 0, 0)
-            Panel.service.rootObject.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(pos.x, pos.y, surfaceLayer.width, surfaceLayer.height))
+            DockCompositor.updateSurfaceGeometry(Panel.rootObject, shellSurface, Qt.rect(pos.x, pos.y, surfaceLayer.width, surfaceLayer.height))
         }
     }
 

@@ -129,7 +129,7 @@ file(
     xdgactivationmanager.cpp
 )
 
-set_source_files_properties(MenuHelper.qml PROPERTIES
+set_source_files_properties(DockCompositor.qml MenuHelper.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -143,7 +143,7 @@ qt_add_qml_module(dock-plugin
     VERSION "1.0"
     SHARED
     SOURCES ${plugin_sources}
-    QML_FILES OverflowContainer.qml MenuHelper.qml DockPalette.qml
+    QML_FILES DockCompositor.qml OverflowContainer.qml MenuHelper.qml DockPalette.qml
     ShellSurfaceItemProxy.qml
     AppletItemButton.qml
     AppletItemBackground.qml

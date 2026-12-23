@@ -17,7 +17,7 @@ Item {
     property alias transientParent: menuWindow.transientParent
 
     WaylandOutput {
-        compositor: Panel.service.rootObject.compositor
+        compositor: DockCompositor.compositor
         sizeFollowsWindow: false
         window: PanelMenuWindow {
             id: menuWindow
