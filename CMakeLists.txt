@@ -57,6 +57,17 @@ find_package(Qt${QT_VERSION_MAJOR} ${REQUIRED_QT_VERSION} REQUIRED COMPONENTS Co
 if(Qt${QT_VERSION_MAJOR}_VERSION VERSION_GREATER_EQUAL 6.10)
   find_package(Qt${QT_VERSION_MAJOR} COMPONENTS WaylandClientPrivate WaylandCompositorPrivate QuickTemplates2Private REQUIRED)
 endif()
+# Fedora's FindOpenGL/FindX11 put /usr/include into imported targets.
+foreach(_dde_target OpenGL::OpenGL OpenGL::GL OpenGL::GLX OpenGL::GLES2 OpenGL::GLES3 OpenGL::EGL OpenGL::GLU X11::X11)
+    if(TARGET ${_dde_target})
+        get_target_property(_dde_incs ${_dde_target} INTERFACE_INCLUDE_DIRECTORIES)
+        if(_dde_incs)
+            list(REMOVE_ITEM _dde_incs "/usr/include")
+            set_target_properties(${_dde_target} PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_dde_incs}")
+        endif()
+    endif()
+endforeach()
+
 find_package(Dtk${DTK_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui)
 find_package(ICU 74.2 REQUIRED COMPONENTS uc i18n io)
 find_package(WaylandProtocols REQUIRED)
