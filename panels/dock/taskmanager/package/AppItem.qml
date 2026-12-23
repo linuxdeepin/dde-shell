@@ -125,8 +125,8 @@ Item {
 
     Control {
         id: appItem
-        width: root.useColumnLayout ? parent.width : hoverBackground.width
-        height: root.useColumnLayout ? hoverBackground.height : parent.height
+        width: hoverBackground.width
+        height: hoverBackground.height
         anchors.centerIn: parent
         implicitWidth: root.titleActive ? (root.iconSize + hoverBackground.horizontalSpacing + titleLoader.width) : iconContainer.width
         visible: !root.Drag.active // When in dragging, hide app item
