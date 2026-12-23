@@ -111,6 +111,7 @@ PanelPopup {
             }
 
             Text {
+                id: folderNameText
                 anchors.top: parent.top
                 anchors.topMargin: 12
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -123,6 +124,24 @@ PanelPopup {
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
                 font: D.DTK.fontManager.t6
+
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered && folderNameText.truncated) {
+                            folderNameToolTip.text = root.folderName
+                            var point = folderNameText.mapToItem(null, folderNameText.width / 2, folderNameText.height / 2)
+                            folderNameToolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, folderNameToolTip.width, folderNameToolTip.height)
+                            folderNameToolTip.open()
+                        } else {
+                            folderNameToolTip.close()
+                        }
+                    }
+                }
+            }
+            PanelToolTip {
+                id: folderNameToolTip
+                toolTipX: DockPanelPositioner.x
+                toolTipY: DockPanelPositioner.y
             }
             Flickable {
                 Accessible.id: "FolderPopup_Flickable"
