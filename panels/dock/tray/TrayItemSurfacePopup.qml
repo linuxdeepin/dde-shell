@@ -153,6 +153,30 @@ Item {
         }
     }
 
+    // PluginPopup.aboutToDestroy is the authoritative teardown signal for a
+    // plugin popup.  ShellSurfaceItemProxy.onSurfaceDestroyed is not emitted
+    // for this path, so the hosts would otherwise stay visible with no content.
+    Connections {
+        target: popup.shellSurface
+        function onAboutToDestroy() {
+            popup.close()
+        }
+    }
+
+    Connections {
+        target: popupMenu.shellSurface
+        function onAboutToDestroy() {
+            popupMenu.close()
+        }
+    }
+
+    Connections {
+        target: toolTip.shellSurface
+        function onAboutToDestroy() {
+            toolTip.close()
+        }
+    }
+
     Connections {
         target: DockCompositor
         function onPopupCreated(popupSurface) {
