@@ -19,6 +19,7 @@ PopupWindow {
     property int requestedHeight: 10
     property bool enableDWindow: true
     property bool geometryUpdatePending: false
+    property bool geometryUpdateQueued: false
     signal requestUpdateGeometry()
     signal updateGeometryFinished()
 
@@ -137,14 +138,25 @@ PopupWindow {
     onYOffsetChanged: requestUpdateGeometry()
 
     onRequestUpdateGeometry: {
-        if (!updateGeometryer || geometryUpdatePending)
+        if (!updateGeometryer)
             return
+        if (geometryUpdatePending) {
+            geometryUpdateQueued = true
+            return
+        }
 
         geometryUpdatePending = true
         Qt.callLater(function () {
             geometryUpdatePending = false
-            updateGeometryer()
-            updateGeometryFinished()
+            try {
+                updateGeometryer()
+            } finally {
+                updateGeometryFinished()
+            }
+            if (geometryUpdateQueued) {
+                geometryUpdateQueued = false
+                requestUpdateGeometry()
+            }
         })
     }
 

@@ -53,7 +53,8 @@ QList<QWindow *> Utility::allChildrenWindows(QWindow *target)
         auto window = allWindows.takeFirst();
         while (window) {
             if (window->transientParent() == target) {
-                ret << window;
+                if (!ret.contains(window))
+                    ret << window;
                 break;
             }
             window = window->transientParent();

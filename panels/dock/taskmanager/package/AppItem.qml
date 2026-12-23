@@ -629,6 +629,8 @@ Item {
         }
         contextMenuLoader.trashEmpty = TaskManager.isTrashEmpty()
         contextMenuLoader.active = true
+        if (!contextMenuLoader.item)
+            return
         // The menu lives inside this ListView delegate, so its QObject parent
         // chain does not reach the dock window.  Use the anchor to give the
         // native menu a valid transient parent and cursor position.

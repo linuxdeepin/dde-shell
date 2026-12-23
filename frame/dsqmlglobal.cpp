@@ -14,6 +14,7 @@
 #include <QWindow>
 #include <QGuiApplication>
 #include <QTimer>
+#include <QPointer>
 #include <QQmlEngine>
 
 #ifdef BUILD_WITH_X11
@@ -67,9 +68,12 @@ QList<QWindow *> DQmlGlobal::allChildrenWindows(QWindow *target)
 
 void DQmlGlobal::closeChildrenWindows(QWindow *target)
 {
-    for (const auto item : Utility::instance()->allChildrenWindows(target))
-        if (item && item->isVisible())
-            item->close();
+    const auto children = Utility::instance()->allChildrenWindows(target);
+    for (const auto &item : children) {
+        QPointer<QWindow> guard(item);
+        if (guard && guard->isVisible())
+            guard->close();
+    }
 }
 
 bool DQmlGlobal::grabKeyboard(QWindow *target, bool grab)

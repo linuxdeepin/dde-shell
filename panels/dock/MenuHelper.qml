@@ -18,6 +18,8 @@ Item {
         }
     }
     function openMenu(menu: Menu, targetItem) {
+        if (!menu)
+            return
         if (activeMenu) {
             activeMenu.close()
         }
@@ -31,7 +33,8 @@ Item {
             menu.open()
     }
     function closeMenu(menu: Menu) {
-        menu.close()
+        if (menu)
+            menu.close()
     }
     function closeCurrent() {
         if (activeMenu) {
