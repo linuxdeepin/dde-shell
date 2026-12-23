@@ -9,9 +9,11 @@
 
 ## 宿主和共享库的边界
 
-`shell/main.cpp` 根据启动参数选择根插件，连接配置变更、创建根容器并启动 `DAppletManager`。管理器在 shell 内部组合插件树、加载翻译、初始化实例和视图，并在目标变化时调用 `reconcile()` 更新各父容器的实例。libdde-shell 负责加载插件和服务，`loadService()` 可在尚无实例时启动服务，`service()` 只查询已加载的服务。管理器头文件随宿主编译，不对外安装。
+`shell/main.cpp` 根据启动参数选择根插件，连接配置变更并启动 `DAppletManager`。管理器按顶层插件 ID 分组，为每棵插件树创建一个 `DAppletLoader`。所有树先准备入口实例，再逐树加载和初始化。libdde-shell 中的 `DPluginLoader` 负责发现插件和解析工厂。管理器和树加载器随宿主编译，不对外安装。
 
-实际桌面还应传入所需的同级服务插件，例如启动器使用的 dde-apps。宿主退出时调用 `loader->destroy()`。每个父容器独立核对同一插件的完整目标快照。发现重复目标时保留现有视图。下线时先通知实例、递归移除子实例、移出模型，再依次延迟销毁视图和实例，保证 QML 销毁回调期间上下文仍有效。
+`DockService` 通过 `setTargets()` 发布完整屏幕快照。树加载器收到 `targetsChanged()` 后，按实例 ID 更新各父容器。相同 ID 的屏幕绑定变化通过 `appletDataChanged()` 通知已有面板。空快照移除全部实例，树加载器仍持有服务。`DAppletBridge::service()` 从存活实例查询共享服务，没有实例时返回空指针。
+
+实际桌面还应传入所需的同级服务插件，例如启动器使用的 dde-apps。宿主退出时调用 `DAppletManager::destroy()`，先释放各树的实例，再由树加载器按先子后父的顺序释放服务。
 
 ### 插件如何使用 Panel
 

@@ -159,9 +159,6 @@ int main(int argc, char *argv[])
     }
 
     auto loader = DPluginLoader::instance();
-    AppletConfigManager config;
-    QObject::connect(&config, &AppletConfigManager::appletEnabledChanged, loader, &DPluginLoader::setEnabled);
-    config.ensureAppletConfigs();
     shell.disableQmlCache();
     shell.setFlickableWheelDeceleration(6000);
 
@@ -171,17 +168,15 @@ int main(int argc, char *argv[])
     if (parser.isSet(sceneviewOption))
         root->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
 
-    DAppletManager manager(root);
-    QList<DAppletData> declarations;
+    QList<DAppletData> appletConfigs;
     for (const auto &id : pluginIds)
-        declarations.append(DAppletData(id));
-    QMetaObject::invokeMethod(
-        &manager,
-        [&manager, declarations] {
-            manager.compose(declarations);
-        },
-        Qt::QueuedConnection);
-    QObject::connect(&a, &QCoreApplication::aboutToQuit, loader, &DPluginLoader::destroy);
+        appletConfigs.append(DAppletData(id));
+    DAppletManager manager(root, appletConfigs);
+    AppletConfigManager config;
+    QObject::connect(&config, &AppletConfigManager::appletEnabledChanged, &manager, &DAppletManager::setEnabled);
+    config.ensureAppletConfigs();
+    QMetaObject::invokeMethod(&manager, &DAppletManager::start, Qt::QueuedConnection);
+    QObject::connect(&a, &QCoreApplication::aboutToQuit, &manager, &DAppletManager::destroy);
 
     return a.exec();
 }

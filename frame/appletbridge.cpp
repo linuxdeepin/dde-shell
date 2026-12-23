@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -102,8 +102,12 @@ DAppletProxy *DAppletBridge::applet() const
 
 DAppletService *DAppletBridge::service() const
 {
-    auto loader = DPluginLoader::instance();
-    return loader->isEnabled(pluginId()) ? loader->service(pluginId()) : nullptr;
+    D_DC(DAppletBridge);
+    for (auto applet : d->applets()) {
+        if (auto service = applet->service())
+            return service;
+    }
+    return nullptr;
 }
 
 DS_END_NAMESPACE

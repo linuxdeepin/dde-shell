@@ -153,13 +153,13 @@ void DockService::refresh()
         next.append(ds::DAppletData(QVariantMap{{"Id", id}, {"PluginId", pluginId()},
                                                 {"OutputId", it.key()}, {"Primary", it.value() == primary}}));
     }
-    const bool changed = !std::equal(next.cbegin(), next.cend(), m_targets.cbegin(), m_targets.cend(),
-                                     [](const auto &a, const auto &b) { return a.toMap() == b.toMap(); });
+    const auto current = targets();
+    const bool changed = !std::equal(next.cbegin(), next.cend(), current.cbegin(), current.cend(), [](const auto &a, const auto &b) {
+        return a.toMap() == b.toMap();
+    });
     if (!changed && !bindingsChanged)
         return;
-    m_targets = next;
-    if (changed)
-        Q_EMIT targetsChanged();
+    setTargets(next);
     Q_EMIT outputsChanged();
     Q_EMIT outputScaleChanged();
 }
@@ -168,7 +168,7 @@ qreal DockService::outputScale() const
 {
     // Shared buffers must stay sharp on the highest-density active output.
     qreal scale = 1;
-    for (const auto &target : m_targets) {
+    for (const auto &target : targets()) {
         if (auto screen = screenFor(target.value("OutputId").toString()))
             scale = qMax(scale, screen->devicePixelRatio());
     }

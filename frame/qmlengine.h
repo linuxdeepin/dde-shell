@@ -38,10 +38,6 @@ public:
 Q_SIGNALS:
     void finished();
     void createFinished();
-
-private:
-    friend class DPluginLoader;
-    static QObject *createObject(const QUrl &url, const QVariantMap &initialProperties, QQmlContext *context);
 };
 
 DS_END_NAMESPACE

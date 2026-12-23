@@ -11,7 +11,12 @@ DS_BEGIN_NAMESPACE
 
 class DAppletServicePrivate;
 
-// One service per plugin, independent of the number of parent containments.
+/**
+ * Shared by all instances of a plugin in one host, even across periods
+ * without applets. The host sets pluginId and parentService before load().
+ * ServiceUrl is instantiated after init(). destroy() runs after the QML
+ * root is gone, including on failure to load or initialize the service.
+ */
 class DS_SHARE DAppletService : public QObject, public DTK_CORE_NAMESPACE::DObject
 {
     Q_OBJECT
@@ -25,19 +30,25 @@ public:
     DAppletService *parentService() const;
     QString pluginId() const;
     QObject *rootObject() const;
+    void setRootObject(QObject *root);
     virtual bool load();
     virtual bool init();
     virtual void destroy();
-    virtual QList<DAppletData> targets() const;
+
+    // An empty list removes all instances. Multiple targets need distinct IDs.
+    QList<DAppletData> targets() const;
+    void setTargets(const QList<DAppletData> &targets);
 
 Q_SIGNALS:
     void rootObjectChanged();
     void targetsChanged();
 
 private:
+    friend class DAppletLoader;
     friend class DPluginLoader;
+    bool createRootObject(const QUrl &url);
     void setPluginId(const QString &id);
-    void setRootObject(QObject *root);
+    void setParentService(DAppletService *parentService);
 };
 
 DS_END_NAMESPACE

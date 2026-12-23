@@ -35,11 +35,13 @@ public:
     explicit DockService(QObject *parent = nullptr);
     bool init() override;
     void destroy() override;
-    QList<ds::DAppletData> targets() const override { return m_targets; }
 
     QScreen *screenFor(const QString &id) const { return m_outputs.value(id); }
     qreal outputScale() const;
-    bool multiple() const { return m_targets.size() > 1; }
+    bool multiple() const
+    {
+        return targets().size() > 1;
+    }
     void follow(QScreen *screen);
     Q_INVOKABLE void compositorReady();
     DockDBusProxy *dbusProxy() const
@@ -79,7 +81,6 @@ private:
     void notifyPolicy();
     DockSettings *m_settings = DockSettings::instance();
     DockDBusProxy *m_proxy = nullptr;
-    QList<ds::DAppletData> m_targets;
     QMap<QString, QPointer<QScreen>> m_outputs;
     QPointer<QScreen> m_single;
     QVariantMap m_policy;

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 - 2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -6,26 +6,25 @@
 
 #include "appletdata.h"
 
-#include <DObject>
-#include <QObject>
+#include <QMap>
 
 DS_BEGIN_NAMESPACE
 
-class DApplet;
+class DAppletLoader;
 class DContainment;
-class DAppletManagerPrivate;
-class DAppletManager : public QObject, public DTK_CORE_NAMESPACE::DObject
+
+class DAppletManager : public QObject
 {
     Q_OBJECT
-    D_DECLARE_PRIVATE(DAppletManager)
 public:
-    explicit DAppletManager(DContainment *root, QObject *parent = nullptr);
-    ~DAppletManager() override;
+    DAppletManager(DContainment *rootContainment, const QList<DAppletData> &appletConfigs);
+    DAppletLoader *loader(const QString &pluginId) const;
+    void start();
+    void destroy();
+    void setEnabled(const QString &pluginId, bool enabled);
 
-    static QList<DApplet *> reconcile(DContainment *parent, const DAppletData &declaration);
-
-    // Compose the requested root plugins, then track their changing targets.
-    void compose(const QList<DAppletData> &declarations);
+private:
+    QMap<QString, DAppletLoader *> m_loaders;
 };
 
 DS_END_NAMESPACE

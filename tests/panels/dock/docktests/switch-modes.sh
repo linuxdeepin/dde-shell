@@ -12,7 +12,7 @@ work=$(mktemp -d)
 export HOME=$work XDG_RUNTIME_DIR=$work XDG_CONFIG_HOME=$work/config XDG_DATA_HOME=$work/data XDG_CACHE_HOME=$work/cache
 export DSG_DCONFIG_BACKEND_TYPE=FileBackend
 export QT_QUICK_BACKEND=software QT_QPA_PLATFORM="offscreen:configfile=$work/screens.json"
-export QT_LOGGING_RULES='org.deepin.dde.shell.debug=true'
+export QT_LOGGING_RULES='org.deepin.dde.shell.debug=true;org.deepin.dde.shell.dock.debug=true'
 cat >"$work/screens.json" <<'JSON'
 {"screens":[{"name":"A","x":0,"y":0,"width":1920,"height":1080},
             {"name":"B","x":1920,"y":0,"width":1280,"height":720}]}
@@ -47,10 +47,10 @@ done
 # A retired tray used to emit orientationChanged after 1500 ms.
 sleep 2
 kill -0 "$pid"
-created=$(grep -c 'Loading applet by factory "org.deepin.ds.dock"' "$work/shell.log")
+created=$(grep -c 'Loaded Dock panel:' "$work/shell.log")
 removed=$(grep -c 'Destroyed applet: "org.deepin.ds.dock"' "$work/shell.log")
 echo "Dock panels created $created, retired $removed"
 [[ $created -ge 61 && $((created - removed)) == 1 ]]
-if grep -E 'TypeError|ReferenceError|Failed to initialize applet|Unable to assign|singleShot callback error|Binding loop|Loading url failed|Create root failed' "$work/shell.log"; then
+if grep -E 'TypeError|ReferenceError|Plugin (load|init) failed|Service (load|init|root creation) failed|Unable to assign|singleShot callback error|Binding loop|Loading url failed|Create root failed' "$work/shell.log"; then
     exit 1
 fi

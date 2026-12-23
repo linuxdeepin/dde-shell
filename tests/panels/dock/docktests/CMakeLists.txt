@@ -83,6 +83,7 @@ target_link_libraries(hoverpreviewproxymodel_tests PRIVATE
     GTest::Main
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Gui
+    Qt${QT_VERSION_MAJOR}::Quick
     Qt${QT_VERSION_MAJOR}::Test
     Dtk${DTK_VERSION_MAJOR}::Core
 )
@@ -238,9 +239,11 @@ add_custom_target(dock_coverage
 # Keep the Dock service and DConfig writes out of the developer's session.
 find_program(DBUS_RUN_SESSION dbus-run-session)
 if(DBUS_RUN_SESSION AND TARGET dockpanel)
-    add_executable(dockservice_tests dockservicetests.cpp)
-    target_include_directories(dockservice_tests PRIVATE ${CMAKE_SOURCE_DIR}/panels/dock)
-    target_link_libraries(dockservice_tests PRIVATE dockpanel shell-appletmanager Qt6::Test Qt6::DBus)
+    add_executable(dockservice_tests dockservicetests.cpp
+        ${CMAKE_SOURCE_DIR}/shell/appletmanager.cpp
+        ${CMAKE_SOURCE_DIR}/shell/appletloader.cpp)
+    target_include_directories(dockservice_tests PRIVATE ${CMAKE_SOURCE_DIR}/panels/dock ${CMAKE_SOURCE_DIR}/shell)
+    target_link_libraries(dockservice_tests PRIVATE dockpanel dde-shell-frame Qt6::Test Qt6::DBus)
     add_dependencies(dockservice_tests dockpanel)
     if(TARGET trayitem AND TARGET dock-tray)
         add_dependencies(dockservice_tests trayitem dock-tray)

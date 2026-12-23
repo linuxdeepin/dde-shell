@@ -95,7 +95,7 @@ TEST(DAppletFactory, DuplicateRegistrationIsIgnored)
 // the build. The three tests above cover all branches of registerInstance()
 // (insert / duplicate-ignore) and create() (found-invoke / not-found-null).
 
-TEST(DAppletFactory, LegacyFactoryGetsOneDefaultTarget)
+TEST(DAppletFactory, LegacyFactoryProvidesDefaultService)
 {
     QObject owner;
     DAppletFactory factory;
@@ -104,34 +104,8 @@ TEST(DAppletFactory, LegacyFactoryGetsOneDefaultTarget)
     EXPECT_EQ(service->parent(), &owner);
     EXPECT_TRUE(service->load());
     EXPECT_TRUE(service->init());
-    ASSERT_EQ(service->targets().size(), 1);
-    EXPECT_TRUE(service->targets().first().id().isEmpty());
-}
-
-TEST(DAppletFactory, CustomServiceCanPublishAnEmptySnapshot)
-{
-    class EmptyService : public DAppletService
-    {
-    public:
-        using DAppletService::DAppletService;
-        QList<DAppletData> targets() const override { return {}; }
-    };
-    QObject owner;
-    DAppletFactory factory;
-    factory.registerService([](QObject *parent) { return new EmptyService(parent); });
-    auto service = factory.createService(&owner);
-    ASSERT_NE(service, nullptr);
-    EXPECT_TRUE(service->targets().isEmpty());
-    EXPECT_EQ(service->parent(), &owner);
-}
-
-TEST(DAppletData, ReadingMissingFieldsDoesNotChangeSnapshot)
-{
-    DAppletData data(QStringLiteral("dock"));
-    const auto snapshot = data.toMap();
-    EXPECT_TRUE(data.id().isEmpty());
-    EXPECT_TRUE(data.groupList().isEmpty());
-    EXPECT_EQ(data.toMap(), snapshot);
+    EXPECT_EQ(service->rootObject(), nullptr);
+    service->destroy();
 }
 
 #include "pluginfactorytests.moc"

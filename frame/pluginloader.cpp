@@ -3,13 +3,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pluginloader.h"
-#include "qmlengine.h"
 
 #include "applet.h"
 #include "containment.h"
-#include "pluginmetadata.h"
-#include "pluginfactory.h"
 #include "panel.h"
+#include "pluginfactory.h"
+#include "pluginmetadata.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -17,12 +16,10 @@
 #include <QFuture>
 #include <QLoggingCategory>
 #include <QPluginLoader>
-#include <QPointer>
-#include <QQmlContext>
-#include <QQmlEngine>
-#include <QScopeGuard>
+#include <QSet>
 #include <QStandardPaths>
 #include <QThread>
+#include <QUuid>
 #include <QtConcurrent>
 #include <dobject_p.h>
 
@@ -59,18 +56,15 @@ public:
         }
         q->setPluginDirs(dirs);
 
-        if (m_loadMetaDatas.isRunning()) {
-            m_loadMetaDatas.cancel();
-            m_loadMetaDatas.waitForFinished();
-        }
-
-        m_plugins.clear();
-        m_loadMetaDatas = QtConcurrent::run(std::bind(&DPluginLoaderPrivate::initPlugins, this));
+        // The scan can outlive this loader, including during X11 shutdown.
+        m_plugins = QtConcurrent::run(scanPlugins, m_pluginDirs, m_disabledPlugins);
     }
 
-    void initPlugins()
+    using PluginMap = QMap<QString, DPluginMetaData>;
+    static PluginMap scanPlugins(const QStringList &pluginDirs, const QStringList &disabledPlugins)
     {
-        for (const auto &item : m_pluginDirs) {
+        PluginMap plugins;
+        for (const auto &item : pluginDirs) {
             const QDirIterator::IteratorFlags flags = QDirIterator::Subdirectories | QDirIterator::FollowSymlinks;
             const QStringList nameFilters = {MetaDataFileName};
 
@@ -90,17 +84,18 @@ public:
                 if (!info.isValid())
                     continue;
 
-                if (m_disabledPlugins.contains(info.pluginId())) {
+                if (disabledPlugins.contains(info.pluginId())) {
                     qCDebug(dsLog()) << "Don't load disabled applet." << info.pluginId();
                     continue;
                 }
 
-                if (m_plugins.contains(info.pluginId()))
+                if (plugins.contains(info.pluginId()))
                     continue;
 
-                m_plugins[info.pluginId()] = info;
+                plugins[info.pluginId()] = info;
             }
         }
+        return plugins;
     }
 
     QStringList builtinPackagePaths()
@@ -141,60 +136,53 @@ public:
         return result;
     }
 
-    bool existPlugin(const DPluginMetaData &data) const
+    static QString pluginPath(const QString &pluginId, const QStringList &dirs)
     {
-        const QString fileName = data.pluginId();
-        D_QC(DPluginLoader);
-        for (const auto &item : q->pluginDirs()) {
+        const QString fileName = pluginId + PluginSuffix;
+        for (const auto &item : dirs) {
             const QDir dir(item);
-            if (dir.exists(fileName + PluginSuffix))
-                return true;
+            if (dir.exists(fileName))
+                return dir.absoluteFilePath(fileName);
         }
-        return false;
+        return {};
     }
 
-    DAppletFactory *appletFactory(const DPluginMetaData &data)
+    // A successful lookup with no factory denotes a QML-only plugin.
+    bool resolveFactory(const QString &pluginId, DAppletFactory *&factory)
     {
-        if (!existPlugin(data))
-            return nullptr;
+        Q_ASSERT(QThread::currentThread() == QCoreApplication::instance()->thread());
+        factory = m_factories.value(pluginId);
+        if (factory)
+            return true;
 
-        DAppletFactory *factory = nullptr;
-        const QString fileName = data.pluginId();
-        QPluginLoader loader(fileName);
-        loader.load();
-        if (!loader.isLoaded()) {
-            qCWarning(dsLog) << "Load the plugin failed." << loader.errorString();
-            return factory;
+        D_Q(DPluginLoader);
+        const auto path = pluginPath(pluginId, q->pluginDirs());
+        if (path.isEmpty())
+            return true;
+
+        QPluginLoader loader(path);
+        if (!loader.load()) {
+            qCWarning(dsLog) << "Failed to load plugin" << path << loader.errorString();
+            return false;
         }
-
-        const auto &meta = loader.metaData();
-
-        do {
-            const auto iid = meta["IID"].toString();
-            if (iid.isEmpty())
-                break;
-
-            if (iid != QString(qobject_interface_iid<DAppletFactory *>()))
-                break;
-
-            if (!loader.instance()) {
-                qWarning(dsLog) << "Load the plugin failed." << loader.errorString();
-                break;
-            }
-            factory = qobject_cast<DAppletFactory *>(loader.instance());
-            if (!factory) {
-                qWarning(dsLog) << "The plugin isn't a DAppletFactory." << fileName;
-                break;
-            }
-        } while (false);
-
-        return factory;
+        if (loader.metaData().value("IID").toString() != DAppletFactory_iid) {
+            qCWarning(dsLog) << "Unexpected plugin IID" << path;
+            return false;
+        }
+        factory = qobject_cast<DAppletFactory *>(loader.instance());
+        if (!factory) {
+            qCWarning(dsLog) << "Invalid applet factory" << path << loader.errorString();
+            return false;
+        }
+        m_factories.insert(pluginId, factory);
+        return true;
     }
 
     DPluginMetaData pluginMetaData(const QString &pluginId) const
     {
-        const auto it = m_plugins.constFind(pluginId);
-        if (it == m_plugins.constEnd()) {
+        const auto plugins = m_plugins.result();
+        const auto it = plugins.constFind(pluginId);
+        if (it == plugins.constEnd()) {
             if (DPluginMetaData::isRootPlugin(pluginId))
                 return DPluginMetaData::rootPluginMetaData();
             return DPluginMetaData();
@@ -211,23 +199,11 @@ public:
 
         return QString();
     }
-    void ensureCompleted() const
-    {
-        if (m_loadMetaDatas.isRunning()) {
-            const_cast<DPluginLoaderPrivate *>(this)->m_loadMetaDatas.waitForFinished();
-        }
-    }
 
-    QHash<QString, DAppletFactory *> factories;
-    QHash<QString, DAppletService *> services;
-    QList<QString> serviceOrder;
-    QSet<QString> preparing;
-    QSet<QString> disabled;
-    bool shuttingDown = false;
+    QHash<QString, DAppletFactory *> m_factories;
     QStringList m_pluginDirs;
-    QMap<QString, DPluginMetaData> m_plugins;
     QStringList m_disabledPlugins;
-    QFuture<void> m_loadMetaDatas;
+    QFuture<PluginMap> m_plugins;
     std::unique_ptr<DApplet> m_rootApplet;
 
     D_DECLARE_PUBLIC(DPluginLoader)
@@ -243,8 +219,8 @@ DPluginLoader::DPluginLoader()
 DPluginLoader::~DPluginLoader()
 {
     D_D(DPluginLoader);
-    d->ensureCompleted();
-    destroy();
+    // XIO can bypass aboutToQuit. Never tear down live QML during static destruction.
+    d->m_rootApplet.release();
 }
 
 DPluginLoader *DPluginLoader::instance()
@@ -255,14 +231,11 @@ DPluginLoader *DPluginLoader::instance()
 QList<DPluginMetaData> DPluginLoader::plugins() const
 {
     D_DC(DPluginLoader);
-    d->ensureCompleted();
-    return d->m_plugins.values();
+    return d->m_plugins.result().values();
 }
 
 QList<DPluginMetaData> DPluginLoader::rootPlugins() const
 {
-    D_DC(DPluginLoader);
-    d->ensureCompleted();
     QList<DPluginMetaData> rootPlugins;
     for (const auto &item : plugins()) {
         auto parent = parentPlugin(item.pluginId());
@@ -322,131 +295,63 @@ void DPluginLoader::setDisabledApplets(const QStringList &pluginIds)
     d->init();
 }
 
-DAppletService *DPluginLoader::service(const QString &pluginId) const
-{
-    D_DC(DPluginLoader);
-    return d->services.value(pluginId);
-}
-
-bool DPluginLoader::isEnabled(const QString &pluginId) const
-{
-    D_DC(DPluginLoader);
-    return !d->shuttingDown && !d->disabled.contains(pluginId);
-}
-
-void DPluginLoader::setEnabled(const QString &pluginId, bool enabled)
+DAppletService *DPluginLoader::createService(const DPluginMetaData &metadata, QObject *parent)
 {
     D_D(DPluginLoader);
-    if (d->shuttingDown || isEnabled(pluginId) == enabled)
-        return;
-    if (enabled)
-        d->disabled.remove(pluginId);
-    else
-        d->disabled.insert(pluginId);
-    Q_EMIT targetsChanged(pluginId);
-}
-
-DAppletService *DPluginLoader::loadService(const QString &pluginId)
-{
-    const auto metadata = plugin(pluginId);
-    return metadata.isValid() ? prepareService(metadata) : nullptr;
-}
-
-DAppletService *DPluginLoader::prepareService(const DPluginMetaData &metaData)
-{
-    D_D(DPluginLoader);
-    const auto id = metaData.pluginId();
-    if (!isEnabled(id) || d->preparing.contains(id))
+    DAppletFactory *factory = nullptr;
+    if (!metadata.isValid() || !d->resolveFactory(metadata.pluginId(), factory))
         return nullptr;
-    if (auto ready = service(id))
-        return ready;
 
-    d->preparing.insert(id);
-    const auto guard = qScopeGuard([&] { d->preparing.remove(id); });
-    QObject *owner = this;
-    const auto parentId = metaData.value("Parent").toString();
-    if (!parentId.isEmpty()) {
-        owner = loadService(parentId);
-        if (!owner)
-            return nullptr;
-    }
-    if (!d->factories.contains(id))
-        d->factories.insert(id, d->appletFactory(metaData));
-    auto factory = d->factories.value(id);
-    std::unique_ptr<DAppletService> candidate(factory ? factory->createService(owner) : new DAppletService(owner));
-    if (!candidate)
-        return nullptr;
-    candidate->setPluginId(id);
-    QQmlEngine::setObjectOwnership(candidate.get(), QQmlEngine::CppOwnership);
-    const auto serviceUrl = metaData.serviceUrl();
-    const bool initialized = candidate->load() && candidate->init();
-    if (initialized && !serviceUrl.isEmpty()) {
-        auto context = new QQmlContext(DQmlEngine().engine(), candidate.get());
-        context->setContextProperty("_ds_service", candidate.get());
-        candidate->setRootObject(DQmlEngine::createObject(QUrl::fromLocalFile(serviceUrl), {}, context));
-    }
-    if (!initialized || (!serviceUrl.isEmpty() && !candidate->rootObject())) {
-        qCWarning(dsLog) << "Failed to initialize applet service" << id;
-        candidate->destroy();
-        return nullptr;
-    }
-    connect(candidate.get(), &DAppletService::targetsChanged, this, [this, id] {
-        if (isEnabled(id))
-            Q_EMIT targetsChanged(id);
-    });
-    d->services.insert(id, candidate.release());
-    d->serviceOrder.append(id);
-    return service(id);
+    auto service = factory ? factory->createService(parent) : new DAppletService(parent);
+    if (service)
+        service->setPluginId(metadata.pluginId());
+    return service;
 }
 
 DApplet *DPluginLoader::loadApplet(const DAppletData &data)
 {
+    return loadApplet(data, nullptr);
+}
+
+DApplet *DPluginLoader::loadApplet(const DAppletData &data, DAppletService *service)
+{
     D_D(DPluginLoader);
-    d->ensureCompleted();
-    const QString pluginId(data.pluginId());
-    DPluginMetaData metaData = d->pluginMetaData(pluginId);
-    if (!metaData.isValid())
+    const auto pluginId = data.pluginId();
+    if (service && service->pluginId() != pluginId)
+        return nullptr;
+
+    const auto metaData = d->pluginMetaData(pluginId);
+    DAppletFactory *factory = nullptr;
+    if (!metaData.isValid() || !d->resolveFactory(pluginId, factory))
         return nullptr;
 
     DApplet *applet = nullptr;
-    if (!prepareService(metaData))
-        return nullptr;
-    if (auto factory = d->factories.value(pluginId)) {
-        qCDebug(dsLog()) << "Loading applet by factory" << pluginId;
+    if (factory) {
         applet = factory->create();
-    }
-    if (!applet) {
-        const auto containmentType = metaData.value("ContainmentType");
-        if (containmentType.isValid()) {
-            const QStringList PanelList {"Panel", "Root"};
-            if (PanelList.contains(containmentType)) {
-                applet = new DPanel();
-            } else {
-                applet = new DContainment();
-            }
-        }
+        if (!applet)
+            return nullptr;
+    } else {
+        const auto type = metaData.value("ContainmentType");
+        if (!type.isValid())
+            applet = new DApplet();
+        else if (type == "Panel" || type == "Root")
+            applet = new DPanel();
+        else
+            applet = new DContainment();
     }
 
-    if (!applet) {
-        applet = new DApplet();
-    }
-    if (applet) {
-        applet->setMetaData(metaData);
-        applet->setService(service(pluginId));
-        DAppletData dt(data.toMap());
-        if (dt.id().isEmpty()) {
-            dt.setId(QUuid::createUuid().toString());
-        }
-        applet->setAppletData(dt);
-    }
+    applet->setMetaData(metaData);
+    applet->setService(service);
+    DAppletData dt(data);
+    if (dt.id().isEmpty())
+        dt.setId(QUuid::createUuid().toString());
+    applet->setAppletData(dt);
     return applet;
 }
 
 DApplet *DPluginLoader::rootApplet() const
 {
     D_DC(DPluginLoader);
-    if (d->shuttingDown)
-        return nullptr;
     if (!d->m_rootApplet) {
         const auto data = DAppletData::fromPluginMetaData(DPluginMetaData::rootPluginMetaData());
         const_cast<DPluginLoaderPrivate *>(d)->m_rootApplet.reset(const_cast<DPluginLoader *>(this)->loadApplet(data));
@@ -458,7 +363,6 @@ DApplet *DPluginLoader::rootApplet() const
 QList<DPluginMetaData> DPluginLoader::childrenPlugin(const QString &pluginId) const
 {
     D_DC(DPluginLoader);
-    d->ensureCompleted();
     DPluginMetaData metaData = d->pluginMetaData(pluginId);
     if (!metaData.isValid())
         return {};
@@ -468,7 +372,8 @@ QList<DPluginMetaData> DPluginLoader::childrenPlugin(const QString &pluginId) co
 
     const DPluginMetaData target(metaData);
     QList<DPluginMetaData> result;
-    for (const auto &md : d->m_plugins) {
+    const auto plugins = d->m_plugins.result();
+    for (const auto &md : plugins) {
         const QString parentId(md.value("Parent").toString());
         if (parentId == target.pluginId()) {
             result << md;
@@ -480,7 +385,6 @@ QList<DPluginMetaData> DPluginLoader::childrenPlugin(const QString &pluginId) co
 DPluginMetaData DPluginLoader::parentPlugin(const QString &pluginId) const
 {
     D_DC(DPluginLoader);
-    d->ensureCompleted();
     DPluginMetaData metaData = d->pluginMetaData(pluginId);
     if (!metaData.isValid())
         return DPluginMetaData();
@@ -492,25 +396,13 @@ DPluginMetaData DPluginLoader::parentPlugin(const QString &pluginId) const
 DPluginMetaData DPluginLoader::plugin(const QString &pluginId) const
 {
     D_DC(DPluginLoader);
-    d->ensureCompleted();
     return d->pluginMetaData(pluginId);
 }
 
 void DPluginLoader::destroy()
 {
     D_D(DPluginLoader);
-    if (d->shuttingDown)
-        return;
-    d->shuttingDown = true;
     d->m_rootApplet.reset();
-    while (!d->serviceOrder.isEmpty()) {
-        const auto id = d->serviceOrder.takeLast();
-        auto service = d->services.take(id);
-        service->setRootObject(nullptr);
-        service->destroy();
-        delete service;
-    }
-    d->factories.clear();
 }
 
 DS_END_NAMESPACE

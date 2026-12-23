@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "appletloader.h"
 #include "appletmanager.h"
 #include "containment.h"
 #include "panel.h"
@@ -30,12 +31,24 @@ private Q_SLOTS:
     void scopeChanges()
     {
         QCOMPARE(qGuiApp->screens().size(), 3);
-        auto loader = ds::DPluginLoader::instance();
-        auto root = qobject_cast<ds::DContainment *>(loader->rootApplet());
+        auto root = qobject_cast<ds::DContainment *>(ds::DPluginLoader::instance()->rootApplet());
         QVERIFY(root);
-        const ds::DAppletData dock(QStringLiteral("org.deepin.ds.dock"));
-        auto cleanup = qScopeGuard([&] { loader->destroy(); });
-        QCOMPARE(ds::DAppletManager::reconcile(root, dock).size(), 1);
+        ds::DAppletData dock(QStringLiteral("org.deepin.ds.dock"));
+        // Do not load other Dock children from the installed desktop.
+#ifdef TRAY_PACKAGE
+        const ds::DAppletData tray(QStringLiteral("org.deepin.ds.dock.tray"));
+        dock.setGroupList({tray});
+#else
+        dock.setGroupList({});
+#endif
+        ds::DAppletManager manager(root, {dock});
+        auto cleanup = qScopeGuard([&] {
+            manager.destroy();
+        });
+        auto loader = manager.loader(dock.pluginId());
+        QVERIFY(loader);
+        manager.start();
+        QCOMPARE(root->applets().size(), 1);
         auto service = loader->service(dock.pluginId());
         QVERIFY(service);
         QVERIFY(service->rootObject());
@@ -43,9 +56,9 @@ private Q_SLOTS:
         QVERIFY(compositor);
         QTRY_VERIFY(compositor->property("created").toBool());
 #ifdef TRAY_PACKAGE
-        const ds::DAppletData tray(QStringLiteral("org.deepin.ds.dock.tray"));
         auto singlePanel = qobject_cast<ds::DContainment *>(root->applet("single"));
-        QCOMPARE(ds::DAppletManager::reconcile(singlePanel, tray).size(), 1);
+        QVERIFY(singlePanel);
+        QCOMPARE(singlePanel->applets().size(), 1);
         auto trayService = loader->service(tray.pluginId());
         QVERIFY(trayService && trayService->rootObject());
         QCOMPARE(trayService->parentService(), service);
@@ -73,12 +86,13 @@ private Q_SLOTS:
         QCOMPARE(policy.value().value("dockDisplayScope").toInt(), 2);
         QVERIFY(policy.value().contains("showInPrimary"));
         QTRY_COMPARE(service->targets().size(), 2);
-        QCOMPARE(ds::DAppletManager::reconcile(root, dock).size(), 2);
-        QCOMPARE(root->applets().size(), 2);
+        QTRY_COMPARE(root->applets().size(), 2);
 #ifdef TRAY_PACKAGE
         for (auto panel : root->applets()) {
-            QCOMPARE(ds::DAppletManager::reconcile(qobject_cast<ds::DContainment *>(panel), tray).size(), 1);
-            QCOMPARE(loader->service(tray.pluginId()), trayService);
+            auto container = qobject_cast<ds::DContainment *>(panel);
+            QVERIFY(container);
+            QCOMPARE(container->applets().size(), 1);
+            QCOMPARE(container->applets().first()->service(), trayService);
         }
 #endif
         QVERIFY(!root->applet("single"));
@@ -87,7 +101,7 @@ private Q_SLOTS:
         QVERIFY(targets[0].value("Primary").toBool() != targets[1].value("Primary").toBool());
         for (const auto &target : targets) {
             auto panel = qobject_cast<ds::DPanel *>(root->applet(target.id()));
-            QVERIFY(panel && panel->load());
+            QVERIFY(panel);
             auto screen = panel->property("dockScreen").value<QScreen *>();
             QVERIFY(screen);
             const bool primary = target.value("Primary").toBool();
@@ -119,34 +133,49 @@ private Q_SLOTS:
         // the old boolean already reads false.
         service->setProperty("showInPrimary", false);
         QTRY_COMPARE(service->targets().size(), 1);
-        QCOMPARE(ds::DAppletManager::reconcile(root, dock).size(), 1);
-        auto single = root->applet("single");
+        QTRY_COMPARE(root->applets().size(), 1);
+        QPointer<ds::DApplet> single = root->applet("single");
         QVERIFY(single);
         QCOMPARE(service->property("dockDisplayScope").toInt(), 1);
         QCOMPARE(service->targets().first().id(), QStringLiteral("single"));
         service->setProperty("showInPrimary", true);
         QTRY_COMPARE(service->property("dockDisplayScope").toInt(), 0);
         QTRY_VERIFY(service->targets().first().value("Primary").toBool());
-        QVERIFY(ds::DAppletManager::reconcile(root, dock).isEmpty());
-        QCOMPARE(root->applet("single"), single);
+        QTRY_VERIFY(single && single->appletData().value("Primary").toBool());
+        QCOMPARE(root->applet("single"), single.data());
+
+        // Moving the single panel changes its target data but keeps its identity.
+        QCoreApplication::sendPostedEvents(service, QEvent::MetaCall);
+        const auto primaryTargets = service->targets();
+        auto secondary = targets[0].value("Primary").toBool() ? targets[1] : targets[0];
+        secondary.setId(single->id());
+        service->setTargets({secondary});
+        QCoreApplication::sendPostedEvents(loader, QEvent::MetaCall);
+        QVERIFY(single);
+        QCOMPARE(single->property("screenName").toString(), QStringLiteral("B"));
+        service->setTargets(primaryTargets);
+        QCoreApplication::sendPostedEvents(loader, QEvent::MetaCall);
+        QVERIFY(single);
+        QCOMPARE(single->property("dockScreen").value<QScreen *>(), qGuiApp->primaryScreen());
+        QCOMPARE(root->applet("single"), single.data());
 
         for (int i = 0; i < 100; ++i) {
             service->setProperty("dockDisplayScope", 2);
             QTRY_COMPARE(service->targets().size(), 2);
-            ds::DAppletManager::reconcile(root, dock);
+            QTRY_COMPARE(root->applets().size(), 2);
             const auto panels = root->applets();
-            QCOMPARE(panels.size(), 2);
-            QVERIFY(ds::DAppletManager::reconcile(root, dock).isEmpty());
+            Q_EMIT service->targetsChanged();
+            QCoreApplication::sendPostedEvents(loader, QEvent::MetaCall);
             QCOMPARE(root->applets(), panels);
             service->setProperty("dockDisplayScope", i % 2);
             QTRY_COMPARE(service->targets().size(), 1);
-            ds::DAppletManager::reconcile(root, dock);
+            QTRY_COMPARE(root->applets().size(), 1);
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            QCOMPARE(root->applets().size(), 1);
             QCOMPARE(loader->service(dock.pluginId()), service);
         }
         QCOMPARE(service->rootObject()->property("compositor").value<QObject *>(), compositor.data());
-        loader->destroy();
+        manager.destroy();
+        cleanup.dismiss();
         QVERIFY(!compositor);
     }
 };
@@ -166,10 +195,13 @@ int main(int argc, char **argv)
                                 {"name":"B","x":1920,"y":0,"width":1280,"height":720}]})");
     screens.close();
 #ifdef TRAY_PACKAGE
-    if (!QDir().mkpath(dir.filePath("tray"))
-        || !QFile::copy(TRAY_PACKAGE "/metadata.json", dir.filePath("tray/metadata.json"))
-        || !QFile::copy(TRAY_PACKAGE "/TrayService.qml", dir.filePath("tray/TrayService.qml")))
+    if (!QDir().mkpath(dir.filePath("tray")) || !QFile::copy(TRAY_PACKAGE "/TrayService.qml", dir.filePath("tray/TrayService.qml")))
         return 1;
+    QFile trayMetadata(dir.filePath("tray/metadata.json"));
+    if (!trayMetadata.open(QIODevice::WriteOnly))
+        return 1;
+    trayMetadata.write(R"({"Plugin":{"Id":"org.deepin.ds.dock.tray","Version":"1.0","Parent":"org.deepin.ds.dock","ServiceUrl":"TrayService.qml"}})");
+    trayMetadata.close();
 #endif
     QFile metadata(dir.filePath("metadata.json"));
     if (!metadata.open(QIODevice::WriteOnly))

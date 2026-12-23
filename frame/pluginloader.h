@@ -1,14 +1,14 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
+#include "appletservice.h"
 #include "dsglobal.h"
 #include "pluginmetadata.h"
-#include "appletservice.h"
-#include <QObject>
 #include <DObject>
+#include <QObject>
 
 DS_BEGIN_NAMESPACE
 
@@ -26,6 +26,7 @@ public:
     virtual ~DPluginLoader() override;
 
     static DPluginLoader *instance();
+    // Call while the application and its QML engine are still alive.
     void destroy();
 
     QList<DPluginMetaData> plugins() const;
@@ -39,22 +40,14 @@ public:
     void setDisabledApplets(const QStringList &pluginIds);
 
     DApplet *loadApplet(const DAppletData &data);
+    DApplet *loadApplet(const DAppletData &data, DAppletService *service);
     DApplet *rootApplet() const;
 
-    DAppletService *loadService(const QString &pluginId);
-    DAppletService *service(const QString &pluginId) const;
-    bool isEnabled(const QString &pluginId) const;
-    void setEnabled(const QString &pluginId, bool enabled);
+    DAppletService *createService(const DPluginMetaData &metadata, QObject *parent);
 
     QList<DPluginMetaData> childrenPlugin(const QString &pluginId) const;
     DPluginMetaData parentPlugin(const QString &pluginId) const;
     DPluginMetaData plugin(const QString &pluginId) const;
-
-Q_SIGNALS:
-    void targetsChanged(const QString &pluginId);
-
-private:
-    DAppletService *prepareService(const DPluginMetaData &metaData);
 };
 
 DS_END_NAMESPACE

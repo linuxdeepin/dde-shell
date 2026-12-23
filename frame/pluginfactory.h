@@ -1,14 +1,14 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
-#include "dsglobal.h"
 #include "appletservice.h"
+#include "dsglobal.h"
 
 #include <QObject>
-#include <type_traits>
+#include <functional>
 
 DS_BEGIN_NAMESPACE
 
@@ -65,8 +65,7 @@ class DS_SHARE classname##AppletFactory : public DS_NAMESPACE::DAppletFactory \
         : DS_NAMESPACE::DAppletFactory() \
     { \
         registerInstance(registerApplet<classname>); \
-        if constexpr (!std::is_same_v<servicename, DS_NAMESPACE::DAppletService>) \
-            registerService([](QObject *owner) { return new servicename(owner); }); \
+        registerService(registerApplet<servicename>); \
     } \
 }; \
 }

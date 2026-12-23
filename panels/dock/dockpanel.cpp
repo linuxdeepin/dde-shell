@@ -85,6 +85,8 @@ bool DockPanel::load()
             window()->hide();
     });
     updateDockScreen();
+    if (m_dockScreen)
+        qCDebug(dockLog) << "Loaded Dock panel:" << id() << m_dockScreen->name();
     return m_dockScreen;
 }
 
