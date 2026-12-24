@@ -101,13 +101,14 @@ private:
     int32_t m_isDockPreviewCount;
 
     QPointer<X11WindowMonitor> m_monitor;
-    QAbstractItemModel *m_sourceModel;
+    QPointer<QAbstractItemModel> m_sourceModel; // may be destroyed while a layout pass is pending
     PreviewsListView* m_view;
     QWidget *m_contentWidget;
     QWidget *m_titleWidget;
     QVariantAnimation *m_geometryAnimation;
     QSize m_targetSize;
     QRect m_previewFrame;
+    QRect m_paintedFrame; // last frame painted, in widget coordinates
     QRect m_startFrame;
     QRect m_targetFrame;
     bool m_useFixedSurface = false;
@@ -117,6 +118,7 @@ private:
     DIconButton* m_closeAllButton;
 
     QTimer* m_hideTimer;
+    QTimer* m_layoutTimer;
     QTimer* m_previewDelayTimer;
     uint32_t m_pendingPreviewWinId;
 
