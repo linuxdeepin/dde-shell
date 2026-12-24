@@ -80,6 +80,7 @@ Item {
     property bool preservePanelPopupOnContextMenu: false
     property var contextMenuGuard: null
     property bool updateIconGeometry: true
+    property bool deferIconAlignment: false
     property Item previewAnchor: icon
     // Folder content replaces the overflow popup, so anchor it to the dock.
     property Item folderAnchor: root
@@ -96,6 +97,12 @@ Item {
     }
 
     implicitWidth: appItem.implicitWidth
+    //主要是为了处理 启动器驻留到任务栏时候， 此时会有scale有动画，然后又要fixposition，但是scale为0 
+    //导致坐标计算错误 出现飞到任务栏的情况。
+    onDeferIconAlignmentChanged: {
+        if (!deferIconAlignment)
+            syncIconPosition()
+    }
 
     function syncIconPosition() {
         fixPositionTimer.stop()
@@ -229,7 +236,8 @@ Item {
                 }
 
                 function fixPosition() {
-                    if (root.Drag.active || !parent || launchAnimation.running) {
+                    // A zero-scale transform cannot be inverted for pixel alignment.
+                    if (root.deferIconAlignment || root.Drag.active || !parent || launchAnimation.running) {
                         return
                     }
                     anchors.centerIn = undefined
