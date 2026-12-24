@@ -301,6 +301,7 @@ ContainmentItem {
                         blendOpacity: taskmanager.blendOpacity
                         title: delegateRoot.title
                         enableTitle: textCalculator.enabled
+                        deferIconAlignment: appItemRect.scale !== 1
                         updateIconGeometry: !delegateRoot.hiddenInOverflow
                         ListView.delayRemove: Drag.active
                         Component.onCompleted: {
