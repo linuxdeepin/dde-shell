@@ -27,6 +27,7 @@ Window {
     readonly property rect dockContentRect: useFullWidthWindow
         ? Qt.rect(dockContainer.x, dockContainer.y, dockContainer.width, dockContainer.height)
         : Qt.rect(0, 0, 0, 0)
+    readonly property real dockBackgroundRadius: fashionDock.animatedBackgroundRadius
     onDockContentRectChanged: updateInputRegion()
 
     function updateInputRegion() {

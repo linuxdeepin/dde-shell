@@ -79,6 +79,7 @@ private Q_SLOTS:
     void updateWindowHideState(xcb_window_t window);
 
     void updateDockArea();
+    void updateWindowShape();
 
     // KWin D-Bus signal handler
     void onShowingDesktopChanged(bool showing);
@@ -86,6 +87,7 @@ private Q_SLOTS:
 private:
     friend class XcbEventFilter;
     void setupKWinDBusConnection();
+    void applyWindowShape(bool restoreInput);
 
 private:
     QHash<xcb_window_t, X11DockWakeUpArea *> m_areas;
@@ -94,6 +96,7 @@ private:
     XcbEventFilter *m_xcbHelper;
     QTimer *m_updateDockAreaTimer;
     bool m_showingDesktop;
+    bool m_windowShapeSet = false;
 };
 
 class X11DockWakeUpArea : public QObject, public DockWakeUpArea
