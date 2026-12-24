@@ -579,6 +579,37 @@ QVariant DockGlobalElementModel::data(const QModelIndex &index, int role) const
         return getMenus(index);
     }
 
+    case TaskManager::IconNameRole: {
+        if (model && row >= 0 && row < model->rowCount()) {
+            const auto icon = model->index(row, 0).data(role);
+            if (!icon.toString().isEmpty())
+                return icon;
+        }
+        // When a running window disappears from m_activeAppModel before
+        // syncWindows() removes or replaces this row, fall back to m_appsModel
+        // (or a surviving sibling window) to avoid flashing the default gear.
+        if (model == m_activeAppModel && !id.isEmpty()) {
+            if (m_appsModel) {
+                const auto app = m_appsModel->match(m_appsModel->index(0, 0),
+                                                    TaskManager::DesktopIdRole,
+                                                    id, 1, Qt::MatchExactly).value(0);
+                if (app.isValid()) {
+                    const auto icon = app.data(TaskManager::IconNameRole);
+                    if (!icon.toString().isEmpty())
+                        return icon;
+                }
+            }
+            if (row < 0 || row >= model->rowCount()) {
+                const auto sibling = m_activeAppModel->match(m_activeAppModel->index(0, 0),
+                                                             TaskManager::DesktopIdRole,
+                                                             id, 1, Qt::MatchExactly).value(0);
+                if (sibling.isValid())
+                    return sibling.data(TaskManager::IconNameRole);
+            }
+        }
+        return {};
+    }
+
     default: {
         if (model) {
             if (row < 0 || row >= model->rowCount())
