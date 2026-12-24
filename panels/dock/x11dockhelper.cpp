@@ -6,9 +6,14 @@
 #include "constants.h"
 #include "dockhelper.h"
 #include "dockpanel.h"
+#include "layershell/dlayershellwindow.h"
+
+#include <DWindowManagerHelper>
 
 #include <algorithm>
+#include <cmath>
 #include <xcb/res.h>
+#include <xcb/shape.h>
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
 
@@ -377,9 +382,89 @@ X11DockHelper::X11DockHelper(DockPanel *panel)
     connect(panel, &DockPanel::showInPrimaryChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::dockScreenChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
 
+    auto *wm = Dtk::Gui::DWindowManagerHelper::instance();
+    // DXcb can reset both shapes during a backend switch, even if the layout stays the same.
+    const auto restoreShape = [this] { applyWindowShape(true); };
+    connect(wm, &Dtk::Gui::DWindowManagerHelper::hasCompositeChanged, this, restoreShape, Qt::QueuedConnection);
+    connect(wm, &Dtk::Gui::DWindowManagerHelper::hasBlurWindowChanged, this, restoreShape, Qt::QueuedConnection);
+    connect(panel, &DockPanel::devicePixelRatioChanged, this, restoreShape, Qt::QueuedConnection);
+    connect(panel, &DockPanel::rootObjectChanged, this, [this, panel] {
+        m_windowShapeSet = false;
+        if (auto *window = panel->window()) {
+            auto *layer = ds::DLayerShellWindow::get(window);
+            connect(layer, &ds::DLayerShellWindow::inputRegionChanged, this, &X11DockHelper::updateWindowShape);
+            connect(window, &QWindow::widthChanged, this, &X11DockHelper::updateWindowShape);
+            connect(window, SIGNAL(dockBackgroundRadiusChanged()), this, SLOT(updateWindowShape()));
+            updateWindowShape();
+        }
+    });
+
     qGuiApp->installNativeEventFilter(m_xcbHelper);
     setupKWinDBusConnection();
     onHideModeChanged(panel->hideMode());
+}
+
+void X11DockHelper::updateWindowShape()
+{
+    applyWindowShape(false);
+}
+
+// 问题主因在 kwin， 切换最性到均衡时， kwin合成器会短暂停止， 这时如果窗口有透明区域， 就会显示成黑色，
+// 所以这里在切换合成器前 时尚模式需要把透明区域裁剪掉 （特殊处理圆角的区域）
+void X11DockHelper::applyWindowShape(bool restoreInput)
+{
+    auto *window = parent()->window();
+    if (!window || !window->handle())
+        return;
+
+    // KWin briefly stops compositing between XRender and OpenGL. Clip the
+    // transparent margins and corners before the old backend shuts down.
+    const auto rect = ds::DLayerShellWindow::get(window)->inputRegion().boundingRect();
+    const bool floating = !rect.isEmpty() && rect.width() < window->width();
+    auto *wm = Dtk::Gui::DWindowManagerHelper::instance();
+    const bool clip = floating && (!wm->hasComposite() || !wm->hasBlurWindow());
+    if (!clip && !m_windowShapeSet && !(restoreInput && floating))
+        return;
+
+    auto *connection = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()->connection();
+    const auto id = window->winId();
+    if (restoreInput && floating) {
+        // Match the application DPR and truncation in LayerShellEmulation::onInputRegionChanged().
+        const auto inputScale = qGuiApp->devicePixelRatio();
+        const xcb_rectangle_t input { int16_t(rect.x() * inputScale), int16_t(rect.y() * inputScale),
+                                      uint16_t(rect.width() * inputScale), uint16_t(rect.height() * inputScale) };
+        xcb_shape_rectangles(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, XCB_CLIP_ORDERING_UNSORTED, id, 0, 0, 1, &input);
+    }
+    if (clip) {
+        const auto scale = window->devicePixelRatio();
+        // Retain the half-pixel offset of centered content until after scaling.
+        const auto content = window->property("dockContentRect").toRectF();
+        const QRectF bounds(content.x() * scale, rect.y() * scale, content.width() * scale, content.height() * scale);
+        const auto radius = qMin(window->property("dockBackgroundRadius").toReal() * scale,
+                                 qMin(bounds.width(), bounds.height()) / 2);
+        QVector<xcb_rectangle_t> rectangles;
+        // Only include pixels inside the arc. A polygon rounded to the nearest
+        // pixel can expose transparent pixels when compositing stops.
+        for (int y = qCeil(bounds.top()); y < qFloor(bounds.bottom()); ++y) {
+            const auto dy = qMax(0.0, radius - qMin(y - bounds.top(), bounds.bottom() - y - 1));
+            // Fractional scaling can snap the two edges independently by up to one pixel.
+            const auto inset = radius - std::sqrt(radius * radius - dy * dy) + (dy > 0 && scale != qFloor(scale) ? 1 : 0);
+            const int left = qCeil(bounds.left() + inset);
+            const int right = qFloor(bounds.right() - inset);
+            if (left >= right)
+                continue;
+            if (!rectangles.isEmpty() && rectangles.last().x == left && rectangles.last().width == right - left)
+                ++rectangles.last().height;
+            else
+                rectangles.append({ int16_t(left), int16_t(y), uint16_t(right - left), 1 });
+        }
+        xcb_shape_rectangles(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, XCB_CLIP_ORDERING_UNSORTED,
+                             id, 0, 0, rectangles.size(), rectangles.constData());
+    } else if (m_windowShapeSet) {
+        xcb_shape_mask(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, id, 0, 0, XCB_NONE);
+    }
+    m_windowShapeSet = clip;
+    xcb_flush(connection);
 }
 
 [[nodiscard]] DockWakeUpArea *X11DockHelper::createArea(QScreen *screen)
