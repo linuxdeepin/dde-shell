@@ -361,6 +361,17 @@ X11DockHelper::X11DockHelper(DockPanel *panel)
     connect(panel, &DockPanel::hideModeChanged, this, &X11DockHelper::onHideModeChanged);
     connect(panel, &DockPanel::rootObjectChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::positionChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
+    connect(panel, &DockPanel::positionChanged, this, [panel] {
+        auto *window = panel->window();
+        if (!window || !window->handle())
+            return;
+
+        // The dock stays mapped while switching edges. Have X11 clear newly
+        // exposed pixels to transparent until Qt Quick draws the resized dock.
+        auto *connection = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()->connection();
+        const uint32_t transparent = 0;
+        xcb_change_window_attributes(connection, window->winId(), XCB_CW_BACK_PIXEL, &transparent);
+    });
     connect(panel, &DockPanel::dockSizeChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::geometryChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::showInPrimaryChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
