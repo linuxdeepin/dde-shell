@@ -25,6 +25,5 @@ Q_SIGNALS:
 
 protected:
     void treeland_output_group_manager_v1_group_added(const QString &name) override;
-    void treeland_output_group_manager_v1_groups_done() override;
     void treeland_output_group_manager_v1_group_removed(const QString &name) override;
 };
