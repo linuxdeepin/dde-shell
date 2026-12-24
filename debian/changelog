@@ -1,3 +1,24 @@
+dde-shell (6.3.2) unstable; urgency=medium
+
+  * fix(dock): shorten Wayland preview hide delay
+  * feat(shell): make X11 EGL workaround configurable
+  * feat(dock): animate X11 window preview transitions
+  * fix(dock): add fade hint for clipped task rows
+  * fix(dock): correct page indicator dot size and colors
+  * fix(layershell): sync configure size before applying
+  * fix(dock): use dock screen width for floating dock
+  * fix(dock): keep taskbar item width stable for elided titles
+  * feat(dock): add disable display scaling menu item
+  * i18n: Updates for project Deepin Desktop Environment (#1911)
+  * fix(dock): handle resize drag with passive pointer
+  * fix(dock): constrain tooltip width for long app group names
+  * fix: prevent dock from showing during fullscreen playback
+  * fix(dock): prevent hover background distortion when dragging app
+    icon
+  * fix(dock): 修复任务栏应用组面板超长标题无 tips 提示
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 24 Dec 2026 19:38:45 +0800
+
 dde-shell (6.3.1) unstable; urgency=medium
 
   * fix: keep tray submenus within screen edges
