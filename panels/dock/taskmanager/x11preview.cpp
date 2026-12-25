@@ -586,8 +586,11 @@ void X11WindowPreviewContainer::showEvent(QShowEvent *event)
 
 void X11WindowPreviewContainer::hideEvent(QHideEvent*)
 {
+    // 隐藏可能不经过 hidePreView()（例如最后一个窗口关闭）。
+    m_isDockPreviewCount = 0;
     m_previewDelayTimer->stop();
     m_pendingPreviewWinId = 0;
+    s_windowPreviewCache.clear();
 
     // 只通知监视器清空预览状态，让 TaskManager 统一管理模型清理
     // 不要在这里断开模型连接，因为 clearPreviewState 信号会触发 TaskManager 的 clearFilter
