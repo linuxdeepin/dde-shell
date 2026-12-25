@@ -819,6 +819,14 @@ void X11WindowPreviewContainer::hidePreView()
     m_hideTimer->start();
 }
 
+void X11WindowPreviewContainer::hidePreViewImmediately()
+{
+    m_isDockPreviewCount = 0;
+    m_hideTimer->stop();
+    hide();
+    s_windowPreviewCache.clear();
+}
+
 void X11WindowPreviewContainer::enterEvent(QEnterEvent* event)
 {
     m_isPreviewEntered = true;

@@ -118,6 +118,12 @@ void X11WindowMonitor::hideItemPreview()
     m_windowPreview->hidePreView();
 }
 
+void X11WindowMonitor::hideItemPreviewImmediately()
+{
+    if (m_windowPreview)
+        m_windowPreview->hidePreViewImmediately();
+}
+
 void X11WindowMonitor::previewWindow(uint32_t winId)
 {
     DDBusSender().interface("com.deepin.wm")

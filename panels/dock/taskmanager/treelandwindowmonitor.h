@@ -47,6 +47,7 @@ public:
     virtual void presentWindows(QList<uint32_t> windows) override;
     bool keepItemPreview() override;
     virtual void hideItemPreview() override;
+    virtual void hideItemPreviewImmediately() override;
 
     void
     requestPreview(QAbstractItemModel *sourceModel, QWindow *relativePositionItem, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction) override;
