@@ -45,6 +45,7 @@ public:
     virtual QPointer<AbstractWindow> getWindowByWindowId(ulong windowId) override;
 
     virtual void presentWindows(QList<uint32_t> windows) override;
+    bool keepItemPreview() override;
     virtual void hideItemPreview() override;
 
     void

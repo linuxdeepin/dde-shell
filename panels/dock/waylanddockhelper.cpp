@@ -70,10 +70,20 @@ TreeLandDockPreviewContext::~TreeLandDockPreviewContext()
 void TreeLandDockPreviewContext::showWindowsPreview(const QByteArray &windows, int x, int y, uint direction)
 {
     m_tooltipActive = false;
-    m_isDockMouseAreaEnter = true;
-    m_hideTimer.stop();
+    keepWindowsPreview();
     Q_EMIT windowPreviewShown();
     show(windows, x, y, direction);
+}
+
+bool TreeLandDockPreviewContext::keepWindowsPreview()
+{
+    if (m_tooltipActive)
+        return false;
+
+    // The compositor's preview leave event may arrive after the icon enter.
+    m_isDockMouseAreaEnter = true;
+    m_hideTimer.stop();
+    return true;
 }
 
 void TreeLandDockPreviewContext::showTooltip(struct ::wl_surface *surface, int x, int y, uint direction)

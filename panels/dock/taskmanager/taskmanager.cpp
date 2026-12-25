@@ -241,6 +241,7 @@ bool TaskManager::init()
     });
 
     connect(m_windowMonitor.data(), &AbstractWindowMonitor::previewShouldClear, this, [this]() {
+        m_previewIndex = QModelIndex();
         // 当预览窗口真正隐藏时，清空过滤条件
         if (m_hoverPreviewModel) {
             m_hoverPreviewModel->clearFilter();
@@ -320,6 +321,7 @@ void TaskManager::requestPreview(const QModelIndex &index, QObject *relativePosi
         return;
     }
 
+    m_previewIndex = index;
     m_windowMonitor->requestPreview(m_hoverPreviewModel, qobject_cast<QWindow *>(relativePositionItem), previewXoffset, previewYoffset, direction);
 }
 
@@ -389,6 +391,11 @@ void TaskManager::dropFilesOnItem(const QString& itemId, const QStringList& urls
     }
 
     dataModel()->requestOpenUrls(indexes.first(), urlList);
+}
+
+bool TaskManager::keepItemPreview(const QModelIndex &index)
+{
+    return index.isValid() && m_previewIndex == index && m_windowMonitor->keepItemPreview();
 }
 
 void TaskManager::hideItemPreview()
