@@ -13,6 +13,7 @@
 
 #include <QIODevice>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QVarLengthArray>
 
 #include <cstdint>
@@ -78,6 +79,14 @@ void TreeLandWindowMonitor::presentWindows(QList<uint32_t> windows)
     Q_UNUSED(windows)
 }
 
+bool TreeLandWindowMonitor::keepItemPreview()
+{
+    bool kept = false;
+    if (m_dockPreview)
+        QMetaObject::invokeMethod(m_dockPreview, "keepWindowsPreview", Qt::DirectConnection, Q_RETURN_ARG(bool, kept));
+    return kept;
+}
+
 void TreeLandWindowMonitor::hideItemPreview()
 {
     if (m_dockPreview)
@@ -115,6 +124,9 @@ void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
                                            int32_t previewYoffset,
                                            uint32_t direction)
 {
+    auto clearOnFailure = qScopeGuard([this] {
+        Q_EMIT previewShouldClear();
+    });
     if (!sourceModel || !m_foreignToplevelManager || !m_foreignToplevelManager->isActive()) {
         return;
     }
@@ -136,9 +148,15 @@ void TreeLandWindowMonitor::requestPreview(QAbstractItemModel *sourceModel,
         return;
 
     const QByteArray windows(reinterpret_cast<const char *>(array.constData()), array.size() * sizeof(uint32_t));
-    QMetaObject::invokeMethod(m_dockPreview, "showWindowsPreview", Qt::DirectConnection,
-                              Q_ARG(QByteArray, windows), Q_ARG(int, previewXoffset),
-                              Q_ARG(int, previewYoffset), Q_ARG(uint, direction));
+    if (QMetaObject::invokeMethod(m_dockPreview,
+                                  "showWindowsPreview",
+                                  Qt::DirectConnection,
+                                  Q_ARG(QByteArray, windows),
+                                  Q_ARG(int, previewXoffset),
+                                  Q_ARG(int, previewYoffset),
+                                  Q_ARG(uint, direction))) {
+        clearOnFailure.dismiss();
+    }
 }
 
 void TreeLandWindowMonitor::requestUpdateWindowIconGeometry(const QModelIndex &index, const QRect &geometry, QObject *delegate) const
