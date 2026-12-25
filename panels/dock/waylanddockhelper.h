@@ -101,6 +101,7 @@ public:
     explicit TreeLandDockPreviewContext(struct ::treeland_dock_preview_context_v3 *context);
     ~TreeLandDockPreviewContext();
     Q_INVOKABLE void showWindowsPreview(const QByteArray &windows, int x, int y, uint direction);
+    Q_INVOKABLE bool keepWindowsPreview();
     Q_INVOKABLE void hideWindowsPreview();
     void showTooltip(struct ::wl_surface *surface, int x, int y, uint direction);
     void hideTooltip();

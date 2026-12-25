@@ -581,6 +581,9 @@ Item {
             return
         }
 
+        if (taskmanager.Applet.keepItemPreview(root.modelIndex))
+            return
+
         const point = root.previewAnchor.mapToItem(null, root.previewAnchor.width / 2, root.previewAnchor.height / 2)
         root.previewAnchor.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, 0, 0)
         root.previewAnchor.DockPanelPositioner.updatePosition()
