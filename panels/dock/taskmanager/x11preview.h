@@ -70,6 +70,7 @@ public:
     showPreviewWithModel(QAbstractItemModel *sourceModel, const QPointer<QWindow> &window, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction);
 
     void hidePreView();
+    void hidePreViewImmediately();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
