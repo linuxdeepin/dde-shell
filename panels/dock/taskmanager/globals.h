@@ -54,8 +54,13 @@ constexpr auto MODEL_APPLICATIONFOLDERCONTENTS = "applicationFolderContents";
 constexpr auto MODEL_FOLDERTYPE = "folderType";
 constexpr auto MODEL_FOLDERPRESENTATION = "folderPresentation";
 
-// default item icon
-constexpr auto DEFAULT_APP_ICONNAME = "application-default-icon";
+// Default item icon.  The Bloom icon theme does not ship the legacy
+// "application-default-icon" name; asking D.DciIcon for it falls through
+// DQuickDciIconProvider's invalidIcon() path, whose QIcon pixmap pixel size
+// is treated as the logical size and renders at DPR times the requested size
+// under fractional scaling.  Use the generic icon that invalidIcon itself
+// falls back to so Qt's normal theme icon path handles the DPR correctly.
+constexpr auto DEFAULT_APP_ICONNAME = "application-x-desktop";
 
 // copy from application-manager
 
