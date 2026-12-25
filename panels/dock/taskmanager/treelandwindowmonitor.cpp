@@ -84,6 +84,12 @@ void TreeLandWindowMonitor::hideItemPreview()
         QMetaObject::invokeMethod(m_dockPreview, "hideWindowsPreview", Qt::DirectConnection);
 }
 
+void TreeLandWindowMonitor::hideItemPreviewImmediately()
+{
+    if (m_dockPreview)
+        QMetaObject::invokeMethod(m_dockPreview, "hideWindowsPreviewImmediately", Qt::DirectConnection);
+}
+
 void TreeLandWindowMonitor::ensureDockPreviewContext(QWindow *anchor)
 {
     QObject *context = nullptr;

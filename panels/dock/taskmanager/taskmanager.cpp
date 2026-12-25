@@ -396,6 +396,11 @@ void TaskManager::hideItemPreview()
     m_windowMonitor->hideItemPreview();
 }
 
+void TaskManager::hideItemPreviewImmediately()
+{
+    m_windowMonitor->hideItemPreviewImmediately();
+}
+
 bool TaskManager::allowForceQuit()
 {
     return Settings->isAllowedForceQuit();
