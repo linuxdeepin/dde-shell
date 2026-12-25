@@ -39,6 +39,7 @@ Item {
 
     signal dropFilesOnItem(itemId: string, files: list<string>)
     signal dragFinished(int dropAction)
+    property bool immediatePreviewDismissOnActivate: false
 
     // Binding Drag.active to mouseArea.drag.active would make Drag.active read
     // back the very property it drives (see visible/fixPosition below),
@@ -683,9 +684,13 @@ Item {
                 }
                 if (root.windows.length === 0) {
                     launchAnimation.start();
+                    if (root.immediatePreviewDismissOnActivate)
+                        taskmanager.Applet.hideItemPreviewImmediately()
                     TaskManager.requestNewInstance(index, "");
                     return;
                 }
+                if (root.immediatePreviewDismissOnActivate)
+                    taskmanager.Applet.hideItemPreviewImmediately()
                 TaskManager.requestActivate(index);
             }
         }

@@ -103,6 +103,7 @@ public:
     Q_INVOKABLE void showWindowsPreview(const QByteArray &windows, int x, int y, uint direction);
     Q_INVOKABLE bool keepWindowsPreview();
     Q_INVOKABLE void hideWindowsPreview();
+    Q_INVOKABLE void hideWindowsPreviewImmediately();
     void showTooltip(struct ::wl_surface *surface, int x, int y, uint direction);
     void hideTooltip();
 
