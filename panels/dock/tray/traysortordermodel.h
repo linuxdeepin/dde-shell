@@ -82,6 +82,10 @@ signals:
     void isUpdatingChanged(bool);
     void visualItemCountChanged(int);
     void availableSurfacesChanged(const QList<QVariantMap> &);
+    // Emitted before rows for disappeared tray surfaces are removed.  QML
+    // delegates use this to close their popup windows before the delegate
+    // itself is destroyed.
+    void surfacesRemoved(const QStringList &surfaceIds);
     void stagedDropChanged();
 
 private:
@@ -90,6 +94,7 @@ private:
     bool m_isCollapsing = false;
     bool m_actionsAlwaysVisible = false;
     bool m_isUpdating = false;
+    bool m_removalScheduled = false;
     std::unique_ptr<Dtk::Core::DConfig> m_dconfig;
     // this is for the plugins that currently available.
     QList<QVariantMap> m_availableSurfaces;

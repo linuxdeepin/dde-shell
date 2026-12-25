@@ -47,7 +47,8 @@ LQM.DelegateChooser {
                 inputEventsEnabled: !disableInputEvents && (model.sectionType !== "collapsable" || !DDT.TraySortOrderModel.isCollapsing)
                 itemVisible: traySurfacePositioner.itemVisible
                 dragable: model.sectionType !== "fixed"
-                isActive: surfacePopup.isOpened
+                isActive: surfacePopup && surfacePopup.isOpened
+                popupObject: surfacePopup
 
                 // trayItem's popup
                 DDT.TrayItemSurfacePopup {

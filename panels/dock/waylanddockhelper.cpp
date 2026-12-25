@@ -136,15 +136,6 @@ WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
         connect(applet, SIGNAL(windowFullscreenChanged(bool)), this, SLOT(setCurrentActiveWindowFullscreened(bool)));
     }
     
-    // Store dock window's wl_surface for XEmbed window positioning
-    if (m_panel->window()) {
-        auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(m_panel->window()->handle());
-        if (waylandWindow) {
-            m_dockWlSurface = waylandWindow->waylandSurface()->object();
-        }
-    }
-
-
     connect(m_panel, &DockPanel::positionChanged, this, &WaylandDockHelper::updateRegionWatchPos);
     connect(m_panel, &DockPanel::dockSizeChanged, this, &WaylandDockHelper::updateRegionWatchPos);
     connect(m_panel, &DockPanel::dockScreenChanged, this, &WaylandDockHelper::updateRegionWatchPos);
@@ -395,22 +386,21 @@ void WaylandDockHelper::setDockColorTheme(const ColorTheme &theme)
 
 bool WaylandDockHelper::moveXEmbedWindow(uint32_t wid, double dx, double dy, QQuickWindow *anchorWindow)
 {
-    // Update dock wl_surface if needed
-    if (!m_dockWlSurface && m_panel->window()) {
-        auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(m_panel->window()->handle());
-        if (waylandWindow && waylandWindow->waylandSurface()) {
-            m_dockWlSurface = waylandWindow->waylandSurface()->object();
-        }
-    }
-    
-    struct ::wl_surface *anchorSurface = m_dockWlSurface;
+    // Resolve the wl_surface on every request: caching it across window
+    // recreation (or after the dock window is destroyed) leaves a dangling
+    // wl_proxy pointer that is later sent to the compositor.
+    auto surfaceForWindow = [](QWindow *window) -> struct ::wl_surface * {
+        if (!window)
+            return nullptr;
+        auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow *>(window->handle());
+        if (!waylandWindow || !waylandWindow->waylandSurface())
+            return nullptr;
+        return waylandWindow->waylandSurface()->object();
+    };
 
-    if (anchorWindow) {
-        auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(anchorWindow->handle());
-        if (waylandWindow && waylandWindow->waylandSurface()) {
-            anchorSurface = waylandWindow->waylandSurface()->object();
-        }
-    }
+    struct ::wl_surface *anchorSurface = surfaceForWindow(anchorWindow);
+    if (!anchorSurface)
+        anchorSurface = surfaceForWindow(m_panel->window());
 
     if (!m_xwindowControl || !m_xwindowControl->isActive() || !anchorSurface) {
         qWarning() << "WaylandDockHelper::moveXEmbedWindow: not ready, xwindow control active:" 
@@ -428,12 +418,13 @@ bool WaylandDockHelper::moveXEmbedWindow(uint32_t wid, double dx, double dy, QQu
         return true;
     }
 
-    struct CallbackData { uint32_t wid; WaylandDockHelper *helper; };
+    struct CallbackData { uint32_t wid; QPointer<WaylandDockHelper> helper; };
     static struct wl_callback_listener s_callbackListener = {
         .done = [](void *data, wl_callback *callback, uint32_t callback_data) {
             auto *d = static_cast<CallbackData *>(data);
             bool success = (callback_data == 0);
-            Q_EMIT d->helper->xembedWindowMoveResult(d->wid, success);
+            if (d->helper)
+                Q_EMIT d->helper->xembedWindowMoveResult(d->wid, success);
             wl_callback_destroy(callback);
             delete d;
         }

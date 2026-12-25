@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "globals.h"
 #include "taskmanagersettings.h"
 #include "desktopfileabstractparser.h"
 
@@ -59,7 +60,7 @@ QString DesktopfileAbstractParser::name()
 
 QString DesktopfileAbstractParser::desktopIcon()
 {
-    return "application-default-icon";
+    return DEFAULT_APP_ICONNAME;
 }
 
 QString DesktopfileAbstractParser::xDeepinVendor()

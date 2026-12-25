@@ -11,7 +11,7 @@
 #include <wayland-wlr-layer-shell-unstable-v1-client-protocol.h>
 
 #include <QLoggingCategory>
-#include <QScopedValueRollback>
+#include <QPointer>
 #include <private/qhighdpiscaling_p.h>
 
 #include <QtWaylandClient/private/qwaylandinputdevice_p.h>
@@ -67,10 +67,15 @@ QWaylandLayerShellSurface::QWaylandLayerShellSurface(QtWayland::zwlr_layer_shell
 
 QWaylandLayerShellSurface::~QWaylandLayerShellSurface()
 {
+    // Do not let layer-shell property changes call back into a half-destroyed
+    // surface while the destructor unwinds.
+    if (m_dlayerShellWindow)
+        disconnect(m_dlayerShellWindow, nullptr, this, nullptr);
     m_shellExtension.reset();
     if (m_dlayerShellWindow)
         m_dlayerShellWindow->setResizing(false);
-    destroy();
+    if (isInitialized())
+        destroy();
 }
 
 void QWaylandLayerShellSurface::zwlr_layer_surface_v1_closed()
@@ -121,6 +126,9 @@ wl_output *QWaylandLayerShellSurface::currentOutput()
 
 void QWaylandLayerShellSurface::calcAndSetRequestSize(QSize requestSize)
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     auto anchors = m_dlayerShellWindow->anchors();
     const bool horizontallyConstrained = anchors.testFlags({DLayerShellWindow::AnchorLeft, DLayerShellWindow::AnchorRight});
     const bool verticallyConstrained = anchors.testFlags({DLayerShellWindow::AnchorTop, DLayerShellWindow::AnchorBottom});
@@ -135,6 +143,9 @@ void QWaylandLayerShellSurface::calcAndSetRequestSize(QSize requestSize)
 
 bool QWaylandLayerShellSurface::anchorsSizeConflict() const
 {
+    if (!m_dlayerShellWindow)
+        return true;
+
     auto anchors = m_dlayerShellWindow->anchors();
     const bool horizontallyConstrained = anchors.testFlags({DLayerShellWindow::AnchorLeft, DLayerShellWindow::AnchorRight});
     const bool verticallyConstrained = anchors.testFlags({DLayerShellWindow::AnchorTop, DLayerShellWindow::AnchorBottom});
@@ -143,6 +154,9 @@ bool QWaylandLayerShellSurface::anchorsSizeConflict() const
 
 void QWaylandLayerShellSurface::trySetAnchorsAndSize()
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     if (!anchorsSizeConflict()) {
         set_anchor(m_dlayerShellWindow->anchors());
         set_size(m_requestSize.width(), m_requestSize.height());
@@ -152,30 +166,45 @@ void QWaylandLayerShellSurface::trySetAnchorsAndSize()
 
 void QWaylandLayerShellSurface::applyLayer()
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     set_layer(m_dlayerShellWindow->layer());
     scheduleCommit();
 }
 
 void QWaylandLayerShellSurface::applyExclusiveZone()
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     set_exclusive_zone(m_dlayerShellWindow->exclusionZone());
     scheduleCommit();
 }
 
 void QWaylandLayerShellSurface::applyMargins()
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     set_margin(m_dlayerShellWindow->topMargin(), m_dlayerShellWindow->rightMargin(), m_dlayerShellWindow->bottomMargin(), m_dlayerShellWindow->leftMargin());
     scheduleCommit();
 }
 
 void QWaylandLayerShellSurface::applyKeyboardInteractivity()
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     set_keyboard_interactivity(m_dlayerShellWindow->keyboardInteractivity());
     scheduleCommit();
 }
 
 void QWaylandLayerShellSurface::applyInputRegion()
 {
+    if (!m_dlayerShellWindow)
+        return;
+
     auto currentWindowHandle = windowHandle();
     if (!currentWindowHandle) {
         return;
@@ -192,7 +221,10 @@ void QWaylandLayerShellSurface::zwlr_layer_surface_v1_configure(uint32_t serial,
 
     if (!m_configured) {
         m_configured = true;
+        QPointer<QWaylandLayerShellSurface> self(this);
         applyConfigure();
+        if (!self || !window() || !window()->window())
+            return;
 #if QT_VERSION < QT_VERSION_CHECK(6, 7, 0)
         window()->handleExpose(QRect(QPoint(), m_pendingSize));
 #elif QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
@@ -201,7 +233,7 @@ void QWaylandLayerShellSurface::zwlr_layer_surface_v1_configure(uint32_t serial,
         window()->updateExposure();
 #endif
 
-    } else {
+    } else if (window()) {
         window()->applyConfigureWhenPossible();
     }
 }
@@ -231,26 +263,49 @@ void QWaylandLayerShellSurface::applyConfigure()
 {
     syncConfigureSize();
 
-    QScopedValueRollback<bool> applyingConfigure(m_applyingConfigure, true);
+    // resizeFromApplyConfigure() can synchronously trigger QML/window handlers
+    // that hide or close the window, destroying this surface.  Do not keep a
+    // reference to a member of `this` alive across that call.
+    const bool previousApplyingConfigure = m_applyingConfigure;
+    m_applyingConfigure = true;
+    QPointer<QWaylandLayerShellSurface> self(this);
     window()->resizeFromApplyConfigure(m_pendingSize);
+    if (self)
+        m_applyingConfigure = previousApplyingConfigure;
 }
 
 void QWaylandLayerShellSurface::finishResize()
 {
+    QPointer<DLayerShellWindow> dlayerGuard = m_dlayerShellWindow;
+    if (!dlayerGuard)
+        return;
+
     // An interactive resize can end before Qt applies its last configure.
     // Adopt it before clients persist their size or restore geometry bindings.
-    if (m_interactiveResize && m_configured) {
+    const bool shouldNotify = m_interactiveResize && m_configured;
+    QSize logicalSize;
+    if (shouldNotify) {
         syncConfigureSize();
-        Q_EMIT m_dlayerShellWindow->resizeFinished(QHighDpi::fromNativePixels(m_pendingSize, windowHandle()));
+        logicalSize = QHighDpi::fromNativePixels(m_pendingSize, windowHandle());
     }
+
+    // Clear the resize state before emitting: resizeFinished handlers can
+    // re-enter finishResize() and must not emit a second notification.
     m_interactiveResize = false;
     m_resizeEdges = {};
-    m_dlayerShellWindow->setResizing(false);
+
+    if (shouldNotify) {
+        Q_EMIT dlayerGuard->resizeFinished(logicalSize);
+        if (!dlayerGuard)
+            return;
+    }
+    dlayerGuard->setResizing(false);
 }
 
 bool QWaylandLayerShellSurface::resize(QtWaylandClient::QWaylandInputDevice *inputDevice, Qt::Edges edges)
 {
-    if (!inputDevice || !inputDevice->wl_seat() || !m_configured || m_dlayerShellWindow->isResizing())
+    if (!inputDevice || !inputDevice->wl_seat() || !m_configured || !m_dlayerShellWindow
+            || m_dlayerShellWindow->isResizing())
         return false;
 
     auto *manager = TreeLandLayerShellExtensionManager::instance();
@@ -340,8 +395,19 @@ void QWaylandLayerShellSurface::recreateWindow()
         return;
     }
 
-    currentWaylandWindow->reset();
-    QMetaObject::invokeMethod(currentWaylandWindow, &QtWaylandClient::QWaylandWindow::reinit, Qt::QueuedConnection);
+    // reset() destroys this layer-shell surface, so defer it until this call
+    // (and any signal leading to it) has unwound.  initializeWlSurface() must
+    // recreate mSurface before reinit()/initWindow() runs: reinit() alone
+    // leaves mSurface null and crashes when initWindow() dereferences it.
+    QPointer<QtWaylandClient::QWaylandWindow> windowGuard(currentWaylandWindow);
+    QMetaObject::invokeMethod(currentWaylandWindow, [windowGuard]() {
+        if (!windowGuard)
+            return;
+        windowGuard->reset();
+        windowGuard->initializeWlSurface();
+        if (windowGuard)
+            windowGuard->reinit();
+    }, Qt::QueuedConnection);
 }
 
 void QWaylandLayerShellSurface::flushRecreate()
@@ -382,6 +448,11 @@ void QWaylandLayerShellSurface::scheduleRecreate()
 
 void QWaylandLayerShellSurface::attachPopup(QtWaylandClient::QWaylandShellSurface *popup)
 {
+    if (!popup) {
+        qCWarning(layershellsurface) << "Cannot attach null popup";
+        return;
+    }
+
     std::any anyRole = popup->surfaceRole();
 
     if (auto role = std::any_cast<::xdg_popup *>(&anyRole)) {
