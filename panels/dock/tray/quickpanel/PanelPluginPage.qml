@@ -75,7 +75,6 @@ Item {
         model: root.model
 
         delegate: PluginItem {
-            Accessible.id: "PanelPluginPage_Pane"
             Accessible.role: Accessible.Pane
             id: pluginItem
             width: {
