@@ -232,6 +232,11 @@ Item {
         closeOnInactive: !root.contextMenuActive
             && MenuHelper.activeMenu === null && !Panel.contextDragging
 
+        onPopupVisibleChanged: {
+            if (!popupVisible)
+                taskmanager.Applet.hideItemPreviewImmediately()
+        }
+
         Component.onCompleted: {
             DockPanelPositioner.bounding = Qt.binding(function () {
                 return Qt.rect(root.popupAnchorPoint.x,
@@ -315,6 +320,7 @@ Item {
                             updateIconGeometry: false
                             dragEnabled: popupDelegate.entry.docked && windows.length === 0
                             dragSource: "overflow-popup"
+                            immediatePreviewDismissOnActivate: true
                             restorePositionAfterDrag: true
                             Drag.onDragStarted: {
                                 // Views retain their current item outside the viewport.

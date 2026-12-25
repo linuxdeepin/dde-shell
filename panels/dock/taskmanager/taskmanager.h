@@ -110,6 +110,7 @@ public:
     Q_INVOKABLE void dropFilesOnItem(const QString &itemId, const QStringList &urls);
     Q_INVOKABLE bool keepItemPreview(const QModelIndex &index);
     Q_INVOKABLE void hideItemPreview();
+    Q_INVOKABLE void hideItemPreviewImmediately();
 
     Q_INVOKABLE void activateWindow(uint32_t windowID);
     Q_INVOKABLE void saveDockElementsOrder(const QStringList &appIds);
