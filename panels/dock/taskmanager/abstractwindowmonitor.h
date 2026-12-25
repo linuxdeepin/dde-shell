@@ -50,6 +50,7 @@ public:
     virtual void presentWindows(QList<uint32_t> windowsId) = 0;
 
     virtual void hideItemPreview() = 0;
+    virtual void hideItemPreviewImmediately() = 0;
 
 Q_SIGNALS:
     void windowAdded(QPointer<AbstractWindow> window);

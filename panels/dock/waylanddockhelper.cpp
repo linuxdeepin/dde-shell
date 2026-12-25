@@ -93,6 +93,17 @@ void TreeLandDockPreviewContext::hideWindowsPreview()
     m_hideTimer.start(350);
 }
 
+void TreeLandDockPreviewContext::hideWindowsPreviewImmediately()
+{
+    if (m_tooltipActive)
+        return;
+    m_isDockMouseAreaEnter = false;
+    m_hideTimer.stop();
+    m_isPreviewEntered = false;
+    close();
+    Q_EMIT closed();
+}
+
 void TreeLandDockPreviewContext::hideTooltip()
 {
     if (!m_tooltipActive)
