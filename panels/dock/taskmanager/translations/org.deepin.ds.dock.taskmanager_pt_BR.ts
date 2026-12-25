@@ -95,7 +95,7 @@
     </message>
     <message>
         <source>Disable display scaling</source>
-        <translation type="unfinished"/>
+        <translation>Desativar escala de exibição</translation>
     </message>
     <message>
         <source>Uninstall</source>

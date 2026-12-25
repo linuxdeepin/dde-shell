@@ -95,7 +95,7 @@
     </message>
     <message>
         <source>Disable display scaling</source>
-        <translation type="unfinished"/>
+        <translation>Inhabilita l&apos;escalatge de la pantalla</translation>
     </message>
     <message>
         <source>Uninstall</source>
