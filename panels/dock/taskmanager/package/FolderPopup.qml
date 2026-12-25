@@ -160,7 +160,6 @@ PanelPopup {
                 flickableDirection: Flickable.VerticalFlick
                 ScrollBar.vertical: ScrollBar {
                     Accessible.id: "FolderPopup_ScrollBar"
-                    policy: ScrollBar.AsNeeded
                 }
                 Grid {
                     columns: root.columns
