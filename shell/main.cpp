@@ -5,23 +5,20 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
-#include <QSet>
+#include <QIcon>
 #include <QStandardPaths>
 
 #include <DApplication>
 #include <DGuiApplicationHelper>
 #include <DLog>
 #include <QQuickWindow>
-#include <QWindow>
 
-#include <csignal>
 #include <iostream>
 
-#include "applet.h"
+#include "appletconfigmanager.h"
+#include "appletmanager.h"
 #include "containment.h"
 #include "pluginloader.h"
-#include "appletconfigmanager.h"
-#include "appletloader.h"
 #include "qmlengine.h"
 #include "shell.h"
 
@@ -47,92 +44,6 @@ static void disableLogOutput()
 {
     QLoggingCategory::setFilterRules("*.debug=false");
 }
-
-class AppletManager
-{
-public:
-    explicit AppletManager(const QStringList &pluginIds, AppletConfigManager *configManager)
-    {
-        qCDebug(dsLog) << "Preloading plugins:" << pluginIds;
-        Q_ASSERT(configManager);
-
-        auto rootApplet = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
-        Q_ASSERT(rootApplet);
-
-        for (const auto &pluginId : pluginIds) {
-            auto applet = rootApplet->createApplet(DAppletData{pluginId});
-            if (!applet) {
-                qCWarning(dsLog) << "Loading plugin failed:" << pluginId;
-                continue;
-            }
-
-            auto loader = new DAppletLoader(applet, configManager);
-            m_loaders << loader;
-            QObject::connect(loader, &DAppletLoader::failed, qApp, [this, loader, pluginIds](const QString &pluginId) {
-                if (pluginIds.contains(pluginId)) {
-                    m_loaders.removeOne(loader);
-                    loader->deleteLater();
-                }
-            });
-        }
-
-        QObject::connect(configManager,
-                         &AppletConfigManager::appletEnabledChanged,
-                         qApp,
-                         [this](const QString &pluginId, bool enabled) {
-                             auto loader = loaderForPlugin(pluginId);
-                             if (!loader) {
-                                 qCWarning(dsLog) << "Unable to find the loader for applet:" << pluginId;
-                                 return;
-                             }
-
-                             if (enabled) {
-                                 loader->setPluginId(pluginId);
-                                 loader->exec();
-                             } else {
-                                 loader->remove(pluginId);
-                             }
-                         });
-    }
-    void enableSceneview()
-    {
-        auto rootApplet = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
-        rootApplet->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
-    }
-    void exec()
-    {
-        for (auto loader : std::as_const(m_loaders)) {
-            loader->exec();
-        }
-    }
-    void quit()
-    {
-        for (auto item : std::as_const(m_loaders)) {
-            item->deleteLater();
-        }
-    }
-
-    DAppletLoader *loaderForPlugin(const QString &pluginId) const
-    {
-        QString rootPluginId = pluginId;
-        QSet<QString> visitedPluginIds;
-        while (!visitedPluginIds.contains(rootPluginId)) {
-            visitedPluginIds.insert(rootPluginId);
-            const auto parent = DPluginLoader::instance()->parentPlugin(rootPluginId);
-            if (!parent.isValid())
-                break;
-            rootPluginId = parent.pluginId();
-        }
-
-        for (auto loader : m_loaders) {
-            if (loader->applet() && loader->applet()->pluginId() == rootPluginId)
-                return loader;
-        }
-        return nullptr;
-    }
-
-    QList<DAppletLoader *> m_loaders;
-};
 
 int main(int argc, char *argv[])
 {
@@ -247,25 +158,25 @@ int main(int argc, char *argv[])
         });
     }
 
-    AppletConfigManager appletConfigManager;
-    appletConfigManager.ensureAppletConfigs();
-    // TODO disable qml's cache avoid to parsing error for ExecutionEngine.
+    auto loader = DPluginLoader::instance();
     shell.disableQmlCache();
     shell.setFlickableWheelDeceleration(6000);
 
-    AppletManager manager(pluginIds, &appletConfigManager);
+    auto root = qobject_cast<DContainment *>(loader->rootApplet());
+    if (!root)
+        return EXIT_FAILURE;
     if (parser.isSet(sceneviewOption))
-        manager.enableSceneview();
+        root->setRootObject(DQmlEngine::createObject(QUrl("qrc:/shell/SceneWindow.qml")));
 
-    QMetaObject::invokeMethod(&a, [&manager](){
-        manager.exec();
-    }, Qt::QueuedConnection);
-
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [&manager]() {
-        qCInfo(dsLog) << "Exit dde-shell.";
-        DPluginLoader::instance()->destroy();
-        manager.quit();
-    });
+    QList<DAppletData> appletConfigs;
+    for (const auto &id : pluginIds)
+        appletConfigs.append(DAppletData(id));
+    DAppletManager manager(root, appletConfigs);
+    AppletConfigManager config;
+    QObject::connect(&config, &AppletConfigManager::appletEnabledChanged, &manager, &DAppletManager::setEnabled);
+    config.ensureAppletConfigs();
+    QMetaObject::invokeMethod(&manager, &DAppletManager::start, Qt::QueuedConnection);
+    QObject::connect(&a, &QCoreApplication::aboutToQuit, &manager, &DAppletManager::destroy);
 
     return a.exec();
 }

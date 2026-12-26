@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "qmlplugin.h"
 #include "applet.h"
 #include "appletitem.h"
+#include "appletservice.h"
 #include "containmentitem.h"
 #include "dstypes.h"
 #include "layershell/dlayershellwindow.h"
@@ -13,6 +14,7 @@
 #include "popupwindow.h"
 #include "private/dsqmlglobal_p.h"
 #include "quick/dsquickdrag_p.h"
+#include "serviceitem.h"
 
 #include <qqml.h>
 
@@ -36,6 +38,9 @@ void QmlpluginPlugin::registerTypes(const char *uri)
     qmlRegisterUncreatableType<Types>(uri, 1, 0, "Types", "Types");
 
     qmlRegisterAnonymousType<DApplet>(uri, 1);
+    qmlRegisterType<DServiceItem>(uri, 1, 0, "ServiceItem");
+    qmlRegisterAnonymousType<DAppletService>(uri, 1);
+    qmlRegisterUncreatableType<DServiceItem>(uri, 1, 0, "Service", "Service Attached");
     qmlRegisterType<DAppletItem>(uri, 1, 0, "AppletItem");
     qmlRegisterUncreatableType<DAppletItem>(uri, 1, 0, "Applet", "Applet Attached");
     qmlRegisterType<DContainmentItem>(uri, 1, 0, "ContainmentItem");

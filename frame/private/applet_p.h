@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -25,6 +25,7 @@ public:
 
     DPluginMetaData m_metaData;
     DAppletData m_data;
+    QPointer<DAppletService> m_service;
     QPointer<QObject> m_rootObject;
     DAppletProxy *m_proxy = nullptr;
 

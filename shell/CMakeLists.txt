@@ -19,6 +19,8 @@ add_executable(dde-shell
     appletconfigmanager.cpp
     appletloader.h
     appletloader.cpp
+    appletmanager.h
+    appletmanager.cpp
     shell.h
     shell.cpp
     treelandoutputwatcher.h
