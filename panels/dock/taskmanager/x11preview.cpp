@@ -328,7 +328,7 @@ public:
         qreal opacity = 1;
     };
 
-    QList<Thumbnail> thumbnails() const
+    QList<Thumbnail> thumbnails(qreal dpr) const
     {
         QList<Thumbnail> thumbnails;
         if (!model())
@@ -350,7 +350,7 @@ public:
                 }
             }
             if (picture.isNull())
-                picture = previewPlaceholderPixmap(index, devicePixelRatioF());
+                picture = previewPlaceholderPixmap(index, dpr);
             thumbnails.append({ id, rect.translated(offset), picture });
         }
         return thumbnails;
@@ -570,7 +570,7 @@ public:
             && WM_HELPER->hasComposite() && WM_HELPER->hasBlurWindow()) {
             uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
             const int radius = DStyleHelper(m_listView->style()).pixelMetric(DStyle::PM_FrameRadius);
-            const qreal dpr = m_listView->devicePixelRatioF();
+            const qreal dpr = m_parent->previewDevicePixelRatio();
             QPixmap pixmap = fetchWindowPreview(winId, dpr);
             if (pixmap.isNull())
                 pixmap = previewPlaceholderPixmap(index, dpr);
@@ -625,7 +625,7 @@ public:
         }
 
         uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
-        auto pixmap = fetchWindowPreview(winId, m_listView->devicePixelRatioF());
+        auto pixmap = fetchWindowPreview(winId, m_parent->previewDevicePixelRatio());
         int width = qBound(PREVIEW_CONTENT_MIN_WIDTH, calSize(logicalSize(pixmap)).width(), PREVIEW_CONTENT_MAX_WIDTH);
         return QSize(width, PREVIEW_CONTENT_HEIGHT) + QSize(PREVIEW_HOVER_BORDER * 2, PREVIEW_HOVER_BORDER * 2);
     }
@@ -929,6 +929,13 @@ void X11WindowPreviewContainer::hideEvent(QHideEvent*)
     }
 }
 
+qreal X11WindowPreviewContainer::previewDevicePixelRatio() const
+{
+    // The preview is sized before it moves to the dock's screen, so its own
+    // ratio may still be that of another screen.
+    return m_baseWindow ? m_baseWindow->devicePixelRatio() : devicePixelRatioF();
+}
+
 void X11WindowPreviewContainer::updatePosition()
 {
     if (!m_baseWindow || !m_baseWindow->screen() || !m_targetSize.isValid())
@@ -986,7 +993,7 @@ void X11WindowPreviewContainer::updatePosition()
     }
 
     auto thumbnails = TaskManagerSettings::instance()->showAppWindowList()
-        ? QList<PreviewsListView::Thumbnail>() : m_view->thumbnails();
+        ? QList<PreviewsListView::Thumbnail>() : m_view->thumbnails(previewDevicePixelRatio());
     const bool moveThumbnails = !m_isPreviewEntered && m_view->shouldMoveThumbnails(thumbnails);
     // Only the animated strip can draw inside a frame smaller than its layout.
     const QSize startSize = moveThumbnails ? m_previewFrame.size() : m_previewFrame.size().expandedTo(m_targetSize);
