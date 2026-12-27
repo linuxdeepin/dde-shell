@@ -19,6 +19,7 @@
 
 #include <DIconButton>
 #include <QByteArray>
+#include <QCache>
 #include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -78,7 +79,16 @@ static QHash<uint32_t, QPixmap> s_windowPreviewCache;
 // Failed captures are remembered briefly so paint()/sizeHint() don't issue a
 // blocking D-Bus call (up to the pipe timeout) on every repaint.
 static QHash<uint32_t, qint64> s_failedPreviewCache;
-static QHash<QString, QPixmap> s_placeholderCache;
+struct PlaceholderPixmap
+{
+    qreal devicePixelRatio;
+    QPixmap pixmap;
+};
+// Keyed by icon string, which can be a large base64 image provided by the
+// window, so the cache is bounded by the memory of its keys and pixmaps.
+static constexpr qsizetype kPlaceholderCacheMaxKiB = 8 * 1024;
+static QCache<QString, PlaceholderPixmap> s_placeholderCache(kPlaceholderCacheMaxKiB);
+static QString s_placeholderIconTheme;
 static constexpr qint64 kFailedPreviewRetryMs = 1000;
 
 static QSize logicalSize(const QPixmap &pixmap)
@@ -99,16 +109,16 @@ static void clearPreviewCaches()
     s_placeholderCache.clear();
 }
 
-static QPixmap captureWindowPreview(uint32_t winId);
+static QPixmap captureWindowPreview(uint32_t winId, qreal dpr);
 
-QPixmap fetchWindowPreview(const uint32_t &winId)
+QPixmap fetchWindowPreview(const uint32_t &winId, qreal dpr)
 {
     // TODO: check kwin is load screenshot plugin
     if (!WM_HELPER->hasComposite())
         return QPixmap();
 
     const auto cached = s_windowPreviewCache.constFind(winId);
-    if (cached != s_windowPreviewCache.cend())
+    if (cached != s_windowPreviewCache.cend() && qFuzzyCompare(cached->devicePixelRatio(), dpr))
         return cached.value();
 
     const auto failed = s_failedPreviewCache.constFind(winId);
@@ -116,7 +126,7 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
         && QDateTime::currentMSecsSinceEpoch() - failed.value() < kFailedPreviewRetryMs)
         return QPixmap();
 
-    QPixmap pixmap = captureWindowPreview(winId);
+    QPixmap pixmap = captureWindowPreview(winId, dpr);
     if (pixmap.isNull()) {
         // Stamp after the capture: a failure can take up to the pipe timeout,
         // which would otherwise already exceed the retry delay.
@@ -128,7 +138,7 @@ QPixmap fetchWindowPreview(const uint32_t &winId)
     return pixmap;
 }
 
-static QPixmap captureWindowPreview(uint32_t winId)
+static QPixmap captureWindowPreview(uint32_t winId, qreal dpr)
 {
     // pipe read write fd
     int fd[2];
@@ -223,7 +233,6 @@ static QPixmap captureWindowPreview(uint32_t winId)
         return QPixmap();
 
     // Scale once to the size the thumbnail is drawn at (in device pixels).
-    const qreal dpr = qApp->devicePixelRatio();
     const QSize thumbnailSize = calSize(image.size()) * dpr;
     QPixmap pixmap = QPixmap::fromImage(image.size() == thumbnailSize
         ? image.copy()
@@ -245,7 +254,7 @@ static QSize calSize(const QSize &imageSize)
     return imageSize.scaled(imageSize * factor, Qt::KeepAspectRatio);
 }
 
-static QPixmap previewPlaceholderPixmap(const QModelIndex &index)
+static QPixmap previewPlaceholderPixmap(const QModelIndex &index, qreal dpr)
 {
     QVariant iconData = index.data(TaskManager::WinIconRole);
     if (iconData.toString().isEmpty())
@@ -255,23 +264,29 @@ static QPixmap previewPlaceholderPixmap(const QModelIndex &index)
         return {};
 
     // Decoding base64 / looking up the icon theme is too slow to repeat per paint.
-    const auto cached = s_placeholderCache.constFind(iconString);
-    if (cached != s_placeholderCache.cend())
-        return cached.value();
+    const QString iconTheme = QIcon::themeName();
+    if (s_placeholderIconTheme != iconTheme) {
+        s_placeholderCache.clear();
+        s_placeholderIconTheme = iconTheme;
+    }
+    const auto cached = s_placeholderCache.object(iconString);
+    if (cached && qFuzzyCompare(cached->devicePixelRatio, dpr))
+        return cached->pixmap;
 
     const QSize placeholderSize(PREVIEW_CONTENT_HEIGHT / 2, PREVIEW_CONTENT_HEIGHT / 2);
     QPixmap pixmap;
     const int base64Pos = iconString.indexOf(QLatin1String("base64,"));
     if (base64Pos >= 0) {
         if (pixmap.loadFromData(QByteArray::fromBase64(iconString.mid(base64Pos + 7).toLatin1()))) {
-            const qreal dpr = qApp->devicePixelRatio();
             pixmap = pixmap.scaled(placeholderSize * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
             pixmap.setDevicePixelRatio(dpr);
         }
     } else {
-        pixmap = QIcon::fromTheme(iconString).pixmap(placeholderSize);
+        pixmap = QIcon::fromTheme(iconString).pixmap(placeholderSize, dpr);
     }
-    s_placeholderCache.insert(iconString, pixmap);
+    const qsizetype bytes = iconString.size() * qsizetype(sizeof(QChar))
+        + qsizetype(pixmap.width()) * pixmap.height() * pixmap.depth() / 8;
+    s_placeholderCache.insert(iconString, new PlaceholderPixmap{dpr, pixmap}, bytes / 1024 + 1);
     return pixmap;
 }
 
@@ -335,7 +350,7 @@ public:
                 }
             }
             if (picture.isNull())
-                picture = previewPlaceholderPixmap(index);
+                picture = previewPlaceholderPixmap(index, devicePixelRatioF());
             thumbnails.append({ id, rect.translated(offset), picture });
         }
         return thumbnails;
@@ -555,9 +570,10 @@ public:
             && WM_HELPER->hasComposite() && WM_HELPER->hasBlurWindow()) {
             uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
             const int radius = DStyleHelper(m_listView->style()).pixelMetric(DStyle::PM_FrameRadius);
-            QPixmap pixmap = fetchWindowPreview(winId);
+            const qreal dpr = m_listView->devicePixelRatioF();
+            QPixmap pixmap = fetchWindowPreview(winId, dpr);
             if (pixmap.isNull())
-                pixmap = previewPlaceholderPixmap(index);
+                pixmap = previewPlaceholderPixmap(index, dpr);
             paintThumbnail(painter, option.rect, pixmap, radius,
                            themeType == DGuiApplicationHelper::DarkType);
             if (option.state.testFlag(QStyle::State_MouseOver)) {
@@ -609,7 +625,7 @@ public:
         }
 
         uint32_t winId = index.data(TaskManager::WinIdRole).toUInt();
-        auto pixmap = fetchWindowPreview(winId);
+        auto pixmap = fetchWindowPreview(winId, m_listView->devicePixelRatioF());
         int width = qBound(PREVIEW_CONTENT_MIN_WIDTH, calSize(logicalSize(pixmap)).width(), PREVIEW_CONTENT_MAX_WIDTH);
         return QSize(width, PREVIEW_CONTENT_HEIGHT) + QSize(PREVIEW_HOVER_BORDER * 2, PREVIEW_HOVER_BORDER * 2);
     }
