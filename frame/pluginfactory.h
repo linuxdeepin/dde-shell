@@ -1,12 +1,14 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
+#include "appletservice.h"
 #include "dsglobal.h"
 
 #include <QObject>
+#include <functional>
 
 DS_BEGIN_NAMESPACE
 
@@ -27,6 +29,9 @@ public:
 
     using CreateAppletFunction = std::function<DApplet *(QObject *)>;
     void registerInstance(CreateAppletFunction func);
+    using CreateServiceFunction = std::function<DAppletService *(QObject *)>;
+    void registerService(CreateServiceFunction func);
+    DAppletService *createService(QObject *parent = nullptr) const;
 
     template<class T>
     static inline T *registerApplet(QObject *parent)
@@ -43,7 +48,10 @@ DS_END_NAMESPACE
 
 Q_DECLARE_INTERFACE(DS_NAMESPACE::DAppletFactory, DAppletFactory_iid)
 
-#define D_APPLET_CLASS(classname) \
+#define D_APPLET_CLASS(classname) D_APPLET_SERVICE(DS_NAMESPACE::DAppletService, classname)
+
+// clang-format off
+#define D_APPLET_SERVICE(servicename, classname) \
  \
 namespace { \
  \
@@ -57,6 +65,8 @@ class DS_SHARE classname##AppletFactory : public DS_NAMESPACE::DAppletFactory \
         : DS_NAMESPACE::DAppletFactory() \
     { \
         registerInstance(registerApplet<classname>); \
+        registerService(registerApplet<servicename>); \
     } \
 }; \
 }
+// clang-format on

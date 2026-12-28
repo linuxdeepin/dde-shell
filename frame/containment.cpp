@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -33,6 +33,11 @@ DContainment::~DContainment()
 
 DApplet *DContainment::createApplet(const DAppletData &data)
 {
+    return createApplet(data, nullptr);
+}
+
+DApplet *DContainment::createApplet(const DAppletData &data, DAppletService *service)
+{
     D_D(DContainment);
     if (!DPluginMetaData::isRootPlugin(this->pluginId())) {
         const auto children = DPluginLoader::instance()->childrenPlugin(this->pluginId());
@@ -40,7 +45,7 @@ DApplet *DContainment::createApplet(const DAppletData &data)
             return nullptr;
         }
     }
-    auto applet = DPluginLoader::instance()->loadApplet(data);
+    auto applet = DPluginLoader::instance()->loadApplet(data, service);
     if (!applet) {
         return nullptr;
     }
@@ -71,6 +76,9 @@ void DContainment::removeApplet(DApplet *applet)
     }
     if (auto view = applet->rootObject()) {
         d->model()->remove(view);
+        // Run QML destruction handlers while the attached applet, its context
+        // and its parent panel still exist. Child views retire before parents.
+        view->deleteLater();
     }
     applet->deleteLater();
 }

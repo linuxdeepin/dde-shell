@@ -6,9 +6,8 @@
 
 #include "dsglobal.h"
 
-#include <QObject>
 #include <QMap>
-#include <QStringList>
+#include <QObject>
 
 namespace Dtk::Core {
 class DConfig;
@@ -22,18 +21,13 @@ class AppletConfigManager : public QObject
 public:
     explicit AppletConfigManager(QObject *parent = nullptr);
 
-    QStringList disabledPlugins() const;
-    bool isAppletEnabled(const QString &pluginId) const;
     void ensureAppletConfigs();
 
 Q_SIGNALS:
     void appletEnabledChanged(const QString &pluginId, bool enabled);
 
 private:
-    void setAppletEnabled(const QString &pluginId, bool enabled);
-
     QMap<QString, Dtk::Core::DConfig *> m_appletConfigs;
-    QStringList m_disabledPlugins;
 };
 
 DS_END_NAMESPACE
