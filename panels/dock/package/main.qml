@@ -112,6 +112,27 @@ Window {
         ? dockLeftPartSizeWithMargin + appAreaSideSpacing : gridLayout.classicSpacing
     property bool taskOverflowActive: false
     property bool traySizeAnimationRunning: false
+    property Item trayDragSource: null
+    property bool trayDragLayoutLocked: false
+
+    onTrayDragSourceChanged: {
+        if (trayDragSource)
+            trayDragLayoutLocked = true
+        else
+            Qt.callLater(unlockTrayDragLayout)
+    }
+    function updateTrayDragSource(source, active) {
+        if (active)
+            trayDragSource = source
+        else if (trayDragSource === source)
+            trayDragSource = null
+    }
+
+    function unlockTrayDragLayout() {
+        // Let drop cleanup update the tray size and start any resize animation.
+        if (!trayDragSource && !traySizeAnimationRunning)
+            trayDragLayoutLocked = false
+    }
 
     function centeredIconMargin(gridLayoutSize, appAreaSize) {
         const lastPosition = gridLayoutSize - appAreaSize

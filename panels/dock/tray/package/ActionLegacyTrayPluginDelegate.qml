@@ -174,6 +174,8 @@ AppletItemButton {
     }
     Drag.supportedActions: Qt.MoveAction
     Drag.onActiveChanged: {
+        Panel.rootObject.updateTrayDragSource(root, Drag.active)
+
         // only drag application-tray plugin can activate application-tray action
         if (model.surfaceId.startsWith("application-tray")) {
             DDT.TraySortOrderModel.actionsAlwaysVisible = Drag.active
