@@ -4,6 +4,7 @@
 
 #include "popupwindow.h"
 
+#include <DGuiApplicationHelper>
 #include <xcb/xcb.h>
 
 DS_BEGIN_NAMESPACE
@@ -36,6 +37,16 @@ PopupWindow::PopupWindow(QWindow *parent)
 void PopupWindow::setWindowGeometry(int px, int py, int pw, int ph)
 {
     this->setGeometry(px, py, pw, ph);
+}
+
+void PopupWindow::showEvent(QShowEvent *event)
+{
+    QQuickApplicationWindow::showEvent(event);
+
+    // The X11 window manager does not restack override-redirect windows.
+    if (Dtk::Gui::DGuiApplicationHelper::isXWindowPlatform()) {
+        raise();
+    }
 }
 
 void PopupWindow::mouseReleaseEvent(QMouseEvent *event)
