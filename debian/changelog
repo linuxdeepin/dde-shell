@@ -1,3 +1,9 @@
+dde-shell (2.0.49.2) unstable; urgency=medium
+
+  * Hand tray startup to systemd and track lock screen state asynchronously.
+
+ -- Wu JiangYu <wujiangyu@uniontech.com>  Mon, 28 Dec 2026 15:44:35 +0800
+
 dde-shell (2.0.49.1) unstable; urgency=medium
 
   * fix: fix bubble list layout update on height change
