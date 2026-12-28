@@ -105,7 +105,12 @@ ContainmentItem {
         // Window-split title layout has priority. Otherwise keep the dock-sized
         // icons and move excess tasks into overflow.
         enabled: !textCalculator.enabled || textCalculator.totalWidth <= 0
-        availableExtent: Math.max(0, taskmanager.calcRemainingSpace(Panel.rootObject.dockItemMaxSize) - taskmanager.startPadding)
+        Binding on availableExtent {
+            // Keep the last capacity until the tray settles after a plugin drag.
+            when: !taskmanager.fashionMode || !Panel.rootObject.trayDragLayoutLocked
+            value: Math.max(0, taskmanager.calcRemainingSpace(Panel.rootObject.dockItemMaxSize) - taskmanager.startPadding)
+            restoreMode: Binding.RestoreNone
+        }
         fallbackItemExtent: Math.max(1, Panel.rootObject.dockItemMaxSize * taskmanager.iconWidthToMaxSizeRatio)
         spacing: taskmanager.appTitleSpacing
         overflowSidePadding: taskmanager.appTitleSpacing + 1
