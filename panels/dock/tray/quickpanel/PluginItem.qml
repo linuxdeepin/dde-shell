@@ -21,6 +21,9 @@ Control {
     property bool canDrag: canDragByFlags
     property int radius: 8
     property bool isActive
+
+    Drag.onActiveChanged: Panel.rootObject.updateTrayDragSource(root, Drag.active)
+
     function updateSurface()
     {
         surfaceLayer.updateSurfacePosition()
