@@ -23,6 +23,7 @@ public:
     Q_INVOKABLE void setWindowGeometry(int px, int py, int pw, int ph);
 
 protected:
+    void showEvent(QShowEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
