@@ -5,9 +5,18 @@
         <property access="read" type="(iiii)" name="geometry">
             <annotation name="org.qtproject.QtDBus.QtTypeName" value="QRect"/>
         </property>
+        <property access="read" type="(iiii)" name="desktopGeometry">
+            <annotation name="org.qtproject.QtDBus.QtTypeName" value="QRect"/>
+        </property>
         <property access="readwrite" type="i" name="position"/>
         <property access="readwrite" type="b" name="showInPrimary"/>
         <method name="callShow"/>
         <method name="ReloadPlugins"/>
+        <method name="trayWindowPosition">
+            <arg name="x" type="i" direction="in"/>
+            <arg name="y" type="i" direction="in"/>
+            <arg name="position" type="(ii)" direction="out"/>
+            <annotation name="org.qtproject.QtDBus.QtTypeName.Out0" value="QPoint"/>
+        </method>
     </interface>
 </node>

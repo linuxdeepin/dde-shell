@@ -331,6 +331,13 @@ void PluginSurface::plugin_destroy(Resource *resource)
 
 void PluginSurface::setGlobalPos(const QPoint &pos)
 {
+    // Screens can have different scales on Wayland and there is no desktop in
+    // physical pixels, so the logical position is what a client can use.
+    if (QStringLiteral("wayland") == QGuiApplication::platformName()) {
+        send_raw_global_pos(pos.x(), pos.y());
+        return;
+    }
+
     QRect g = qApp->primaryScreen() ? qApp->primaryScreen()->geometry() : QRect();
     for (auto *screen : qApp->screens())
     {
