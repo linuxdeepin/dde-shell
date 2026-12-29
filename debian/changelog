@@ -1,3 +1,31 @@
+dde-shell (6.2.5) unstable; urgency=medium
+
+  * fix(dock): constrain tooltip width for long app group names
+  * fix(dock): handle resize drag with passive pointer
+  * fix: prevent dock from showing during fullscreen playback
+  * fix(dock): prevent hover background distortion when dragging app
+    icon
+  * fix(dock): 修复任务栏应用组面板超长标题无 tips 提示
+  * fix(osd): remove unimplemented groups_done override in
+    OutputGroupManager
+  * fix(dock): clip transparent dock area on compositor switch
+  * fix(dock): clear exposed pixels on edge switch (#2024)
+  * fix(dock): defer icon alignment during scale animation
+  * fix: keep empty app tray hidden during plugin drags
+  * fix: reset preview state on hide event
+  * fix(dock): keep Treeland previews on re-entry [cherry-pick]
+  * fix(dock-preview): hide window preview immediately on activate
+  * build: gate qt6-wayland-dev-tools dependency on Qt 6.12 tools
+    package
+  * fix(dock): restore native X11 dock decorations [cherry-pick]
+  * fix(dock): keep dock mapped between animation phases
+  * fix(dock): stabilize task layout during tray drag
+  * fix(dock): remove hardcoded scrollbar policy in FolderPopup [cherry-
+    pick]
+  * fix: ensure popup windows raise on X11 show [cherry-pick]
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Tue, 29 Dec 2026 20:47:58 +0800
+
 dde-shell (6.2.4) unstable; urgency=medium
 
   * fix(frame): avoid UI destruction on XIO exit [cherry-pick]
