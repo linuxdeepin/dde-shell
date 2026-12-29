@@ -63,8 +63,7 @@ bool NotifyServerApplet::init()
     // thread, so the expiry close is forwarded through this typed signal with a
     // queued connection; the wrapper slots below keep their existing
     // QMetaObject::invokeMethod delivery.
-    connect(this, &NotifyServerApplet::notificationClosedForwarded,
-            m_manager, &NotificationManager::notificationClosed, Qt::QueuedConnection);
+    connect(this, &NotifyServerApplet::notificationClosedForwarded, m_manager, &NotificationManager::notificationClosed, Qt::QueuedConnection);
 
     // ExpireTimer tracks every displayed notification. On expiry, close it
     // through the same path as a user close; the frontends then close their
