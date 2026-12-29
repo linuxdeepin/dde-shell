@@ -418,25 +418,18 @@ bool TaskManager::showAttentionAnimation()
     return Settings->showAttentionAnimation();
 }
 
-QString TaskManager::desktopIdToAppId(const QString& desktopId)
-{
-    return Q_LIKELY(desktopId.endsWith(".desktop")) ? desktopId.chopped(8) : desktopId;
-}
-
 bool TaskManager::requestDockByDesktopId(const QString& desktopID)
 {
     if (!Settings->dockedApplicationsEnabled()) return false;
-    QString appId = desktopIdToAppId(desktopID);
-    // 检查应用是否已经在任务栏中，如果是则返回 false
-    if (IsDocked(appId))
+    if (IsDocked(desktopID))
         return false;
 
-    return RequestDock(appId);
+    return RequestDock(desktopID);
 }
 
 bool TaskManager::requestUndockByDesktopId(const QString& desktopID)
 {
-    return RequestUndock(desktopIdToAppId(desktopID));
+    return RequestUndock(desktopID);
 }
 
 bool TaskManager::RequestDock(QString appID)
