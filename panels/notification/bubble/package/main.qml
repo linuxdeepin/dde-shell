@@ -18,53 +18,31 @@ Window {
         if (!dockApplet)
             return 0
 
-        let dockScreen = dockApplet.screenName
-        let screen = root.screen.name
-        if (dockScreen !== screen)
+        const output = root.screen
+        if (!output || dockApplet.screenName !== output.name || dockApplet.position !== position)
             return 0
 
-        let dockPosition = dockApplet.position
-        if (dockPosition !== position)
+        // Only the offset relative to the screen origin is in device pixels.
+        const rect = dockApplet.frontendWindowRect
+        const dpr = output.devicePixelRatio
+        const x = (rect.x - output.virtualX) / dpr
+        const y = (rect.y - output.virtualY) / dpr
+        const width = rect.width / dpr
+        const height = rect.height / dpr
+        if (width <= 0 || height <= 0 || x >= output.width || y >= output.height
+                || x + width <= 0 || y + height <= 0)
             return 0
 
-        // Use frontendWindowRect to calculate the actual visible dock area,
-        // so the margin accurately tracks dock position during hide/show animations
-        let frontendRect = dockApplet.frontendWindowRect
-        let dpr = root.screen.devicePixelRatio
-        let dockGeometry = Qt.rect(
-            frontendRect.x / dpr,
-            frontendRect.y / dpr,
-            frontendRect.width / dpr,
-            frontendRect.height / dpr
-        )
-
-        let screenGeometry = Qt.rect(
-            root.screen.virtualX,
-            root.screen.virtualY,
-            root.screen.width,
-            root.screen.height
-        )
-
-        // Cap margin at dockSize to prevent incorrect values during position transitions
-        // (when frontendWindowRect may temporarily have wrong dimensions because
-        // position() changes immediately but window geometry hasn't updated yet)
-        let dockSize = dockApplet.dockSize
-
+        // The position can change before the rectangle leaves the previous edge.
         switch (position) {
-            case 0: { // DOCK_TOP
-                let visibleHeight = Math.max(0, dockGeometry.y + dockGeometry.height - screenGeometry.y)
-                return Math.min(visibleHeight, dockSize)
-            }
-            case 1: { // DOCK_RIGHT
-                let visibleWidth = Math.max(0, screenGeometry.x + screenGeometry.width - dockGeometry.x)
-                return Math.min(visibleWidth, dockSize)
-            }
-            case 2: { // DOCK_BOTTOM
-                let visibleHeight = Math.max(0, screenGeometry.y + screenGeometry.height - dockGeometry.y)
-                return Math.min(visibleHeight, dockSize)
-            }
-            return 0
+        case 0: // Top
+            return width >= height && y < output.height / 2 ? Math.round(y + height) : 0
+        case 1: // Right
+            return height >= width && x > output.width / 2 ? Math.round(output.width - x) : 0
+        case 2: // Bottom
+            return width >= height && y > output.height / 2 ? Math.round(output.height - y) : 0
         }
+        return 0
     }
 
     visible: Applet.visible
