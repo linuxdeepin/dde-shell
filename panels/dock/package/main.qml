@@ -413,13 +413,9 @@ Window {
             dock.visible = true;
         }
 
-        onStopped: {
-            if (!dock.compositorDrivenResize) {
-                dock.visible = true;
-            } else {
-                dock.visible = ((dock.useColumnLayout ? dock.width : dock.height) !== 1);
-            }
-
+        onFinished: {
+            // Keep the window mapped between animation phases. Hiding it at
+            // 1px would recreate the Wayland layer surface on the next frame.
             dock.positionForAnimation = Panel.position;
             changeDragAreaAnchor()
             // If this was a hide animation during position change, prepare for show animation
@@ -1067,7 +1063,7 @@ Window {
                 dockAnimation.isPositionChanging = false;
             } else {
                 // Start hide animation at old position
-                // When animation completes, onStopped will handle show animation
+                // Only a completed hide should start the show animation.
                 dockAnimation.startAnimation(false);
             }
         }
