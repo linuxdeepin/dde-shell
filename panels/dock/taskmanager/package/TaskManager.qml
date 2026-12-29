@@ -180,7 +180,7 @@ ContainmentItem {
                 required property list<string> windows
                 z: attention ? -1 : 0
                 property bool visibility: {
-                    let draggedAppId = taskmanager.Applet.desktopIdToAppId(launcherDndDropArea.launcherDndDesktopId)
+                    let draggedAppId = launcherDndDropArea.launcherDndDesktopId
                     if (itemId !== draggedAppId) {
                         return true 
                     }
@@ -450,7 +450,7 @@ ContainmentItem {
                 let targetIndex = targetIndexAt(drag.x, drag.y)
                 if (isOverflowButtonIndex(targetIndex) || !requestDockIfNeeded()) return
                 drag.acceptProposedAction()
-                let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
+                let appId = launcherDndDesktopId
                 let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
                 if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
                     if (taskmanager.Applet.windowSplit) {
@@ -466,7 +466,7 @@ ContainmentItem {
                 if (launcherDndDesktopId === "") return
                 if (launcherDndDragSource === "overflow-popup") {
                     pendingOverflowDrop = {
-                        appId: taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId),
+                        appId: launcherDndDesktopId,
                         winId: launcherDndWinId,
                         targetIndex: overflowTargetIndexAt(drop.x, drop.y)
                     }
@@ -481,7 +481,7 @@ ContainmentItem {
                     return
                 }
                 if (!requestDockIfNeeded()) return
-                let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
+                let appId = launcherDndDesktopId
                 let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
                 if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
                     if (taskmanager.Applet.windowSplit) {
