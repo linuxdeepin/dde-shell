@@ -62,6 +62,12 @@ void BubbleModel::push(BubbleItem *bubble)
     }
 
     if (m_processPendingTimer->isActive()) {
+        const int row = replaceBubbleIndex(m_pendingBubbles, bubble);
+        if (row >= 0) {
+            m_pendingBubbles.at(row)->deleteLater();
+            m_pendingBubbles.replace(row, bubble);
+            return;
+        }
         m_pendingBubbles.enqueue(bubble);
     } else {
         insertBubble(bubble);
@@ -91,13 +97,13 @@ void BubbleModel::insertBubble(BubbleItem *bubble)
 
 bool BubbleModel::isReplaceBubble(const BubbleItem *bubble) const
 {
-    return replaceBubbleIndex(bubble) >= 0;
+    return replaceBubbleIndex(m_bubbles, bubble) >= 0;
 }
 
 BubbleItem *BubbleModel::replaceBubble(BubbleItem *bubble)
 {
     Q_ASSERT(isReplaceBubble(bubble));
-    const auto replaceIndex = replaceBubbleIndex(bubble);
+    const auto replaceIndex = replaceBubbleIndex(m_bubbles, bubble);
     const auto oldBubble = m_bubbles[replaceIndex];
 
     m_bubbles.replace(replaceIndex, bubble);
@@ -143,6 +149,13 @@ BubbleItem *BubbleModel::removeById(qint64 id)
         }
     }
 
+    for (int i = 0; i < m_pendingBubbles.size(); ++i) {
+        if (m_pendingBubbles.at(i)->id() == id) {
+            auto item = m_pendingBubbles.takeAt(i);
+            item->deleteLater();
+            return item;
+        }
+    }
     return nullptr;
 }
 
@@ -244,11 +257,11 @@ void BubbleModel::clearInvalidBubbles()
     }
 }
 
-int BubbleModel::replaceBubbleIndex(const BubbleItem *bubble) const
+int BubbleModel::replaceBubbleIndex(const QList<BubbleItem *> &items, const BubbleItem *bubble) const
 {
     if (bubble->isReplace()) {
-        for (int i = 0; i < m_bubbles.size(); i++) {
-            auto item = m_bubbles[i];
+        for (int i = 0; i < items.size(); i++) {
+            auto item = items[i];
             if (item->appName() != bubble->appName())
                 continue;
 

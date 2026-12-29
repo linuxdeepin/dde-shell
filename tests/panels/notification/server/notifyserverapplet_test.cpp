@@ -11,9 +11,9 @@
 #include <QVariant>
 #include <QStandardItemModel>
 
-#include "notifyserverapplet.h"
 #include "notificationmanager.h"
 #include "notificationsetting.h"
+#include "notifyserverapplet.h"
 
 using namespace notification;
 using ::testing::_;

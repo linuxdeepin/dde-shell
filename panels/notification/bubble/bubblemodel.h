@@ -63,7 +63,7 @@ public:
 private:
     void insertBubble(BubbleItem *bubble);
     void updateBubbleCount(int count);
-    int replaceBubbleIndex(const BubbleItem *bubble) const;
+    int replaceBubbleIndex(const QList<BubbleItem *> &items, const BubbleItem *bubble) const;
     void updateBubbleTimeTip();
     void updateContentRowCount(int rowCount);
 
