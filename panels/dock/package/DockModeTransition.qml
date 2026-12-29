@@ -9,6 +9,7 @@ Item {
     id: root
 
     required property int targetAlignment
+    required property real windowContentWidth
     required property Item dockContent
     required property Item contentLayout
     required property Item iconContainer
@@ -20,6 +21,7 @@ Item {
     property real iconMovementProgress: 0
     property real widthExpansionProgress: 0
     property bool componentInitialized: false
+    property real windowProgress: 0
     property bool waitingForResize: false
 
     property real expandedDockWidth: 0
@@ -36,22 +38,30 @@ Item {
             ? Math.max(0, compactDockWidth - trailingAreaWidth) : initialLayoutWidth)
     readonly property int animatedDockWidth: Math.max(1, Math.round(compactDockWidth
         + (expandedDockWidth - compactDockWidth) * widthExpansionProgress))
+    // Match the integer centering used by the X11 layer shell for odd widths.
+    function centeredX(width) {
+        return Math.floor((expandedDockWidth - width) / 2)
+    }
     readonly property real iconTranslationX: {
         if (!transitionActive)
             return 0
         // Compensate for the moving left edge of the centered content.
-        const contentOriginOffset = (dockContent.width - compactDockWidth) / 2
-        const fashionIconX = targetAlignment === Dock.CenterAlignment ? initialIconX : iconContainer.x
+        const contentOriginOffset = centeredX(compactDockWidth) - centeredX(dockContent.width)
+        // Leaving fashion mode can remove the leading applet before the first frame.
+        const fashionIconX = targetAlignment === Dock.FashionAlignment ? iconContainer.x : initialIconX
         const centeredIconX = involvesCenteredMode && targetAlignment === Dock.FashionAlignment
             ? initialIconX : iconContainer.x
         const iconTravelDistance = (involvesCenteredMode ? centeredIconX : leftAlignedIconX)
-            - fashionIconX - (expandedDockWidth - compactDockWidth) / 2
-        // Centering uses the destination layout; other directions use the compact layout.
-        const layoutOriginOffset = targetAlignment === Dock.CenterAlignment ? fashionIconX - centeredIconX : 0
+            - fashionIconX - centeredX(compactDockWidth)
+        const layoutOriginOffset = fashionIconX - iconContainer.x
         return contentOriginOffset + layoutOriginOffset
             + iconTravelDistance * (involvesCenteredMode ? widthExpansionProgress : iconMovementProgress)
     }
-    readonly property bool contentWidthSettled: Math.abs(dockContent.width - animatedDockWidth) <= 1
+    // Expand the X11 surface during the first 400 ms, shrink it during the
+    // last 400 ms. Leave room for the old frame until the next one is painted.
+    readonly property int animatedWindowWidth: Math.max(animatedDockWidth, Math.round(compactDockWidth
+        + (expandedDockWidth - compactDockWidth) * windowProgress))
+    readonly property bool contentWidthSettled: Math.abs(windowContentWidth - animatedDockWidth) <= 1
 
     // Capture the current geometry before changing any visual bindings.
     signal transitionPreparing()
@@ -68,7 +78,11 @@ Item {
             finishTransition()
     }
 
-    onContentWidthSettledChanged: finishAfterResize()
+    onContentWidthSettledChanged: {
+        // Do not change the requested window width from inside its own resize notification.
+        if (waitingForResize && contentWidthSettled)
+            Qt.callLater(finishAfterResize)
+    }
 
     onTargetAlignmentChanged: {
         if (!componentInitialized)
@@ -86,6 +100,7 @@ Item {
             initialIconX = iconContainer.x
             iconMovementProgress = enteringFashionMode ? 1 : 0
             widthExpansionProgress = enteringFashionMode ? 1 : 0
+            windowProgress = widthExpansionProgress
             transitionActive = true
             // Use the normal destination layout for centered mode, and the
             // compact layout for transitions involving classic mode.
@@ -108,6 +123,16 @@ Item {
 
     ParallelAnimation {
         id: modeSwitchAnimation
+        SequentialAnimation {
+            PauseAnimation { duration: root.targetAlignment === Dock.FashionAlignment ? 200 : 0 }
+            NumberAnimation {
+                target: root
+                property: "windowProgress"
+                to: root.targetAlignment === Dock.FashionAlignment ? 0 : 1
+                duration: 400
+                easing.type: Easing.InOutSine
+            }
+        }
         NumberAnimation {
             target: root
             property: "widthExpansionProgress"
@@ -128,7 +153,7 @@ Item {
                 easing.type: Easing.InOutCubic
             }
         }
-        // Keep coordinate compensation until the final Wayland configure lands.
+        // Keep coordinate compensation until the window reaches the final width.
         onFinished: {
             root.waitingForResize = true
             root.finishAfterResize()
