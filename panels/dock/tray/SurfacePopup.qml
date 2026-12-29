@@ -88,6 +88,8 @@ Item {
                 Component.onCompleted: { Accessible.id = "SurfaceSubPopup" }
                 objectName: "stashed's subPopup"
                 transientParent: menuWindow
+                parentSurface: menu.shellSurface
+                popupFactory: subMenuLoader.sourceComponent
                 surfaceAcceptor: function (surfaceId) {
                     if (root.surfaceAcceptor && !root.surfaceAcceptor(surfaceId))
                         return false
