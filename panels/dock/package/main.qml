@@ -25,7 +25,6 @@ Window {
     readonly property bool animateX11Window: usePreferredWidth && modeTransition.transitionActive
     readonly property bool sliding: hideShowAnimation.running || dockAnimation.running
     readonly property point dockTranslation: Qt.point(dockTransform.x, dockTransform.y)
-    readonly property int dockFloatingMargin: Math.round(fashionDock.animatedFloatingMargin)
     readonly property rect dockContentRect: animateX11Window
         ? Qt.rect(dockContainer.x, dockContainer.y, dockContainer.width, dockContainer.height)
         : Qt.rect(0, 0, 0, 0)
@@ -267,15 +266,15 @@ Window {
         ? (positionForAnimation === Dock.Top ? DLayerShellWindow.AnchorTop : DLayerShellWindow.AnchorBottom)
         : position2Anchors(positionForAnimation)
     DLayerShellWindow.topMargin: positionForAnimation === Dock.Top
-        ? dockFloatingMargin
+        ? Math.round(fashionDock.animatedFloatingMargin)
         : 0
 
     DLayerShellWindow.bottomMargin: positionForAnimation === Dock.Bottom
-        ? dockFloatingMargin
+        ? Math.round(fashionDock.animatedFloatingMargin)
         : 0
     DLayerShellWindow.layer: DLayerShellWindow.LayerTop
     DLayerShellWindow.exclusionZone: Panel.hideMode === Dock.KeepShowing
-        ? Applet.dockSize + dockFloatingMargin
+        ? Applet.dockSize + Math.round(fashionDock.animatedFloatingMargin)
         : 0
     DLayerShellWindow.scope: "dde-shell/dock"
     DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityNone

@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import org.deepin.dtk 1.0
 import org.deepin.dtk.style 1.0 as DStyle
 import org.deepin.ds 1.0
+import org.deepin.ds.dock 1.0
 import org.deepin.ds.notification
 import org.deepin.ds.notificationcenter
 
@@ -34,43 +35,17 @@ Window {
         return Qt.application.screens[0]
     }
     
-    function windowMargin(position) {
-        let dockApplet = DS.applet("org.deepin.ds.dock")
-        if (!dockApplet)
-            return 0
+    readonly property bool isWayland: Qt.platform.pluginName === "wayland"
+    readonly property var dockMargins: {
+        const dockApplet = DS.applet("org.deepin.ds.dock")
+        if (!dockApplet || !root.screen || dockApplet.screenName !== root.screen.name)
+            return null
 
-        const output = root.screen
-        if (!output || dockApplet.screenName !== output.name || dockApplet.position !== position)
-            return 0
+        // The Wayland compositor already reserves space for an always-visible dock.
+        if (root.isWayland && dockApplet.hideMode === Dock.KeepShowing)
+            return null
 
-        // Only the offset relative to the screen origin is in device pixels.
-        const rect = dockApplet.frontendWindowRect
-        const dpr = output.devicePixelRatio
-        const x = (rect.x - output.virtualX) / dpr
-        const y = (rect.y - output.virtualY) / dpr
-        const width = rect.width / dpr
-        const height = rect.height / dpr
-        if (width <= 0 || height <= 0 || x >= output.width || y >= output.height
-                || x + width <= 0 || y + height <= 0)
-            return 0
-
-        // The position can change before the rectangle leaves the previous edge.
-        switch (position) {
-        case 0: // Top
-            return width >= height && y < output.height / 2 ? Math.round(y + height) : 0
-        case 1: // Right
-            return height >= width && x > output.width / 2 ? Math.round(output.width - x) : 0
-        case 2: // Bottom
-            return width >= height && y > output.height / 2 ? Math.round(output.height - y) : 0
-        }
-        return 0
-    }
-
-    function layerShellMargin(position) {
-        if (Qt.platform.pluginName === "wayland")
-            return 0
-
-        return windowMargin(position)
+        return dockApplet.visibleDockMargins
     }
 
     // visible: true
@@ -82,10 +57,10 @@ Window {
     // height: 800
     DLayerShellWindow.layer: DLayerShellWindow.LayerOverlay
     DLayerShellWindow.anchors: DLayerShellWindow.AnchorRight | DLayerShellWindow.AnchorTop | DLayerShellWindow.AnchorBottom
-    DLayerShellWindow.topMargin: layerShellMargin(0) + contentPadding
-    DLayerShellWindow.rightMargin: layerShellMargin(1) + contentPadding
-    DLayerShellWindow.bottomMargin: layerShellMargin(2) + contentPadding
-    DLayerShellWindow.exclusionZone: Qt.platform.pluginName === "wayland" ? 0 : -1
+    DLayerShellWindow.topMargin: (root.dockMargins?.top ?? 0) + contentPadding
+    DLayerShellWindow.rightMargin: (root.dockMargins?.right ?? 0) + contentPadding
+    DLayerShellWindow.bottomMargin: (root.dockMargins?.bottom ?? 0) + contentPadding
+    DLayerShellWindow.exclusionZone: root.isWayland ? 0 : -1
     DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityOnDemand
     palette: DTK.palette
     ColorSelector.family: Palette.CrystalColor

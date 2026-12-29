@@ -9,8 +9,10 @@
 #include "constants.h"
 
 #include <QDBusContext>
-#include <QPointer>
+#include <QMargins>
 #include <QPointF>
+#include <QPointer>
+#include <QVariantMap>
 
 namespace dock {
 class DockHelper;
@@ -21,6 +23,7 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
     Q_PROPERTY(QRect geometry READ geometry FINAL)
     Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
+    Q_PROPERTY(QVariantMap visibleDockMargins READ visibleDockMargins NOTIFY visibleDockMarginsChanged FINAL)
     Q_PROPERTY(QRect frontendWindowRect READ frontendWindowRect NOTIFY frontendWindowRectChanged FINAL)
     Q_PROPERTY(bool compositorReady READ compositorReady WRITE setCompositorReady NOTIFY compositorReadyChanged FINAL)
 
@@ -61,6 +64,7 @@ public:
     QRect geometry();
     QRect contentRectInWindow();
     QRect contentRectOnScreen();
+    QVariantMap visibleDockMargins() const;
     QRect frontendWindowRect();
     void setFrontendWindowRect(int transformOffsetX, int transformOffsetY);
 
@@ -148,6 +152,7 @@ private Q_SLOTS:
 
 Q_SIGNALS:
     void geometryChanged(QRect geometry);
+    void visibleDockMarginsChanged();
     void frontendWindowRectChanged(QRect frontendWindowRect);
     void hideStateChanged(HideState state);
     void colorThemeChanged(ColorTheme theme);
@@ -194,6 +199,7 @@ private:
     bool m_launcherShown;
     bool m_contextDragging;
     bool m_isResizing;
+    QMargins m_visibleDockMargins;
     QRect m_frontendWindowRect;
 };
 

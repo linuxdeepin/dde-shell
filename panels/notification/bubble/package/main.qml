@@ -8,41 +8,23 @@ import QtQuick.Window
 import QtQuick.Layouts
 
 import org.deepin.ds 1.0
+import org.deepin.ds.dock 1.0
 import org.deepin.dtk 1.0
 
 Window {
     id: root
 
-    function windowMargin(position) {
-        let dockApplet = DS.applet("org.deepin.ds.dock")
-        if (!dockApplet)
-            return 0
+    readonly property bool isWayland: Qt.platform.pluginName === "wayland"
+    readonly property var dockMargins: {
+        const dockApplet = DS.applet("org.deepin.ds.dock")
+        if (!dockApplet || !root.screen || dockApplet.screenName !== root.screen.name)
+            return null
 
-        const output = root.screen
-        if (!output || dockApplet.screenName !== output.name || dockApplet.position !== position)
-            return 0
+        // The Wayland compositor already reserves space for an always-visible dock.
+        if (root.isWayland && dockApplet.hideMode === Dock.KeepShowing)
+            return null
 
-        // Only the offset relative to the screen origin is in device pixels.
-        const rect = dockApplet.frontendWindowRect
-        const dpr = output.devicePixelRatio
-        const x = (rect.x - output.virtualX) / dpr
-        const y = (rect.y - output.virtualY) / dpr
-        const width = rect.width / dpr
-        const height = rect.height / dpr
-        if (width <= 0 || height <= 0 || x >= output.width || y >= output.height
-                || x + width <= 0 || y + height <= 0)
-            return 0
-
-        // The position can change before the rectangle leaves the previous edge.
-        switch (position) {
-        case 0: // Top
-            return width >= height && y < output.height / 2 ? Math.round(y + height) : 0
-        case 1: // Right
-            return height >= width && x > output.width / 2 ? Math.round(output.width - x) : 0
-        case 2: // Bottom
-            return width >= height && y > output.height / 2 ? Math.round(output.height - y) : 0
-        }
-        return 0
+        return dockApplet.visibleDockMargins
     }
 
     visible: Applet.visible
@@ -50,10 +32,9 @@ Window {
     height: root.screen.height
     DLayerShellWindow.layer: DLayerShellWindow.LayerOverlay
     DLayerShellWindow.anchors: DLayerShellWindow.AnchorBottom | DLayerShellWindow.AnchorRight
-    DLayerShellWindow.topMargin: windowMargin(0)
-    DLayerShellWindow.rightMargin: windowMargin(1)
-    DLayerShellWindow.bottomMargin: windowMargin(2)
-    DLayerShellWindow.exclusionZone: -1
+    DLayerShellWindow.rightMargin: root.dockMargins?.right ?? 0
+    DLayerShellWindow.bottomMargin: root.dockMargins?.bottom ?? 0
+    DLayerShellWindow.exclusionZone: root.isWayland ? 0 : -1
     flags: Qt.WindowDoesNotAcceptFocus
     palette: DTK.palette
     ColorSelector.family: Palette.CrystalColor
