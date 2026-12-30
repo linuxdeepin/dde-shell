@@ -1,3 +1,9 @@
+dde-shell (2.0.61.1) unstable; urgency=medium
+
+  * fix: prevent uninitialized reads in plugin metadata parsing
+
+ -- xujin <xujin@uniontech.com>  Wed, 30 Dec 2026 14:00:00 +0800
+
 dde-shell (2.0.61) unstable; urgency=medium
 
   * feat: expose localized Keywords in the app model
