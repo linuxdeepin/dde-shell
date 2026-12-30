@@ -276,7 +276,7 @@ Window {
         ? Applet.dockSize + Math.round(fashionDock.animatedFloatingMargin)
         : 0
     DLayerShellWindow.scope: "dde-shell/dock"
-    DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityNone
+    DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityOnDemand
 
     // Native decorations follow the window edges, which can move ahead of the content.
     readonly property bool nativeDecoration: !animateX11Window && !sliding
