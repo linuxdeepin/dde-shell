@@ -615,7 +615,7 @@ void TaskManager::launchFolderApplication(const QString &id) const
 QString TaskManager::getTrashTipText()
 {
     const auto count = queryTrashCount();
-    return tr("%1 files").arg(count);
+    return tr("%n files", nullptr, count);
 }
 
 bool TaskManager::isTrashEmpty() const
