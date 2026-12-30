@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,8 +8,8 @@
 #include "panel.h"
 #include "qmlengine.h"
 
+#include <QPointer>
 #include <dobject_p.h>
-#include <QVariant>
 
 DS_BEGIN_NAMESPACE
 /**
@@ -25,14 +25,11 @@ public:
     }
 
     void initDciSearchPaths();
-    void ensurePopupWindow() const;
-    void ensureToolTipWindow() const;
-    void ensureMenuWindow() const;
+    QQuickWindow *createWindow(const QUrl &url, const QString &name) const;
 
-    DQmlEngine *m_engine = nullptr;
-    QQuickWindow *m_popupWindow = nullptr;
-    QQuickWindow *m_toolTipWindow = nullptr;
-    QQuickWindow *m_menuWindow = nullptr;
+    mutable QPointer<QQuickWindow> m_popupWindow;
+    mutable QPointer<QQuickWindow> m_toolTipWindow;
+    mutable QPointer<QQuickWindow> m_menuWindow;
 
     D_DECLARE_PUBLIC(DPanel)
 };

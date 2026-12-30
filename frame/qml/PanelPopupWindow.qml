@@ -88,16 +88,25 @@ PopupWindow {
     D.ColorSelector.family: D.Palette.CrystalColor
     color: "transparent"
 
-    onVisibleChanged: DS.singleShot(200, (function () {
-        if(root.visible)
-            return
-        currentItem = null
-        root.requestedWidth = 10
-        root.requestedHeight = 10
-        root.width = 10
-        root.height = 10
-        DS.closeChildrenWindows(root)
-    }))
+    onVisibleChanged: {
+        if (visible)
+            resetTimer.stop()
+        else
+            resetTimer.restart()
+    }
+
+    Timer {
+        id: resetTimer
+        interval: 200
+        onTriggered: {
+            root.currentItem = null
+            root.requestedWidth = 10
+            root.requestedHeight = 10
+            root.width = 10
+            root.height = 10
+            DS.closeChildrenWindows(root)
+        }
+    }
 
     Connections {
         target: root.transientParent
