@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2023-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -136,12 +136,11 @@ QObject *DQmlEngine::createObject(const QUrl &url, const QVariantMap &initialPro
         qCWarning(dsLog()) << "Loading url failed" << component->errorString();
         return nullptr;
     }
-    std::unique_ptr<QQmlContext> context(new QQmlContext(engine, engine->rootContext()));
+    std::unique_ptr<QQmlContext> context(new QQmlContext(engine));
     auto object = component->createWithInitialProperties(initialProperties, context.get());
     if (!object)
         return nullptr;
-    component->completeCreate();
-    context.release();
+    context.release()->setParent(object);
     return object;
 }
 
