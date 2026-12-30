@@ -4,6 +4,7 @@
         "Id": "org.deepin.ds.notificationcenter",
         "Url": "main.qml",
         "ContainmentType": "Panel",
+        "InitAfter": "org.deepin.ds.notificationserver",
         "Parent": "org.deepin.ds.notification"
     }
 }

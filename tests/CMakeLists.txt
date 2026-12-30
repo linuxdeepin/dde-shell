@@ -4,6 +4,7 @@
 
 add_subdirectory(panels)
 add_subdirectory(frame)
+add_subdirectory(shell)
 add_subdirectory(applets)
 
 # ---- coverage: run all dde-shell module tests and generate coverage reports ----
