@@ -1,3 +1,28 @@
+dde-shell (6.3.3) unstable; urgency=medium
+
+  * fix(osd): remove unimplemented groups_done override in
+    OutputGroupManager
+  * fix(dock): defer icon alignment during scale animation
+  * fix(dock): clear exposed pixels on edge switch
+  * fix(dock): clip transparent dock area on compositor switch
+  * i18n: Updates for project Deepin Desktop Environment (#1999)
+  * fix(dock): keep Treeland previews on re-entry
+  * fix: keep empty app tray hidden during plugin drags
+  * fix: reset preview state on hide event
+  * fix(dock-preview): hide window preview immediately on activate
+  * fix: add common palette fallback for dock app backgrounds
+  * fix: ensure popup windows raise on X11 show
+  * fix(dock): remove hardcoded scrollbar policy in FolderPopup
+  * fix(dock): stabilize task layout during tray drag
+  * fix(dock): restore native X11 dock decorations
+  * fix(dock): keep dock mapped between animation phases
+  * fix(dock): remove desktopIdToAppId to fix drag/reorder for apps
+    ending with .desktop
+  * perf(frame): create panel windows on demand
+  * fix(notification): prevent stale queued bubbles
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Wed, 30 Dec 2026 15:36:26 +0800
+
 dde-shell (6.3.2) unstable; urgency=medium
 
   * fix(dock): shorten Wayland preview hide delay
