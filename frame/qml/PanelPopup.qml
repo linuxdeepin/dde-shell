@@ -102,7 +102,7 @@ Item {
         if (!popupWindow)
             return
 
-        if (popupWindow.currentItem === control)
+        if (popupWindow.currentItem === control && Qt.platform.pluginName !== "wayland")
             popupWindow.opacity = 1
 
         // avoid to closing window by other PanelPopup.
@@ -146,7 +146,10 @@ Item {
         revealPending = revealAfterRender
         // popupWindow is shared by all PanelPopup instances. Always initialize
         // its opacity so a popup cannot inherit an interrupted reveal state.
-        popupWindow.opacity = revealPending ? 0 : 1
+        // The Wayland QPA does not support window opacity; writing it only
+        // produces warnings and does not fade the surface.
+        if (Qt.platform.pluginName !== "wayland")
+            popupWindow.opacity = revealPending ? 0 : 1
         popupWindow.show()
         if (revealPending) {
             popupWindow.update()
@@ -214,7 +217,8 @@ Item {
                 return
 
             control.revealPending = false
-            popupWindow.opacity = 1
+            if (Qt.platform.pluginName !== "wayland")
+                popupWindow.opacity = 1
             popupWindow.requestActivate()
         }
 
