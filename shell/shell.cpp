@@ -9,13 +9,19 @@
 #include <DSysInfo>
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDBusMessage>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QQmlAbstractUrlInterceptor>
 #include <memory>
 #include <qmlengine.h>
+
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 DS_BEGIN_NAMESPACE
 
@@ -50,6 +56,45 @@ Shell::Shell(QObject *parent)
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
         new TreelandOutputWatcher(this);
+    }
+
+#if defined(__GLIBC__)
+    // Only reclaim memory for panels hosted by this shell process.
+    auto bus = QDBusConnection::sessionBus();
+    bus.connect(bus.baseService(),
+                "/org/deepin/dde/Launcher1",
+                "org.deepin.dde.Launcher1",
+                "VisibleChanged",
+                this,
+                SLOT(onPanelVisibleChanged(bool, QDBusMessage)));
+    bus.connect(bus.baseService(),
+                "/org/deepin/dde/Widgets1",
+                "org.deepin.dde.Widgets1",
+                "VisibleChanged",
+                this,
+                SLOT(onPanelVisibleChanged(bool, QDBusMessage)));
+
+    m_trimTimer.setSingleShot(true);
+    connect(&m_trimTimer, &QTimer::timeout, this, [lastTrim = QElapsedTimer()]() mutable {
+        if (lastTrim.isValid() && lastTrim.elapsed() < 60000)
+            return;
+
+        lastTrim.start();
+        const int released = malloc_trim(0);
+        qCDebug(dsLoaderLog) << "malloc_trim returned" << released << "in" << lastTrim.nsecsElapsed() / 1000 << "us";
+    });
+#endif
+}
+
+void Shell::onPanelVisibleChanged(bool visible, const QDBusMessage &message)
+{
+    if (visible) {
+        m_visiblePanels.insert(message.path());
+        m_trimTimer.stop();
+    } else {
+        m_visiblePanels.remove(message.path());
+        if (m_visiblePanels.isEmpty())
+            m_trimTimer.start(3000);
     }
 }
 
