@@ -69,8 +69,8 @@ Item {
         // the popup content of the previous plugin will be displayed first,
         // and the wrong popup size will cause the window size to change and flicker.
         if (popupWindow.visible) {
-            popupWindow.close()
             popupWindow.currentItem = null
+            popupWindow.hide()
             Qt.callLater(function () {
                 if (!popup.visible) {
                     control.open()
@@ -109,8 +109,12 @@ Item {
         if (!readyBinding)
             return
 
-        popupWindow.close()
+        // Shared panel windows are reused for their whole lifetime.  Closing a
+        // QWindow destroys its QWaylandWindow, wl_surface, EGL surface and DTK
+        // protocol objects; hiding keeps the same Wayland surface while the
+        // popup content is detached.
         popupWindow.currentItem = null
+        popupWindow.hide()
     }
 
     onCloseOnInactiveChanged: {
@@ -168,6 +172,11 @@ Item {
 
     Connections {
         target: popupWindow
+        function onVisibleChanged()
+        {
+            if (!popupWindow.visible && readyBinding && popupWindow.currentItem === control)
+                control.close()
+        }
         function onActiveChanged()
         {
             if (!popupWindow)

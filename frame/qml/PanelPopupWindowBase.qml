@@ -7,7 +7,7 @@ import QtQuick.Window 2.15
 import org.deepin.ds 1.0
 import org.deepin.dtk 1.0 as D
 
-PanelPopupWindowBase {
+PopupWindow {
     id: root
 
     property real xOffset: 0
@@ -16,6 +16,7 @@ PanelPopupWindowBase {
     property Item currentItem
     property int requestedWidth: 10
     property int requestedHeight: 10
+    property bool reusePlatformWindow: true
     property bool geometryUpdatePending: false
     property bool geometryUpdateQueued: false
     readonly property var positionAnchor: root.anchorWindow ? root.anchorWindow : root.transientParent
@@ -30,6 +31,7 @@ PanelPopupWindowBase {
             root.height = root.requestedHeight;
             return;
         }
+
         const anchor = root.positionAnchor
         if (!anchor)
             return
@@ -42,7 +44,7 @@ PanelPopupWindowBase {
         let pos = Qt.point(anchor.x + xOffset, anchor.y + yOffset)
         let newX = selectValue(pos.x, bounding.left, bounding.right - root.requestedWidth)
         let newY = selectValue(pos.y, bounding.top, bounding.bottom - root.requestedHeight)
-        
+
         root.setWindowGeometry(newX, newY, root.requestedWidth, root.requestedHeight)
     }
 
@@ -86,11 +88,19 @@ PanelPopupWindowBase {
         else
             resetTimer.restart()
     }
+    onCurrentItemChanged: {
+        // A new open request can arrive while the previous hide reset timer
+        // is still pending.  Do not let that stale timer clear the new item.
+        if (root.currentItem)
+            resetTimer.stop()
+    }
 
     Timer {
         id: resetTimer
         interval: 200
         onTriggered: {
+            if (root.visible)
+                return
             root.currentItem = null
             root.requestedWidth = 10
             root.requestedHeight = 10
@@ -159,5 +169,4 @@ PanelPopupWindowBase {
             }
         })
     }
-
 }

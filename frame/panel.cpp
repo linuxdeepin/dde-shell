@@ -101,7 +101,7 @@ QQuickWindow *DPanel::menuWindow() const
         if (d->m_menuWindow) {
             connect(d->m_menuWindow, &QWindow::visibleChanged, this, [d](bool visible) {
                 if (visible && d->m_popupWindow && d->m_popupWindow->isVisible())
-                    d->m_popupWindow->close();
+                    d->m_popupWindow->hide();
             });
         }
     }

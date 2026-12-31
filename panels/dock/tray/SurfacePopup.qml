@@ -26,7 +26,7 @@ Item {
         showDelay: 0
         onToolTipVisibleChanged: function (visible) {
             if (visible && menuWindow.visible)
-                menuWindow.close()
+                menuWindow.hide()
         }
 
         property alias shellSurface: surfaceLayer.shellSurface

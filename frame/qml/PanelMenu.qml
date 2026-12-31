@@ -53,8 +53,8 @@ Item {
             return
 
         if (menuWindow.visible) {
-            menuWindow.close()
             menuWindow.currentItem = null
+            menuWindow.hide()
             Qt.callLater(function () {
                 if (!menu.visible) {
                     control.open()
@@ -85,8 +85,9 @@ Item {
         if (!readyBinding)
             return
 
-        menuWindow.close()
+        // Keep the shared menu platform window and its wl_surface alive.
         menuWindow.currentItem = null
+        menuWindow.hide()
         DS.grabKeyboard(menuWindow, false)
     }
 
@@ -109,6 +110,11 @@ Item {
 
     Connections {
         target: menuWindow
+        function onVisibleChanged()
+        {
+            if (!menuWindow.visible && readyBinding && menuWindow.currentItem === control)
+                control.close()
+        }
         function onActiveChanged()
         {
             if (!menuWindow)

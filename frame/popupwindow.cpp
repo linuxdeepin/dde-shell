@@ -4,6 +4,7 @@
 
 #include "popupwindow.h"
 
+#include <QCloseEvent>
 #include <DGuiApplicationHelper>
 #include <xcb/xcb.h>
 
@@ -57,12 +58,25 @@ void PopupWindow::showEvent(QShowEvent *event)
     }
 }
 
+void PopupWindow::closeEvent(QCloseEvent *event)
+{
+    // Shared panel windows (popup/menu) are hidden and reused.  A compositor
+    // popup_done or window-manager close request must not destroy their
+    // platform window/wl_surface mid-session.
+    if (property("reusePlatformWindow").toBool()) {
+        hide();
+        event->ignore();
+        return;
+    }
+    QQuickApplicationWindow::closeEvent(event);
+}
+
 void PopupWindow::mouseReleaseEvent(QMouseEvent *event)
 {
     QQuickApplicationWindow::mouseReleaseEvent(event);
     auto rect = geometry();
     if (!m_dragging && !rect.contains(event->globalPosition().toPoint()) && type() == Qt::Popup) {
-        QMetaObject::invokeMethod(this, &QWindow::close, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this]() { hide(); }, Qt::QueuedConnection);
     }
     m_dragging = false;
     m_pressing = false;

@@ -1104,7 +1104,7 @@ Window {
             let popup = Panel.popupWindow
             DS.closeChildrenWindows(popup)
             if (popup && popup.visible)
-                popup.close()
+                popup.hide()
         }
         function onDockScreenChanged() {
             modeTransition.finishTransition()
