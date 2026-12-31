@@ -12,14 +12,15 @@
 
 #include <dobject_p.h>
 
-#include <QMap>
-#include <QLoggingCategory>
-#include <QElapsedTimer>
-#include <QTranslator>
-#include <QApplication>
-#include <QFile>
-#include <QDir>
 #include <DWindowManagerHelper>
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QLoggingCategory>
+#include <QMap>
+#include <QSet>
+#include <QTranslator>
 
 DS_BEGIN_NAMESPACE
 DCORE_USE_NAMESPACE;
@@ -83,7 +84,10 @@ public:
 
     bool load(DApplet *applet);
     void createRootObject(DApplet *applet);
-    bool init(DApplet *applet);
+    void init(DApplet *applet);
+    void initialize(DApplet *applet);
+    void start(DApplet *applet);
+    void cancel(DApplet *applet);
 
     void createChildren(DApplet *applet);
     DApplet *findApplet(DApplet *applet, const QString &pluginId) const;
@@ -98,6 +102,8 @@ public:
     QPointer<AppletConfigManager> m_configManager = nullptr;
     QString m_pluginId;
     QMap<QString, QTranslator *> m_pluginTranslators;
+    QHash<QString, QList<DAppletData>> m_dependents;
+    QSet<DApplet *> m_queued;
 
     D_DECLARE_PUBLIC(DAppletLoader);
 };
@@ -128,6 +134,9 @@ void DAppletLoader::exec()
     D_D(DAppletLoader);
     auto applet = d->m_applet.data();
 
+    if (!applet || (d->m_pluginId.isEmpty() && !d->m_queued.isEmpty()))
+        return;
+
     if (!d->m_pluginId.isEmpty()) {
         applet = d->findApplet(applet, d->m_pluginId);
         if (applet) {
@@ -139,22 +148,48 @@ void DAppletLoader::exec()
             return;
         }
 
-        applet = containment->createApplet(DAppletData(d->m_pluginId));
+        DAppletData data(d->m_pluginId);
+        const auto after = DPluginLoader::instance()->plugin(d->m_pluginId).value("InitAfter").toString();
+        if (!after.isEmpty()) {
+            auto dependency = d->findApplet(containment, after);
+            if (!dependency || dependency->parentApplet() != containment || d->m_queued.contains(dependency))
+                return;
+            for (const auto &item : d->m_dependents.value(after)) {
+                if (item.pluginId() == d->m_pluginId)
+                    data = item;
+            }
+        }
+        applet = containment->createApplet(data);
         if (!applet) {
             d->fail(d->m_pluginId, QStringLiteral("Failed to create applet in its parent containment."));
             return;
         }
     }
 
-    d->loadTranslation(applet->pluginMetaData());
+    d->start(applet);
+}
 
-    if (!d->load(applet))
+void DAppletLoaderPrivate::start(DApplet *applet)
+{
+    loadTranslation(applet->pluginMetaData());
+    if (!load(applet))
         return;
-    
-    d->createRootObject(applet);
 
-    if (!d->init(applet))
-        return;
+    for (auto parent = applet->parentApplet(); parent; parent = parent->parentApplet()) {
+        if (m_queued.contains(parent))
+            return;
+    }
+    createRootObject(applet);
+    init(applet);
+}
+
+void DAppletLoaderPrivate::cancel(DApplet *applet)
+{
+    m_queued.remove(applet);
+    if (auto containment = qobject_cast<DContainment *>(applet)) {
+        for (auto child : containment->applets())
+            cancel(child);
+    }
 }
 
 void DAppletLoader::remove(const QString &pluginId)
@@ -162,6 +197,9 @@ void DAppletLoader::remove(const QString &pluginId)
     D_D(DAppletLoader);
     auto applet = d->findApplet(d->m_applet, pluginId);
     if (auto containment = applet ? qobject_cast<DContainment *>(applet->parentApplet()) : nullptr) {
+        for (const auto &item : d->m_dependents.value(pluginId))
+            remove(item.pluginId());
+        d->cancel(applet);
         containment->removeApplet(applet);
         d->removeTranslations(pluginId);
     }
@@ -233,20 +271,38 @@ bool DAppletLoaderPrivate::doInit(DApplet *applet)
 
 void DAppletLoaderPrivate::createChildren(DApplet *applet)
 {
-    if (auto containment = qobject_cast<DContainment *>(applet)) {
-        const auto data = applet->appletData();
-        auto groups = groupList(applet, data);
-        for (const auto &item : std::as_const(groups)) {
-            if (!m_configManager->isAppletEnabled(item.pluginId()))
-                continue;
-            if (findApplet(m_applet, item.pluginId()))
-                continue;
+    auto containment = qobject_cast<DContainment *>(applet);
+    if (!containment)
+        return;
 
-            auto child = containment->createApplet(item);
-            if (!child) {
+    const auto groups = groupList(applet, applet->appletData());
+    QHash<QString, QString> after;
+    for (const auto &item : groups) {
+        const auto id = item.pluginId();
+        m_dependents.remove(id);
+        after.insert(id, DPluginLoader::instance()->plugin(id).value("InitAfter").toString());
+    }
+
+    for (const auto &item : groups) {
+        const auto id = item.pluginId();
+        if (!after.value(id).isEmpty()) {
+            // Limit dependencies to this configured sibling group. Never load a missing prerequisite.
+            QSet<QString> visited;
+            auto current = id;
+            while (!current.isEmpty() && after.contains(current) && !visited.contains(current)) {
+                visited.insert(current);
+                current = after.value(current);
+            }
+            if (!current.isEmpty()) {
+                fail(id, visited.contains(current) ? QStringLiteral("Cyclic InitAfter dependency.") : QStringLiteral("Missing InitAfter sibling: ") + current);
                 continue;
             }
+            // Do not create the consumer yet: its QML can access the prerequisite before init().
+            m_dependents[after.value(id)].append(item);
+            continue;
         }
+        if (m_configManager->isAppletEnabled(id) && !findApplet(m_applet, id))
+            containment->createApplet(item);
     }
 }
 
@@ -305,6 +361,8 @@ bool DAppletLoaderPrivate::load(DApplet *applet)
 
 void DAppletLoaderPrivate::createRootObject(DApplet *applet)
 {
+    if (applet->pluginMetaData().value("AsyncInit").toBool())
+        return;
     doCreateRootObject(applet);
     if (auto containment = qobject_cast<DContainment *>(applet)) {
         auto applets = containment->applets();
@@ -315,18 +373,59 @@ void DAppletLoaderPrivate::createRootObject(DApplet *applet)
     }
 }
 
-bool DAppletLoaderPrivate::init(DApplet *applet)
+void DAppletLoaderPrivate::init(DApplet *applet)
+{
+    D_Q(DAppletLoader);
+    if (!applet->pluginMetaData().value("AsyncInit").toBool()) {
+        initialize(applet);
+        return;
+    }
+
+    if (m_queued.contains(applet))
+        return;
+    m_queued.insert(applet);
+    QObject::connect(applet, &QObject::destroyed, q, [this, applet] {
+        m_queued.remove(applet);
+    });
+    // Keep QObject and QML access on the GUI thread. Removal precedes deleteLater().
+    QMetaObject::invokeMethod(
+        q,
+        [this, guard = QPointer<DApplet>(applet)] {
+            if (guard && m_queued.remove(guard))
+                initialize(guard);
+        },
+        Qt::QueuedConnection);
+}
+
+void DAppletLoaderPrivate::initialize(DApplet *applet)
 {
     if (!doInit(applet))
-        return false;
+        return;
 
+    const bool queued = applet->pluginMetaData().value("AsyncInit").toBool();
+    if (queued)
+        doCreateRootObject(applet);
     if (auto containment = qobject_cast<DContainment *>(applet)) {
-        QList<DApplet *> applets = containment->applets();
-        for (const auto &child : std::as_const(applets)) {
+        for (auto child : containment->applets()) {
+            if (queued)
+                createRootObject(child);
             init(child);
         }
     }
-    return true;
+
+    const auto dependents = m_dependents.value(applet->pluginId());
+    auto parent = qobject_cast<DContainment *>(applet->parentApplet());
+    if (!parent)
+        return;
+    for (const auto &item : dependents) {
+        const auto id = item.pluginId();
+        if (!m_configManager->isAppletEnabled(id) || findApplet(parent, id))
+            continue;
+        if (auto child = parent->createApplet(item))
+            start(child);
+        else
+            fail(id, QStringLiteral("Failed to create dependent applet."));
+    }
 }
 
 void DAppletLoaderPrivate::loadTranslation(const DPluginMetaData &pluginData)
@@ -334,7 +433,7 @@ void DAppletLoaderPrivate::loadTranslation(const DPluginMetaData &pluginData)
     const QString baseDir = pluginData.pluginDir();
     const QString pluginId = pluginData.pluginId();
 
-    if (!m_configManager->isAppletEnabled(pluginId))
+    if (m_pluginTranslators.contains(pluginId) || !m_configManager->isAppletEnabled(pluginId))
         return;
 
     const QString pluginTranslationDir(baseDir + "/translations/");
