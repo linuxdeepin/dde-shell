@@ -22,12 +22,22 @@ Item {
     signal requestBack()
     property int subPluginMinHeight
     property int headerMargin: 10
+    property bool backRequested: false
+
+    function requestBackOnce() {
+        if (backRequested)
+            return
+        backRequested = true
+        requestBack()
+    }
 
     function takeFocus() {
         surfaceLayer.takeFocus()
     }
 
     Component.onCompleted: {
+        if (!shellSurface)
+            return
         var surfaceMinHeight = subPluginMinHeight - titleLayer.height - headerMargin
         shellSurface.setEmbedPanelMinHeight(surfaceMinHeight)
     }
@@ -55,7 +65,7 @@ Item {
                 Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                 onClicked: {
                     console.log("request back:", pluginId)
-                    requestBack()
+                    requestBackOnce()
                 }
                 background: BoxPanel {
                     radius: actionBtn.width / 2
@@ -97,10 +107,21 @@ Item {
             Layout.fillWidth: true
 
             onSurfaceDestroyed: {
-                requestBack()
+                requestBackOnce()
             }
         }
 
         Item { Layout.fillHeight: true; Layout.preferredWidth: 1 }
+    }
+
+    Connections {
+        target: surfaceLayer.shellSurface
+        function onAboutToDestroy() {
+            if (backRequested)
+                return
+            backRequested = true
+            // Pop the subpage after the current signal emission completes.
+            Qt.callLater(requestBack)
+        }
     }
 }

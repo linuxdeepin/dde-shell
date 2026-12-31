@@ -249,6 +249,10 @@ Item {
         parent: popupWindow ? popupWindow.contentItem : null
     }
     Component.onDestruction: {
+        // Reparent the popup content back before the control goes away so it
+        // does not outlive its owner inside popupWindow.contentItem.
+        if (popup.parent !== control)
+            popup.parent = control
         if (popup.visible)
             control.close()
     }

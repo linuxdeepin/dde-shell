@@ -102,7 +102,11 @@ Item {
         if (!visible)
             close()
     }
-    Component.onDestruction: close()
+    Component.onDestruction: {
+        if (toolTip.parent !== control)
+            toolTip.parent = control
+        close()
+    }
 
     Timer {
         id: toolTipShowTimer

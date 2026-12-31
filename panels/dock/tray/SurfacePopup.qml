@@ -136,6 +136,20 @@ Item {
     }
 
     Connections {
+        target: toolTip.shellSurface
+        function onAboutToDestroy() {
+            toolTip.close()
+        }
+    }
+
+    Connections {
+        target: menu.shellSurface
+        function onAboutToDestroy() {
+            menu.close()
+        }
+    }
+
+    Connections {
         target: DockCompositor
         function onPopupCreated(popupSurface) {
             let surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`

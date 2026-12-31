@@ -40,7 +40,7 @@ Item {
     {
         for (let i = model.rowCount() - 1; i >= 0; i--) {
             let index = model.index(i, 0)
-            let data = model.data(index, DDT.TraySortOrderModel.surfaceId)
+            let data = model.data(index, DDT.TraySortOrderModel.SurfaceIdRole)
             if (data === surfaceId)
                 return true
         }
