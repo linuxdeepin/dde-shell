@@ -71,12 +71,8 @@ Item {
         menuY: DockPositioner.y
 
         onMenuVisibleChanged: {
-            if (menuVisible) {
-                subMenuLoaderDelayTimer.stop()
+            if (menuVisible)
                 subMenuLoader.active = true
-            } else {
-                subMenuLoaderDelayTimer.start()
-            }
         }
 
         Item {
@@ -92,19 +88,12 @@ Item {
                 }
             }
 
-            // Avoid protocol errors caused by frequent creation and destruction of WaylandOutput.
-            Timer {
-                id: subMenuLoaderDelayTimer
-                interval: 1000
-                repeat: false
-                running: false
-                onTriggered: function () {
-                    subMenuLoader.active = false
-                }
-            }
             Loader {
                 id: subMenuLoader
                 active: false
+                // Keep the submenu host and its WaylandOutput alive after the
+                // first use; destroying them on menu close caused protocol
+                // errors from frequent WaylandOutput recreation.
                 sourceComponent: SurfaceSubPopup {
                     Accessible.id: "TrayItemSurfacePopup_Dialog_3"
                     Accessible.role: Accessible.Dialog

@@ -93,17 +93,17 @@ Item {
         }
 
         onMenuVisibleChanged: {
-            if (menuVisible) {
-                subMenuLoaderDelayTimer.stop()
+            if (menuVisible)
                 subMenuLoader.active = true
-            } else {
-                subMenuLoaderDelayTimer.start()
-            }
         }
 
         Loader {
             id: subMenuLoader
             active: false
+            // Keep the submenu host and its WaylandOutput alive after the
+            // first use; destroying them during menu close churns compositor
+            // surfaces and protocol objects.  The shared menu windows are
+            // hidden and reused instead.
             sourceComponent: SurfaceSubPopup {
                 Accessible.role: Accessible.Dialog
                 Accessible.id: "SurfaceSubPopup"
@@ -113,17 +113,6 @@ Item {
                     if (root.surfaceAcceptor && !root.surfaceAcceptor(surfaceId))
                         return false
                     return true
-                }
-            }
-
-            // Avoid protocol errors caused by d
-            Timer {
-                id: subMenuLoaderDelayTimer
-                interval: 1000
-                repeat: false
-                running: false
-                onTriggered: function () {
-                    subMenuLoader.active = false
                 }
             }
         }
