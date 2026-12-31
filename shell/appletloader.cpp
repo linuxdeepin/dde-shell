@@ -237,6 +237,8 @@ void DAppletLoaderPrivate::createChildren(DApplet *applet)
         const auto data = applet->appletData();
         auto groups = groupList(applet, data);
         for (const auto &item : std::as_const(groups)) {
+            if (data.value(QStringLiteral("DockMirror")).toBool() && item.pluginId() == QStringLiteral("org.deepin.ds.dock.tray"))
+                continue;
             if (!m_configManager->isAppletEnabled(item.pluginId()))
                 continue;
             if (findApplet(m_applet, item.pluginId()))

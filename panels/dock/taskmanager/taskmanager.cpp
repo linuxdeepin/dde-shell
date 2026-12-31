@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "abstracttaskmanagerinterface.h"
+#include "../dockmirror.h"
 #include "appitem.h"
 
 #include "abstractwindow.h"
@@ -184,8 +185,10 @@ bool TaskManager::init()
 
     auto adaptor = new TaskManagerAdaptor(this);
     Q_UNUSED(adaptor)
-    QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock.TaskManager");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/ds/Dock/TaskManager", "org.deepin.ds.Dock.TaskManager", this);
+    const auto suffix = parentApplet() ? dockPathSuffix(parentApplet()->appletData()) : QString();
+    if (suffix.isEmpty())
+        QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock.TaskManager");
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/ds/Dock/TaskManager") + suffix, "org.deepin.ds.Dock.TaskManager", this);
 
     DApplet::init();
 

@@ -27,6 +27,7 @@ DockHelper::DockHelper(DockPanel *parent)
     QMetaObject::invokeMethod(this, &DockHelper::checkNeedShowOrNot, Qt::QueuedConnection);
 
     connect(parent, &DockPanel::rootObjectChanged, this, &DockHelper::initAreas);
+    connect(parent, &DockPanel::showOnAllScreensChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::showInPrimaryChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::dockScreenChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::hideStateChanged, this, &DockHelper::updateAllDockWakeArea);
@@ -150,6 +151,8 @@ bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
         return false;
 
     auto isDockAllowedShownOnThisScreen = [this, screen]() -> bool {
+        if (parent()->mirroredInstance() || parent()->showOnAllScreens())
+            return screen == parent()->dockScreen();
         return (parent()->showInPrimary() && screen == qApp->primaryScreen()) || !parent()->showInPrimary();
     };
 
@@ -193,6 +196,8 @@ void DockHelper::enterScreen(QScreen *screen)
         if (!targetScreen || !qApp->screens().contains(targetScreen))
             return;
 
+        if ((parent()->mirroredInstance() || parent()->showOnAllScreens()) && targetScreen != parent()->dockScreen())
+            return;
         parent()->setDockScreen(targetScreen);
         parent()->setHideState(Show);
         parent()->restoreWindowIfNeeded();
@@ -341,11 +346,18 @@ void DockHelper::initAreas()
         return;
 
     // init areas
-    for (auto screen : qApp->screens()) {
-        m_areas.insert(screen, createArea(screen));
+    if (parent()->mirroredInstance()) {
+        if (auto *screen = parent()->dockScreen())
+            m_areas.insert(screen, createArea(screen));
+    } else {
+        for (auto screen : qApp->screens()) {
+            m_areas.insert(screen, createArea(screen));
+        }
     }
 
     connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *screen) {
+        if (parent()->mirroredInstance() && screen != parent()->dockScreen())
+            return;
         if (m_areas.contains(screen))
             return;
         m_areas.insert(screen, createArea(screen));

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "dockpanel.h"
+#include "dockmirror.h"
 #include "constants.h"
 #include "dockadaptor.h"
 #include "docksettings.h"
@@ -17,6 +18,7 @@
 #include "dockdaemonadaptor.h"
 
 #include <DGuiApplicationHelper>
+#include <DConfig>
 #include <QEnterEvent>
 #include <QGuiApplication>
 #include <QLoggingCategory>
@@ -24,6 +26,7 @@
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTimer>
 
 #include <wayland/xdgactivation.h>
 
@@ -76,7 +79,7 @@ DockPanel::DockPanel(QObject *parent)
     // services ordered After=dde-shell@DDE.service can rely on it being safe
     // to connect to the dockplugin Wayland socket.
     connect(this, &DockPanel::compositorReadyChanged, this, [this] {
-        if (!m_compositorReady) return;
+        if (!m_compositorReady || mirroredInstance()) return;
         if (!QDBusConnection::sessionBus().registerService("org.deepin.dde.Dock1")) {
             qCWarning(dockLog) << "Failed to register org.deepin.dde.Dock1 after compositor ready";
         }
@@ -104,10 +107,12 @@ bool DockPanel::init()
         SETTINGS->setPosition(Position::Bottom);
     }
 
+    const auto suffix = dockPathSuffix(appletData());
     DockAdaptor* adaptor = new DockAdaptor(this);
     Q_UNUSED(adaptor)
-    QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/ds/Dock", "org.deepin.ds.Dock", this);
+    if (!mirroredInstance())
+        QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock");
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/ds/Dock") + suffix, "org.deepin.ds.Dock", this);
 
     // for old api compatible
     DockDBusProxy* proxy = new DockDBusProxy(this);
@@ -117,11 +122,12 @@ bool DockPanel::init()
     // name is only acquired once the compositor is ready, see the constructor.
     // It is the BusName of the Type=dbus unit dde-shell@DDE.service and thus
     // defines when systemd considers the dock started.
-    QDBusConnection::sessionBus().registerObject("/org/deepin/dde/Dock1", "org.deepin.dde.Dock1", proxy);
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/dde/Dock1") + suffix, "org.deepin.dde.Dock1", proxy);
 
     DockDaemonAdaptor* dockDaemonAdaptor = new DockDaemonAdaptor(proxy);
-    QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/dde/daemon/Dock1", "org.deepin.dde.daemon.Dock1", proxy);
+    if (!mirroredInstance())
+        QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/dde/daemon/Dock1") + suffix, "org.deepin.dde.daemon.Dock1", proxy);
     connect(this, &DockPanel::rootObjectChanged, this, [this]() {
         connect(window(), &QWindow::screenChanged, this, [=] {
             if (!window())
@@ -158,6 +164,11 @@ bool DockPanel::init()
         QMetaObject::invokeMethod(this,[this](){
             Q_EMIT onWindowGeometryChanged();
         });
+    });
+    connect(SETTINGS, &DockSettings::showOnAllScreensChanged, this, [this](bool enabled) {
+        if (enabled)
+            updateDockScreen();
+        Q_EMIT showOnAllScreensChanged(enabled);
     });
     connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, [this, dockDaemonAdaptor]() {
         if (showInPrimary())
@@ -216,6 +227,47 @@ bool DockPanel::init()
         Q_EMIT dockDaemonAdaptor->LockedChanged(locked());
     });
 
+    auto appearanceConfig = DConfig::create(QStringLiteral("org.deepin.dde.appearance"),
+                                             QStringLiteral("org.deepin.dde.appearance"),
+                                             QString(), this);
+    if (appearanceConfig && appearanceConfig->isValid()) {
+        auto dtkThemeConfig = DConfig::create(QStringLiteral("org.deepin.dtk.preference"),
+                                              QStringLiteral("org.deepin.dtk.preference"),
+                                              QString(), this);
+        auto controlCenterThemeConfig = DConfig::create(QStringLiteral("org.deepin.dde.control-center"),
+                                                        QStringLiteral("org.deepin.dtk.preference"),
+                                                        QString(), this);
+        auto fileManagerThemeConfig = DConfig::create(QStringLiteral("dde-file-manager"),
+                                                      QStringLiteral("org.deepin.dtk.preference"),
+                                                      QString(), this);
+        auto shellThemeConfig = DConfig::create(QStringLiteral("org.deepin.dde.shell"),
+                                                QStringLiteral("org.deepin.dtk.preference"),
+                                                QString(), this);
+        const auto applyGlobalTheme = [this, appearanceConfig, dtkThemeConfig,
+                                       controlCenterThemeConfig, fileManagerThemeConfig,
+                                       shellThemeConfig]() {
+            const auto globalTheme = appearanceConfig->value(QStringLiteral("Global_Theme"), QString()).toString();
+            const auto theme = globalTheme.contains(QStringLiteral("dark"), Qt::CaseInsensitive) ? Dark : Light;
+            const auto themeType = theme == Dark ? 2 : 1;
+            const auto applyThemeType = [themeType](DConfig *config) {
+                if (config && config->isValid())
+                    config->setValue(QStringLiteral("themeType"), themeType);
+            };
+            applyThemeType(dtkThemeConfig);
+            applyThemeType(controlCenterThemeConfig);
+            applyThemeType(fileManagerThemeConfig);
+            applyThemeType(shellThemeConfig);
+            Dtk::Gui::DGuiApplicationHelper::instance()->setPaletteType(static_cast<Dtk::Gui::DGuiApplicationHelper::ColorType>(theme));
+            setColorTheme(theme);
+        };
+        applyGlobalTheme();
+        connect(appearanceConfig, &DConfig::valueChanged, this,
+                [applyGlobalTheme](const QString &key) {
+            if (key == QStringLiteral("Global_Theme"))
+                applyGlobalTheme();
+        });
+    }
+
     DPanel::init();
 
     QObject::connect(this, &DApplet::rootObjectChanged, this, [this]() {
@@ -227,22 +279,26 @@ bool DockPanel::init()
             connect(window(), &QQuickWindow::widthChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
-            QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged);
-            if (showInPrimary())
+            if (mirroredInstance()) {
+                const auto targetName = appletData().value(QStringLiteral("DockScreen")).toString();
+                for (auto *screen : qApp->screens()) {
+                    if (screen->name() == targetName) {
+                        setDockScreen(screen);
+                        break;
+                    }
+                }
+            } else if (showOnAllScreens() || showInPrimary()) {
                 updateDockScreen();
-            else {
-                m_dockScreen = window()->screen();
+            } else {
+                setDockScreen(window()->screen());
             }
-            // 监听屏幕几何信息变化，当主屏位置变化时重新计算 frontendWindowRect
-            if (auto screen = window()->screen()) {
-                connect(screen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
-            }
+            onWindowGeometryChanged();
             rootObject()->installEventFilter(this);
             Q_EMIT devicePixelRatioChanged(window()->devicePixelRatio());
         }
     });
 
-    m_theme = static_cast<ColorTheme>(Dtk::Gui::DGuiApplicationHelper::instance()->themeType());
+    setColorTheme(static_cast<ColorTheme>(Dtk::Gui::DGuiApplicationHelper::instance()->themeType()));
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
         m_helper = new WaylandDockHelper(this);
@@ -430,6 +486,22 @@ void DockPanel::setIndicatorStyle(const IndicatorStyle& style)
 
 void DockPanel::onWindowGeometryChanged()
 {
+    if (!window())
+        return;
+    if ((mirroredInstance() || showOnAllScreens()) && isUsableScreen(m_dockScreen)
+        && QGuiApplication::platformName() == QStringLiteral("xcb")) {
+        const auto rect = m_dockScreen->geometry();
+        const auto size = window()->size();
+        QPoint origin = rect.topLeft() + QPoint((rect.width() - size.width()) / 2, (rect.height() - size.height()) / 2);
+        switch (position()) {
+        case Top: origin.setY(rect.top()); break;
+        case Right: origin.setX(rect.right() + 1 - size.width()); break;
+        case Bottom: origin.setY(rect.bottom() + 1 - size.height()); break;
+        case Left: origin.setX(rect.left()); break;
+        }
+        if (window()->position() != origin)
+            window()->setPosition(origin);
+    }
     setFrontendWindowRect(0, 0);
     Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
     Q_EMIT geometryChanged(geometry());
@@ -545,6 +617,8 @@ void DockPanel::updateDockScreen()
     auto *win = window();
     if (!win)
         return;
+    if (mirroredInstance())
+        return;
 
     setDockScreen(qApp->primaryScreen());
     restoreWindowIfNeeded();
@@ -552,10 +626,10 @@ void DockPanel::updateDockScreen()
 
 void DockPanel::onPrimaryScreenChanged()
 {
-    if (!window())
+    if (!window() || mirroredInstance())
         return;
 
-    if (showInPrimary() || !isUsableScreen(m_dockScreen)) {
+    if (showOnAllScreens() || showInPrimary() || !isUsableScreen(m_dockScreen)) {
         setDockScreen(qApp->primaryScreen());
         restoreWindowIfNeeded();
     }
@@ -563,7 +637,7 @@ void DockPanel::onPrimaryScreenChanged()
 
 void DockPanel::onScreenRemoved(QScreen *screen)
 {
-    if (!window())
+    if (!window() || mirroredInstance())
         return;
 
     if (m_dockScreen && m_dockScreen != screen && isUsableScreen(m_dockScreen))
@@ -587,6 +661,21 @@ void DockPanel::onScreenRemoved(QScreen *screen)
 bool DockPanel::showInPrimary() const
 {
     return SETTINGS->showInPrimary();
+}
+
+bool DockPanel::showOnAllScreens() const
+{
+    return SETTINGS->showOnAllScreens();
+}
+
+void DockPanel::setShowOnAllScreens(bool newShowOnAllScreens)
+{
+    SETTINGS->setShowOnAllScreens(newShowOnAllScreens);
+}
+
+bool DockPanel::mirroredInstance() const
+{
+    return appletData().value(QStringLiteral("DockMirror")).toBool();
 }
 
 void DockPanel::setShowInPrimary(bool newShowInPrimary)
@@ -635,9 +724,14 @@ void DockPanel::setDockScreen(QScreen *screen)
 {
     if (m_dockScreen == screen)
         return;
+    if (m_dockScreen)
+        disconnect(m_dockScreen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
     m_dockScreen = screen;
+    if (screen)
+        connect(screen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
     if (auto *win = window(); win && m_dockScreen && win->screen() != m_dockScreen)
         win->setScreen(m_dockScreen);
+    QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged, Qt::QueuedConnection);
     Q_EMIT dockScreenChanged(m_dockScreen);
     Q_EMIT screenNameChanged();
 }
