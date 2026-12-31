@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -41,7 +41,11 @@ LQM.DelegateChooser {
             visualSize: traySurfaceDelegate.visualSize
             contentItem: ActionLegacyTrayPluginDelegate {
                 Accessible.role: Accessible.Button
-                Accessible.id: "TraySurfaceDelegate"
+                Accessible.id: {
+                    var base = pluginDisplayName ? pluginDisplayName : "TraySurfaceDelegate"
+                    var parts = (model.surfaceId || "").split("::")
+                    return (parts.length > 1 && parts[1] && parts[1] !== parts[0]) ? base + " (" + parts[1] + ")" : base
+                }
                 id: traySurfaceDelegate
                 objectName: "tray"
                 inputEventsEnabled: !disableInputEvents && (model.sectionType !== "collapsable" || !DDT.TraySortOrderModel.isCollapsing)

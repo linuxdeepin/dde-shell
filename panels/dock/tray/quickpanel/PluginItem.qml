@@ -15,6 +15,11 @@ Control {
     property string itemKey
     property alias shellSurface: surfaceLayer.shellSurface
     property alias traySurface: dragLayer.fallbackDragImage
+    // QML 控件按约定用 Accessible.id 暴露插件显示名，测试才能按插件名定位
+    Accessible.id: {
+        var base = shellSurface && shellSurface.displayName ? shellSurface.displayName : ""
+        return (base && itemKey && itemKey !== pluginId) ? base + " (" + itemKey + ")" : base
+    }
     // 根据插件的 pluginFlags 判断是否可拖动
     // Attribute_CanDrag = 0x200，如果 flags 中包含此标志则可拖动
     readonly property bool canDragByFlags: shellSurface ? (shellSurface.pluginFlags & 0x200) !== 0 : true

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -59,7 +59,6 @@ Item {
     }
 
     PanelTrayItem {
-        Accessible.id: "QuickPanel_Pane"
         Accessible.role: Accessible.Button
         id: panelTrayItem
         shellSurface: quickpanelModel.trayItemSurface
