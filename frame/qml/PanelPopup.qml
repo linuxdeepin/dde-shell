@@ -21,6 +21,7 @@ Item {
     property bool contentOpenPending: false
     property bool revealAfterRender: false
     property bool revealPending: false
+    property bool activatePending: false
     property bool grabInactivePending: false
     property int grabInactiveTimeout: 200
     // WM_NAME, used for kwin.
@@ -97,6 +98,7 @@ Item {
         openPending = false
         contentOpenPending = false
         revealPending = false
+        activatePending = false
         grabInactivePending = false
         grabInactiveTimer.stop()
         if (!popupWindow)
@@ -152,6 +154,12 @@ Item {
             popupWindow.opacity = revealPending ? 0 : 1
         popupWindow.show()
         if (revealPending) {
+            popupWindow.update()
+        } else if (Qt.platform.pluginName === "wayland") {
+            // The xdg surface is not mapped until the first buffer is
+            // committed.  Activating an unmapped popup only produces an
+            // activation error; wait for the first frame instead.
+            activatePending = true
             popupWindow.update()
         } else {
             popupWindow.requestActivate()
@@ -213,11 +221,15 @@ Item {
 
         function onFrameSwapped()
         {
-            if (!control.revealPending || !popupWindow || popupWindow.currentItem !== control)
+            if (!popupWindow || popupWindow.currentItem !== control)
+                return
+            if (!control.revealPending && !control.activatePending)
                 return
 
+            const reveal = control.revealPending
             control.revealPending = false
-            if (Qt.platform.pluginName !== "wayland")
+            control.activatePending = false
+            if (reveal && Qt.platform.pluginName !== "wayland")
                 popupWindow.opacity = 1
             popupWindow.requestActivate()
         }
