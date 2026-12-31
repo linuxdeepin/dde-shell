@@ -7,6 +7,10 @@
 #include "dsglobal.h"
 
 #include <QObject>
+#include <QSet>
+#include <QTimer>
+
+class QDBusMessage;
 
 DS_BEGIN_NAMESPACE
 
@@ -23,8 +27,14 @@ public:
     void dconfigsMigrate();
     bool registerDBusService(const QString &serviceName);
 
+private Q_SLOTS:
+    void onPanelVisibleChanged(bool visible, const QDBusMessage &message);
+
 private:
     bool dconfigMigrate(const QString &newConf, const QString &oldConf);
+
+    QTimer m_trimTimer;
+    QSet<QString> m_visiblePanels;
 };
 
 DS_END_NAMESPACE
