@@ -45,6 +45,7 @@ public:
     int preferredHeight = -1;
     bool closeOnDismissed = true;
     bool resizing = false;
+    bool recreatingWindow = false;
     QRegion inputRegion;
 };
 
@@ -323,6 +324,16 @@ void DLayerShellWindow::setResizing(bool resizing)
         return;
     d->resizing = resizing;
     Q_EMIT resizingChanged();
+}
+
+bool DLayerShellWindow::isRecreatingWindow() const
+{
+    return d->recreatingWindow;
+}
+
+void DLayerShellWindow::setRecreatingWindow(bool recreating)
+{
+    d->recreatingWindow = recreating;
 }
 
 DLayerShellWindow* DLayerShellWindow::get(QWindow* window)
