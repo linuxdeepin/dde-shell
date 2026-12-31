@@ -153,7 +153,8 @@ PluginScale::PluginScale(PluginScaleManager *manager, QWaylandSurface *surface, 
 
 void PluginScale::wp_fractional_scale_v1_destroy(Resource *resource)
 {
-    Q_UNUSED(resource)
+    if (resource)
+        wl_resource_destroy(resource->handle);
     deleteLater();
 }
 
@@ -319,9 +320,12 @@ void PluginSurface::plugin_close_quick_panel(Resource *resource) {
 void PluginSurface::plugin_destroy_resource(Resource *resource)
 {
     Q_UNUSED(resource);
+    QPointer<PluginSurface> self(this);
     Q_EMIT aboutToDestroy();
-    m_manager->removePluginSurface(this);
-    delete this;
+    if (self && m_manager)
+        m_manager->removePluginSurface(this);
+    if (self)
+        deleteLater();
 }
 
 void PluginSurface::plugin_destroy(Resource *resource)
@@ -464,9 +468,10 @@ void PluginPopup::plugin_popup_set_position(Resource *resource, int32_t x, int32
 void PluginPopup::plugin_popup_destroy_resource(Resource *resource)
 {
     Q_UNUSED(resource);
-    // TODO why we get a same address with the object when new PluginPopup, if we delete the object.
+    QPointer<PluginPopup> self(this);
     Q_EMIT aboutToDestroy();
-    delete this;
+    if (self)
+        deleteLater();
 }
 
 void PluginPopup::plugin_popup_destroy(Resource *resource)
@@ -608,6 +613,8 @@ void PluginManager::setDockPosition(uint32_t dockPosition)
 
     m_dockPosition = dockPosition;
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         if (target) {
             send_position_changed(target->handle, m_dockPosition);
@@ -627,6 +634,8 @@ void PluginManager::setDockColorTheme(uint32_t type)
 
     m_dockColorTheme = type;
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         if (target) {
             send_color_theme_changed(target->handle, m_dockColorTheme);
@@ -803,6 +812,8 @@ QString PluginManager::toJson(const QJsonObject &jsonObj)
 void PluginManager::sendEventMsg(const QString &msg)
 {
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         sendEventMsg(target, msg);
     }
@@ -859,8 +870,8 @@ void PluginManager::setFashionMode(bool newFashionMode)
 
 void PluginManager::removePluginSurface(PluginSurface *plugin)
 {
-    Q_EMIT pluginSurfaceDestroyed(plugin);
     m_pluginSurfaces.removeAll(plugin);
+    Q_EMIT pluginSurfaceDestroyed(plugin);
 }
 
 void PluginManager::onFontChanged()
@@ -900,6 +911,8 @@ void PluginManager::onThemeChanged()
 void PluginManager::foreachPluginSurface(PluginSurfaceCallback callback)
 {
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         if (target) {
             callback(target);
