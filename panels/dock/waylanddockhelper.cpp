@@ -119,9 +119,9 @@ void TreeLandDockPreviewContext::hideTooltip()
     if (!m_tooltipActive)
         return;
     m_isDockMouseAreaEnter = false;
-    // Qt destroys the old wl_surface when its tooltip window is hidden.
-    // Keep the popover's last frame until the next surface replaces it, so
-    // Treeland can animate the switch instead of closing and reopening it.
+    // The tooltip window now keeps its wl_surface while hidden; the
+    // compositor keeps the last tooltip frame until the next surface replaces
+    // it, so Treeland can animate the switch instead of closing and reopening.
     m_hideTimer.start(350);
 }
 
@@ -146,6 +146,7 @@ WaylandDockHelper::WaylandDockHelper(DockPanel *panel)
     connect(m_previewManager.get(), &TreeLandDockPreviewManager::activeChanged, this, [this]() {
         if (!m_previewManager->isActive())
             resetDockPreview();
+        applyTooltipMode();
     });
     connect(m_panel, &DockPanel::rootObjectChanged, this, &WaylandDockHelper::resetDockPreview);
     connect(m_panel, &DockPanel::toolTipWindowChanged, this, &WaylandDockHelper::setupTooltipWindow);
@@ -186,15 +187,63 @@ void WaylandDockHelper::setupTooltipWindow()
     if (m_tooltipWindow)
         disconnect(m_tooltipWindow, nullptr, this, nullptr);
     m_tooltipWindow = m_panel->toolTipWindow();
+    m_tooltipMode = TooltipMode::None;
     if (!m_tooltipWindow)
         return;
 
-    m_tooltipWindow->setProperty("enableDWindow", false);
-
     connect(m_tooltipWindow, SIGNAL(updateGeometryFinished()), m_tooltipWindow, SLOT(update()), Qt::UniqueConnection);
-    connect(m_tooltipWindow, &QObject::destroyed, this, &WaylandDockHelper::closeTooltip);
+    connect(m_tooltipWindow, &QObject::destroyed, this, [this]() {
+        m_tooltipWindow.clear();
+        m_dockPreview.reset();
+    });
     connect(m_tooltipWindow, &QQuickWindow::frameSwapped,
             this, &WaylandDockHelper::showTooltip, Qt::QueuedConnection);
+
+    applyTooltipMode();
+}
+
+void WaylandDockHelper::applyTooltipMode()
+{
+    if (!m_tooltipWindow)
+        return;
+
+    const TooltipMode desired = (m_previewManager && m_previewManager->isActive())
+        ? TooltipMode::TreelandTooltip
+        : TooltipMode::XdgPopup;
+    if (m_tooltipMode == desired)
+        return;
+
+    if (m_tooltipWindow->isVisible())
+        m_tooltipWindow->hide();
+
+    // Treeland keeps the tooltip wl_surface role permanently, so a surface
+    // that used the tooltip role can never be reused as an xdg popup (and
+    // vice versa).  A mode switch therefore always gets a fresh platform
+    // window and wl_surface.
+    if (m_tooltipWindow->handle())
+        m_tooltipWindow->destroy();
+
+    m_tooltipMode = desired;
+    if (m_panel->window())
+        m_tooltipWindow->setProperty("anchorWindow", QVariant::fromValue(m_panel->window()));
+    if (!m_tooltipWindow->transientParent() && m_panel->window()
+        && desired == TooltipMode::XdgPopup) {
+        m_tooltipWindow->setTransientParent(m_panel->window());
+    }
+
+    if (desired == TooltipMode::TreelandTooltip) {
+        // QtWayland falls back to the last input window as transient parent
+        // for Qt::ToolTip/Qt::Popup windows.  A tooltip showing the Treeland
+        // role has no xdg parent, so use Qt::Tool (which has no fallback) and
+        // no transient parent to keep it out of the dock layer surface's
+        // Qt child-popup list.
+        m_tooltipWindow->setFlags(Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
+        m_tooltipWindow->setTransientParent(nullptr);
+    } else {
+        m_tooltipWindow->setFlags(Qt::ToolTip | Qt::WindowStaysOnTopHint);
+        if (m_panel->window())
+            m_tooltipWindow->setTransientParent(m_panel->window());
+    }
 }
 
 bool WaylandDockHelper::eventFilter(QObject *watched, QEvent *event)
@@ -204,10 +253,18 @@ bool WaylandDockHelper::eventFilter(QObject *watched, QEvent *event)
 
     switch (event->type()) {
     case QEvent::Show: {
-        if (!dockPreviewContext(m_panel->window()))
+        if (m_tooltipMode != TooltipMode::TreelandTooltip)
             break;
+        if (!dockPreviewContext(m_panel->window())) {
+            QMetaObject::invokeMethod(m_tooltipWindow, &QWindow::hide, Qt::QueuedConnection);
+            break;
+        }
 
-        // QShowEvent precedes QWaylandWindow::setVisible(), where Qt assigns a role.
+        // QShowEvent precedes QWaylandWindow::setVisible(), where Qt creates
+        // the shell surface.  Install the custom role-less integration before
+        // that happens.  Because the tooltip window has no transient parent
+        // and is a Qt::Tool (not Qt::ToolTip), Qt will not register it as a
+        // child popup of the dock layer surface or call attachPopup().
         auto *native = dynamic_cast<QtWaylandClient::QWaylandWindow *>(m_tooltipWindow->handle());
         if (!native || native->shellSurface() || native->QPlatformWindow::parent())
             break;
@@ -216,9 +273,10 @@ bool WaylandDockHelper::eventFilter(QObject *watched, QEvent *event)
         native->setShellIntegration(&integration);
         break;
     }
-    case QEvent::Close:
     case QEvent::Hide:
-        closeTooltip();
+    case QEvent::Close:
+        if (m_dockPreview)
+            m_dockPreview->hideTooltip();
         break;
     default:
         break;
@@ -233,13 +291,12 @@ void WaylandDockHelper::closeTooltip()
     if (!m_tooltipWindow)
         return;
 
-    auto *native = dynamic_cast<QtWaylandClient::QWaylandWindow *>(m_tooltipWindow->handle());
-    if (native && dynamic_cast<TooltipShellIntegration *>(native->shellIntegration())) {
-        if (m_tooltipWindow->isVisible())
-            m_tooltipWindow->hide();
-        else // QEvent::Hide arrives after Qt destroys the shell surface.
-            native->setShellIntegration(native->display()->shellIntegration());
-    }
+    // The tooltip platform window is reused across hide/show.  Do not switch
+    // its shell integration back to xdg-shell while the same wl_surface is
+    // alive; applyTooltipMode() recreates the platform window if the mode
+    // ever has to change.
+    if (m_tooltipWindow->isVisible())
+        m_tooltipWindow->hide();
 }
 
 QObject *WaylandDockHelper::dockPreviewContext(QWindow *anchor)
@@ -257,13 +314,15 @@ QObject *WaylandDockHelper::dockPreviewContext(QWindow *anchor)
     m_previewAnchor = anchor;
     auto *context = m_previewManager->get_dock_preview_context(native->wlSurface());
     m_dockPreview.reset(new TreeLandDockPreviewContext(context));
-    connect(anchor, &QWindow::visibleChanged, m_dockPreview.get(), [this](bool visible) {
-        if (!visible)
-            resetDockPreview();
-    });
-    connect(anchor, &QObject::destroyed, m_dockPreview.get(), [this]() { resetDockPreview(); });
-    connect(native, &QtWaylandClient::QWaylandWindow::wlSurfaceDestroyed,
-            m_dockPreview.get(), [this]() { resetDockPreview(); });
+    m_previewConnections = {
+        connect(anchor, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (!visible)
+                resetDockPreview();
+        }),
+        connect(anchor, &QObject::destroyed, this, [this]() { resetDockPreview(); }),
+        connect(native, &QtWaylandClient::QWaylandWindow::wlSurfaceDestroyed,
+                this, [this]() { resetDockPreview(); }),
+    };
     // Late tooltip closes and frames must not replace a new preview.
     connect(m_dockPreview.get(), &TreeLandDockPreviewContext::windowPreviewShown, this, &WaylandDockHelper::closeTooltip);
     connect(m_dockPreview.get(), &TreeLandDockPreviewContext::windowPreviewShown, this, [this]() { setPreviewShown(true); });
@@ -275,6 +334,9 @@ void WaylandDockHelper::resetDockPreview()
 {
     closeTooltip();
     setPreviewShown(false);
+    for (const auto &connection : std::as_const(m_previewConnections))
+        disconnect(connection);
+    m_previewConnections.clear();
     m_dockPreview.reset();
     m_previewAnchor.clear();
 }
