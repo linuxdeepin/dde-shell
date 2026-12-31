@@ -17,15 +17,24 @@ Item {
             menuClosed()
         }
     }
-    function openMenu(menu: Menu) {
+    function openMenu(menu: Menu, targetItem) {
+        if (!menu)
+            return
         if (activeMenu) {
             activeMenu.close()
         }
         activeMenu = menu
-        menu.open()
+        // A Menu created inside a view delegate has no QObject parent chain
+        // leading to the panel window.  Passing the anchor item lets
+        // QQuickLabsPlatformMenu::findWindow() use its window() directly.
+        if (targetItem)
+            menu.open(targetItem)
+        else
+            menu.open()
     }
     function closeMenu(menu: Menu) {
-        menu.close()
+        if (menu)
+            menu.close()
     }
     function closeCurrent() {
         if (activeMenu) {
