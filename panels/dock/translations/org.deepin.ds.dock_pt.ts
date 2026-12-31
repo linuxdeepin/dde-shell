@@ -71,15 +71,15 @@
     </message>
     <message>
         <source>Dock Left Area</source>
-        <translation type="unfinished"/>
+        <translation>Área esquerda do dock</translation>
     </message>
     <message>
         <source>Dock Center Area</source>
-        <translation type="unfinished"/>
+        <translation>Área central do dock</translation>
     </message>
     <message>
         <source>Dock Right Area</source>
-        <translation type="unfinished"/>
+        <translation>Área direita do dock</translation>
     </message>
 </context>
 </TS>

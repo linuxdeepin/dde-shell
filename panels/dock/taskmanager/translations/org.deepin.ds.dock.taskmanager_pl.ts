@@ -87,7 +87,7 @@
     </message>
     <message>
         <source>Remove from startup</source>
-        <translation>Usuń z startu systemu</translation>
+        <translation>Usuń ze startu systemu</translation>
     </message>
     <message>
         <source>Add to startup</source>
