@@ -16,7 +16,7 @@ Item {
     required property var taskManagerItem
     required property var overflow
 
-    signal dragFinished(int dropAction, string itemId, bool canUndock)
+    signal dragFinished(int dropAction)
 
     readonly property int overflowCount: overflow.popupCount
     readonly property var primaryOverflowItem: overflow.popupCount > 0 ? overflow.primaryItem : null
@@ -24,7 +24,11 @@ Item {
     readonly property real popupItemWidth: overflow.fallbackItemExtent
     readonly property real popupItemHeight: overflow.fallbackItemExtent
     readonly property real buttonOffset: overflow.buttonOffset
-    readonly property real overflowIconSize: Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.rootObject.dockItemIconSize)))
+    // A zero source size loads the original image, which retainWhileLoading
+    // can expose for a frame when the overflow button reappears.
+    readonly property real overflowIconSize: overflow.buttonExtent > 0
+        ? Math.min(overflow.buttonExtent, Math.max(12, Math.round(Panel.rootObject.dockItemIconSize)))
+        : overflow.fallbackItemExtent
     readonly property int hoverVerticalSpacing: Math.round(overflowIconSize / 8) + 1
     readonly property int hoverHorizontalSpacing: Math.round(overflowIconSize / 8)
     readonly property int hoverBackgroundWidth: Math.round(overflowIconSize + hoverHorizontalSpacing * 2)
@@ -45,6 +49,7 @@ Item {
     readonly property int popupColumns: Math.min(6, Math.max(1, overflowCount),
         Math.max(1, Math.floor((popupAvailableWidth - 20) / popupCellWidth)))
     property point popupAnchorPoint: Qt.point(0, 0)
+    property bool contextMenuActive: false
 
     visible: overflowCount > 0 && overflow.buttonExtent > 0
     x: root.taskManagerItem.useColumnLayout ? 0 : root.buttonOffset
@@ -55,7 +60,7 @@ Item {
     height: implicitHeight
 
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("Overflow area")
+    Accessible.name: qsTr("Show hidden icons")
 
     // Leave a full application gap between each outer line and its shortcut.
     // A vertical dock uses horizontal lines before and after the group.
@@ -119,7 +124,6 @@ Item {
     }
 
     function togglePopup() {
-        toolTipShowTimer.stop()
         toolTip.close()
 
         if (root.overflowCount <= 0) {
@@ -135,6 +139,10 @@ Item {
         popupAnchorPoint = root.mapToItem(null, root.width / 2, root.height / 2)
         popupContentLoader.active = true
         overflowPopup.open()
+    }
+
+    function guardContextMenu(active) {
+        contextMenuActive = active
     }
 
     AppItemBackground {
@@ -160,7 +168,7 @@ Item {
         D.DciIcon {
             anchors.fill: parent
             name: root.overflowIconName
-            sourceSize: Qt.size(width, height)
+            sourceSize: Qt.size(root.overflowIconSize, root.overflowIconSize)
             retainWhileLoading: true
             smooth: false
             opacity: 0.4
@@ -198,9 +206,10 @@ Item {
         id: overflowHoverHandler
         onHoveredChanged: {
             if (hovered && !overflowPopup.popupVisible) {
-                toolTipShowTimer.start()
+                var point = root.mapToItem(null, root.width / 2, root.height / 2)
+                toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
+                toolTip.open()
             } else {
-                toolTipShowTimer.stop()
                 toolTip.close()
             }
         }
@@ -208,19 +217,9 @@ Item {
 
     PanelToolTip {
         id: toolTip
-        text: qsTr("Overflow area")
+        text: qsTr("Show hidden icons")
         toolTipX: DockPanelPositioner.x
         toolTipY: DockPanelPositioner.y
-    }
-
-    Timer {
-        id: toolTipShowTimer
-        interval: 50
-        onTriggered: {
-            var point = root.mapToItem(null, root.width / 2, root.height / 2)
-            toolTip.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, toolTip.width, toolTip.height)
-            toolTip.open()
-        }
     }
 
     PanelPopup {
@@ -230,7 +229,13 @@ Item {
         contentReady: popupContentLoader.status === Loader.Ready
         popupX: DockPanelPositioner.x
         popupY: DockPanelPositioner.y
-        closeOnInactive: MenuHelper.activeMenu === null && !Panel.contextDragging
+        closeOnInactive: !root.contextMenuActive
+            && MenuHelper.activeMenu === null && !Panel.contextDragging
+
+        onPopupVisibleChanged: {
+            if (!popupVisible)
+                taskmanager.Applet.hideItemPreviewImmediately()
+        }
 
         Component.onCompleted: {
             DockPanelPositioner.bounding = Qt.binding(function () {
@@ -250,6 +255,8 @@ Item {
             height: overflowPopup.height
             sourceComponent: Control {
                 id: overflowPopupContent
+                Accessible.role: Accessible.Pane
+                Accessible.id: "OverflowPopupContent"
                 padding: 10
                 implicitWidth: root.popupColumns * overflowGrid.cellWidth + leftPadding + rightPadding
                 implicitHeight: Math.min(root.popupAvailableHeight,
@@ -268,13 +275,19 @@ Item {
 
                 contentItem: GridView {
                     id: overflowGrid
+                    Accessible.role: Accessible.List
+                    Accessible.id: "OverflowGrid"
                     cellWidth: root.popupCellWidth
                     cellHeight: root.popupCellHeight
                     interactive: contentHeight > height && !Panel.contextDragging
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.VerticalFlick
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        Accessible.role: Accessible.ScrollBar
+                        Accessible.id: "OverflowScrollBar"
+                    }
                     model: root.overflow.popupModel
 
                     delegate: Item {
@@ -309,10 +322,13 @@ Item {
                             title: popupDelegate.entry.title
                             enableTitle: false
                             preservePanelPopupOnContextMenu: true
+                            contextMenuGuard: root.guardContextMenu
                             previewAnchor: overflowPopupContent
+                            folderAnchor: root
                             updateIconGeometry: false
                             dragEnabled: popupDelegate.entry.docked && windows.length === 0
                             dragSource: "overflow-popup"
+                            immediatePreviewDismissOnActivate: true
                             restorePositionAfterDrag: true
                             Drag.onDragStarted: {
                                 // Views retain their current item outside the viewport.
@@ -323,7 +339,7 @@ Item {
                                 root.taskManagerItem.Applet.dropFilesOnItem(itemId, files)
                             }
                             onDragFinished: function(dropAction) {
-                                root.dragFinished(dropAction, itemId, dragEnabled)
+                                root.dragFinished(dropAction)
                             }
                         }
                     }

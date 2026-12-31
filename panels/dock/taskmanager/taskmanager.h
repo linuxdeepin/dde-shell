@@ -13,6 +13,7 @@
 #include "hoverpreviewproxymodel.h"
 #include "foldermenuregistry.h"
 
+#include <QPersistentModelIndex>
 #include <QPointer>
 
 namespace dock {
@@ -99,7 +100,6 @@ public:
     requestPreview(const QModelIndex &index, QObject *relativePositionItem, int32_t previewXoffset, int32_t previewYoffset, uint32_t direction);
     Q_INVOKABLE void requestWindowsView(const QModelIndexList &indexes) const override;
 
-    Q_INVOKABLE QString desktopIdToAppId(const QString& desktopId);
     Q_INVOKABLE bool requestDockByDesktopId(const QString& desktopID);
     Q_INVOKABLE bool requestUndockByDesktopId(const QString& desktopID);
     Q_INVOKABLE bool RequestDock(QString appID);
@@ -107,7 +107,9 @@ public:
     Q_INVOKABLE bool RequestUndock(QString appID);
 
     Q_INVOKABLE void dropFilesOnItem(const QString &itemId, const QStringList &urls);
+    Q_INVOKABLE bool keepItemPreview(const QModelIndex &index);
     Q_INVOKABLE void hideItemPreview();
+    Q_INVOKABLE void hideItemPreviewImmediately();
 
     Q_INVOKABLE void activateWindow(uint32_t windowID);
     Q_INVOKABLE void saveDockElementsOrder(const QStringList &appIds);
@@ -142,6 +144,7 @@ private:
     DockGlobalElementModel *m_dockGlobalElementModel = nullptr;
     DockItemModel *m_itemModel = nullptr;
     HoverPreviewProxyModel *m_hoverPreviewModel = nullptr;
+    QPersistentModelIndex m_previewIndex;
     int queryTrashCount() const;
 };
 

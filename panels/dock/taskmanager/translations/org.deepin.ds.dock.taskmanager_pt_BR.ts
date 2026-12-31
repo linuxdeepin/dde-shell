@@ -14,11 +14,11 @@
     </message>
     <message>
         <source>Undock</source>
-        <translation>Remover do dock</translation>
+        <translation>Remover da dock</translation>
     </message>
     <message>
         <source>Dock</source>
-        <translation>Fixar no dock</translation>
+        <translation>Fixar na dock</translation>
     </message>
     <message>
         <source>Force Quit</source>
@@ -37,11 +37,11 @@
     </message>
     <message>
         <source>Undock</source>
-        <translation>Remover do dock</translation>
+        <translation>Remover da dock</translation>
     </message>
     <message>
         <source>Dock</source>
-        <translation>Fixar no dock</translation>
+        <translation>Fixar na dock</translation>
     </message>
     <message>
         <source>Force Quit</source>
@@ -61,6 +61,63 @@
     <message>
         <source>%1 files</source>
         <translation>%1 arquivos</translation>
+    </message>
+</context>
+<context>
+    <name>FolderApplicationMenu</name>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Remove from desktop</source>
+        <translation>Remover da área de trabalho</translation>
+    </message>
+    <message>
+        <source>Send to desktop</source>
+        <translation>Enviar para a área de trabalho</translation>
+    </message>
+    <message>
+        <source>Remove from dock</source>
+        <translation>Remover da dock</translation>
+    </message>
+    <message>
+        <source>Send to dock</source>
+        <translation>Enviar para a dock</translation>
+    </message>
+    <message>
+        <source>Remove from startup</source>
+        <translation>Remover da inicialização</translation>
+    </message>
+    <message>
+        <source>Add to startup</source>
+        <translation>Adicionar à inicialização</translation>
+    </message>
+    <message>
+        <source>Disable display scaling</source>
+        <translation>Desativar escala de exibição</translation>
+    </message>
+    <message>
+        <source>Uninstall</source>
+        <translation>Desinstalar</translation>
+    </message>
+    <message>
+        <source>Uninstall %1?</source>
+        <translation>Desinstalar %1?</translation>
+    </message>
+</context>
+<context>
+    <name>FolderContextMenu</name>
+    <message>
+        <source>Undock</source>
+        <translation>Remover da dock</translation>
+    </message>
+</context>
+<context>
+    <name>TaskOverflowButton</name>
+    <message>
+        <source>Overflow area</source>
+        <translation>Área de ícones ocultos</translation>
     </message>
 </context>
 </TS>

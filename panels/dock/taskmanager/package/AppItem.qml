@@ -39,6 +39,7 @@ Item {
 
     signal dropFilesOnItem(itemId: string, files: list<string>)
     signal dragFinished(int dropAction)
+    property bool immediatePreviewDismissOnActivate: false
 
     // Binding Drag.active to mouseArea.drag.active would make Drag.active read
     // back the very property it drives (see visible/fixPosition below),
@@ -78,8 +79,12 @@ Item {
     property bool enableTitle: false
     property bool titleActive: enableTitle && titleLoader.active
     property bool preservePanelPopupOnContextMenu: false
+    property var contextMenuGuard: null
     property bool updateIconGeometry: true
+    property bool deferIconAlignment: false
     property Item previewAnchor: icon
+    // Folder content replaces the overflow popup, so anchor it to the dock.
+    property Item folderAnchor: root
     property var iconGlobalPoint: {
         var a = icon
         var x = 0, y = 0
@@ -93,6 +98,17 @@ Item {
     }
 
     implicitWidth: appItem.implicitWidth
+    //主要是为了处理 启动器驻留到任务栏时候， 此时会有scale有动画，然后又要fixposition，但是scale为0 
+    //导致坐标计算错误 出现飞到任务栏的情况。
+    onDeferIconAlignmentChanged: {
+        if (!deferIconAlignment)
+            syncIconPosition()
+    }
+
+    function syncIconPosition() {
+        fixPositionTimer.stop()
+        icon.fixPosition()
+    }
 
     // Monitor Panel position changes to update icon geometry
     Connections {
@@ -117,8 +133,8 @@ Item {
 
     Control {
         id: appItem
-        width: root.useColumnLayout ? parent.width : hoverBackground.width
-        height: root.useColumnLayout ? hoverBackground.height : parent.height
+        width: hoverBackground.width
+        height: hoverBackground.height
         anchors.centerIn: parent
         implicitWidth: root.titleActive ? (root.iconSize + hoverBackground.horizontalSpacing + titleLoader.width) : iconContainer.width
         visible: !root.Drag.active // When in dragging, hide app item
@@ -199,7 +215,7 @@ Item {
                 sourceSize: Qt.size(iconSize, iconSize)
                 anchors.centerIn: parent
                 retainWhileLoading: true
-                smooth: false
+                smooth: animationRoot.active
 
                 Loader {
                     anchors.centerIn: parent
@@ -221,7 +237,8 @@ Item {
                 }
 
                 function fixPosition() {
-                    if (root.Drag.active || !parent || launchAnimation.running) {
+                    // A zero-scale transform cannot be inverted for pixel alignment.
+                    if (root.deferIconAlignment || root.Drag.active || !parent || launchAnimation.running) {
                         return
                     }
                     anchors.centerIn = undefined
@@ -448,7 +465,7 @@ Item {
         toolTip.close()
         closeItemPreview()
         if (folderUi.item)
-            folderUi.item.popup.openAt(root.mapToItem(null, root.width / 2, root.height / 2))
+            folderUi.item.popup.openAt(folderAnchor.mapToItem(null, folderAnchor.width / 2, folderAnchor.height / 2))
     }
 
     // One source-neutral popup instance handles launcher folders and provider
@@ -468,9 +485,7 @@ Item {
             }
             FolderPopup {
                 id: folderPopup
-                // An overflow item lives in the shared popup window. Position
-                // from the item before that window switches to folder content.
-                positionerAnchor: root
+                positionerAnchor: root.folderAnchor
                 folderName: root.name
                 contents: root.applicationFolderContents
                 presentation: root.folderPresentation
@@ -499,6 +514,10 @@ Item {
         property bool trashEmpty: true
         sourceComponent: LP.Menu {
             id: contextMenu
+            onAboutToHide: Qt.callLater(function() {
+                if (MenuHelper.activeMenu === null && root.contextMenuGuard)
+                    root.contextMenuGuard(false)
+            })
             Instantiator {
                 id: menuItemInstantiator
                 model: JSON.parse(menus)
@@ -536,7 +555,7 @@ Item {
 
     Timer {
         id: previewTimer
-        interval: 500
+        interval: 350
         running: false
         repeat: false
         property int xOffset: 0
@@ -554,9 +573,17 @@ Item {
 
     function onEntered() {
         if (windows.length === 0) {
-            toolTipShowTimer.start()
+            toolTip.text = root.itemId === "dde-trash" ? root.name + "-" + taskmanager.Applet.getTrashTipText() : root.name
+            const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
+            icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
+                                                        toolTip.width, toolTip.height)
+            icon.DockPanelPositioner.updatePosition()
+            toolTip.open()
             return
         }
+
+        if (taskmanager.Applet.keepItemPreview(root.modelIndex))
+            return
 
         const point = root.previewAnchor.mapToItem(null, root.previewAnchor.width / 2, root.previewAnchor.height / 2)
         root.previewAnchor.DockPanelPositioner.bounding = Qt.rect(point.x, point.y, 0, 0)
@@ -565,16 +592,13 @@ Item {
     }
 
     function onExited() {
-        if (toolTipShowTimer.running) {
-            toolTipShowTimer.stop()
-        }
+        toolTip.close()
 
         if (previewTimer.running) {
             previewTimer.stop()
         }
 
         if (windows.length === 0) {
-            toolTip.close()
             return
         }
         closeItemPreview()
@@ -589,6 +613,8 @@ Item {
     }
 
     function requestAppItemMenu() {
+        if (root.contextMenuGuard)
+            root.contextMenuGuard(true)
         if (!root.preservePanelPopupOnContextMenu) {
             Panel.requestClosePopup()
         }
@@ -604,7 +630,7 @@ Item {
     MouseArea {
         Accessible.id: "AppItem_Pane_6"
         id: mouseArea
-        anchors.fill: parent
+        anchors.fill: appItem
         hoverEnabled: false
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         preventStealing: root.dragEnabled
@@ -658,9 +684,13 @@ Item {
                 }
                 if (root.windows.length === 0) {
                     launchAnimation.start();
+                    if (root.immediatePreviewDismissOnActivate)
+                        taskmanager.Applet.hideItemPreviewImmediately()
                     TaskManager.requestNewInstance(index, "");
                     return;
                 }
+                if (root.immediatePreviewDismissOnActivate)
+                    taskmanager.Applet.hideItemPreviewImmediately()
                 TaskManager.requestActivate(index);
             }
         }
@@ -681,18 +711,6 @@ Item {
             toolTipX: icon.DockPanelPositioner.x
             toolTipY: icon.DockPanelPositioner.y
             visible: false
-        }
-
-        Timer {
-            id: toolTipShowTimer
-            interval: 50
-            onTriggered: {
-                toolTip.text = root.itemId === "dde-trash" ? root.name + "-" + taskmanager.Applet.getTrashTipText() : root.name
-                const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
-                icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
-                                                            toolTip.width, toolTip.height)
-                toolTip.open()
-            }
         }
     }
 
@@ -715,6 +733,7 @@ Item {
                     const point = icon.mapToItem(null, icon.width / 2, icon.height / 2)
                     icon.DockPanelPositioner.bounding = Qt.rect(point.x, point.y,
                                                                 dragToolTip.width, dragToolTip.height)
+                    icon.DockPanelPositioner.updatePosition()
                     dragToolTip.open()
                 }
             }
@@ -736,7 +755,7 @@ Item {
     onWindowsChanged: {
         updateWindowIconGeometryTimer.start()
         // Close tooltip when window appears
-        if (windows.length > 0 && toolTip.toolTipVisible) {
+        if (windows.length > 0) {
             toolTip.close()
         }
     }
@@ -757,7 +776,6 @@ Item {
 
     onVisibleChanged: {
         if (!visible) {
-            toolTipShowTimer.stop()
             toolTip.close()
             if (hoverHandler.hovered || previewTimer.running)
                 closeItemPreview()

@@ -67,17 +67,14 @@ public:
         m_configManager = configManager;
         Q_ASSERT(qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet()));
 
-        m_dockConfig.reset(DConfig::create("org.deepin.dde.shell", "org.deepin.ds.dock", QString(), qApp));
-        if (m_dockConfig && m_dockConfig->isValid())
-            m_showOnAllScreens = m_dockConfig->value(QStringLiteral("Show_On_All_Screens"), false).toBool();
-
         for (const auto &pluginId : pluginIds) {
-            if (pluginId == dockPluginId() && m_showOnAllScreens) {
-                for (auto *screen : qApp->screens())
-                    addDockForScreen(screen);
-            } else {
-                createLoader(DAppletData{pluginId}, pluginIds);
+            if (pluginId == dockPluginId()) {
+                if (m_dockConfig || !configManager->isAppletEnabled(pluginId))
+                    continue;
+                // Keep one ordinary dock for the primary screen, tray and global D-Bus APIs.
+                m_dockConfig.reset(DConfig::create("org.deepin.dde.shell", "org.deepin.ds.dock", QString(), qApp));
             }
+            createLoader(DAppletData{pluginId});
         }
 
         if (m_dockConfig && m_dockConfig->isValid()) {
@@ -85,13 +82,17 @@ public:
                 if (key == QStringLiteral("Show_On_All_Screens"))
                     setShowOnAllScreens(m_dockConfig->value(key, false).toBool());
             });
+            QObject::connect(qApp, &QGuiApplication::screenAdded, qApp, [this](QScreen *screen) {
+                scheduleDockForScreen(screen);
+            });
+            QObject::connect(qApp, &QGuiApplication::screenRemoved, qApp, [this](QScreen *screen) {
+                removeLoader(m_dockLoaders.value(screen));
+            });
+            QObject::connect(qApp, &QGuiApplication::primaryScreenChanged, qApp, [this] {
+                syncMirrors();
+            });
+            setShowOnAllScreens(m_dockConfig->value(QStringLiteral("Show_On_All_Screens"), false).toBool());
         }
-        QObject::connect(qApp, &QGuiApplication::screenAdded, qApp, [this](QScreen *screen) {
-            scheduleDockForScreen(screen);
-        });
-        QObject::connect(qApp, &QGuiApplication::screenRemoved, qApp, [this](QScreen *screen) {
-            removeDockForScreen(screen);
-        });
 
         QObject::connect(configManager,
                          &AppletConfigManager::appletEnabledChanged,
@@ -118,7 +119,9 @@ public:
     }
     void exec()
     {
-        for (auto loader : std::as_const(m_loaders)) {
+        // A synchronous failure can remove the current loader.
+        const auto loaders = m_loaders;
+        for (auto loader : loaders) {
             loader->exec();
         }
         m_started = true;
@@ -156,7 +159,7 @@ private:
 
     void scheduleDockForScreen(QScreen *screen, int attempt = 0)
     {
-        if (!screen || !m_showOnAllScreens)
+        if (!screen || !m_showOnAllScreens || screen == qApp->primaryScreen() || m_dockLoaders.contains(screen))
             return;
 
         QPointer<QScreen> pendingScreen(screen);
@@ -176,7 +179,7 @@ private:
         });
     }
 
-    DAppletLoader *createLoader(const DAppletData &data, const QStringList &rootPluginIds)
+    DAppletLoader *createLoader(const DAppletData &data)
     {
         auto rootApplet = qobject_cast<DContainment *>(DPluginLoader::instance()->rootApplet());
         auto applet = rootApplet->createApplet(data);
@@ -186,59 +189,62 @@ private:
         }
         auto loader = new DAppletLoader(applet, m_configManager);
         m_loaders << loader;
-        QObject::connect(loader, &DAppletLoader::failed, qApp, [this, loader, rootPluginIds](const QString &pluginId) {
-            if (rootPluginIds.contains(pluginId)) {
-                m_loaders.removeOne(loader);
-                loader->deleteLater();
-            }
+        QObject::connect(loader, &DAppletLoader::failed, qApp, [this, loader, rootId = data.pluginId()](const QString &pluginId) {
+            if (pluginId == rootId)
+                removeLoader(loader);
         });
         return loader;
     }
 
     void addDockForScreen(QScreen *screen)
     {
-        if (!screen || m_dockLoaders.contains(screen))
+        if (!m_showOnAllScreens || !screen || screen->name().isEmpty()
+            || screen == qApp->primaryScreen() || m_dockLoaders.contains(screen))
             return;
         QVariantMap data;
         data.insert(QStringLiteral("PluginId"), dockPluginId());
         data.insert(QStringLiteral("Id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
         data.insert(QStringLiteral("DockMirror"), true);
         data.insert(QStringLiteral("DockScreen"), screen->name());
-        data.insert(QStringLiteral("DockMirrorPrimary"), screen == qApp->primaryScreen());
-        if (auto *loader = createLoader(DAppletData(data), QStringList{dockPluginId()})) {
+        if (auto *loader = createLoader(DAppletData(data))) {
             m_dockLoaders.insert(screen, loader);
             if (m_started)
                 loader->exec();
         }
     }
 
-    void removeDockForScreen(QScreen *screen)
+    void removeLoader(DAppletLoader *loader)
     {
-        auto *loader = m_dockLoaders.take(screen);
-        if (!loader)
+        if (!loader || !m_loaders.removeOne(loader))
             return;
+        m_dockLoaders.removeIf([loader](auto it) { return it.value() == loader; });
         if (auto *applet = loader->applet()) {
             if (auto *rootApplet = qobject_cast<DContainment *>(applet->parentApplet()))
                 rootApplet->removeApplet(applet);
         }
-        m_loaders.removeOne(loader);
         loader->deleteLater();
     }
 
     void setShowOnAllScreens(bool enabled)
     {
-        if (m_showOnAllScreens == enabled)
-            return;
-        m_showOnAllScreens = enabled;
+        m_showOnAllScreens = m_dockConfig && enabled;
+        syncMirrors();
+    }
+
+    void syncMirrors()
+    {
         const auto screens = m_dockLoaders.keys();
-        for (auto *screen : screens)
-            removeDockForScreen(screen);
-        if (m_showOnAllScreens) {
-            for (auto *screen : qApp->screens())
+        for (auto *screen : screens) {
+            if (!m_showOnAllScreens || screen == qApp->primaryScreen())
+                removeLoader(m_dockLoaders.value(screen));
+        }
+        if (!m_showOnAllScreens)
+            return;
+        for (auto *screen : qApp->screens()) {
+            if (m_started)
+                scheduleDockForScreen(screen);
+            else
                 addDockForScreen(screen);
-        } else {
-            if (auto *loader = createLoader(DAppletData{dockPluginId()}, QStringList{dockPluginId()}))
-                loader->exec();
         }
     }
 
@@ -252,6 +258,12 @@ private:
 int main(int argc, char *argv[])
 {
     setenv("DSG_APP_ID", "org.deepin.dde.shell", 0);
+    // Limit the dock's EGL workaround to Glenfly and Phytium GPUs.
+    if (qgetenv("XDG_SESSION_TYPE") == "x11" && qEnvironmentVariableIsEmpty("QT_XCB_GL_INTEGRATION")
+        && (Shell::hasGlenflyGpu() || Shell::hasPhytiumD3000MGpu())) {
+        qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
+    }
+
     DGuiApplicationHelper::setAttribute(DGuiApplicationHelper::UseInactiveColorGroup, false);
     DApplication a(argc, argv);
     a.setQuitOnLastWindowClosed(false);

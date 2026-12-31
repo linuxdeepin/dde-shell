@@ -98,6 +98,11 @@ Item {
         openPending = false
         menuWindow.title = windowTitle
         menuWindow.show()
+        // Move input focus before grabbing the keyboard: a grab alone leaves
+        // focus on the launcher, whose hiding can then deactivate this menu.
+        if (Qt.platform.pluginName === "xcb") {
+            menuWindow.requestActivate()
+        }
         DS.grabMouse(menuWindow)
         DS.grabKeyboard(menuWindow)
     }

@@ -21,9 +21,6 @@ AppletDockItem {
     readonly property real taskbarRadius: Panel.rootObject.fashionDock.backgroundRadius
     readonly property real hoverBackgroundRadius: taskbarRadius - hoverInset
     readonly property int adaptiveCardLeftWidth: 150 + Math.max(0, dockSize / 4)
-    readonly property int rightContentPadding: Math.max(10, Math.round(adaptiveCardLeftWidth * 0.07))
-    readonly property int verticalInset: Math.max(5, Math.round(dockSize * 0.16))
-    readonly property int pageContentHeight: Math.max(24, dockSize - verticalInset * 2)
 
     dockOrder: 5
     shouldVisible: fashionMode && pageCount > 0
@@ -107,6 +104,7 @@ AppletDockItem {
     // inserted, removed and moved one by one instead of being rebuilt, so the
     // delegates - and with them the wayland surface items - are kept alive.
     function syncSortedCards() {
+        modelChanging = true
         const desired = desiredSurfaces()
 
         for (let i = sortedCards.count - 1; i >= 0; --i) {
@@ -138,21 +136,15 @@ AppletDockItem {
     // Restores the card persisted by the previous session, and keeps that card
     // visible while cards are added to, removed from or reordered in the model.
     function syncCurrentCard() {
-        modelChanging = false
-
         const savedIndex = cardIndexOf(Panel.cardCurrent)
         if (savedIndex >= 0) {
+            swipeView.setCurrentIndex(savedIndex)
+            swipeView.contentItem.positionViewAtIndex(savedIndex, ListView.Beginning)
             currentRestored = true
-            if (swipeView.currentIndex !== savedIndex) {
-                swipeView.setCurrentIndex(savedIndex)
-            }
-            return
         }
+        modelChanging = false
 
-        // Either nothing has been persisted yet, or the persisted card is not
-        // available.  During startup its plugin process may still be coming up,
-        // so only fall back to the current card once the deadline has passed.
-        if (!Panel.cardCurrent || currentRestored) {
+        if (savedIndex < 0 && (!Panel.cardCurrent || currentRestored)) {
             currentRestored = true
             saveCurrentCard()
         }
@@ -219,6 +211,7 @@ AppletDockItem {
     }
 
     AppletItemBackground {
+        id: hoverBackground
         Accessible.id: "CardLeftDockArea_Pane_2"
         x: root.hoverInset
         y: root.hoverInset
@@ -238,12 +231,14 @@ AppletDockItem {
     }
 
     Item {
-        anchors.right: parent.right
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
+        id: indicatorArea
+
+        anchors.top: hoverBackground.top
+        anchors.bottom: hoverBackground.bottom
+        anchors.right: hoverBackground.right
+        anchors.rightMargin: 4
+        width: 10
         visible: root.effectiveHovered && root.pageCount > 1
-        width: pageIndicator.implicitHeight
-        height: pageIndicator.implicitWidth
 
         PageIndicator {
             id: pageIndicator
@@ -258,12 +253,12 @@ AppletDockItem {
             delegate: Rectangle {
                 required property int index
 
-                implicitWidth: 2
-                implicitHeight: 2
+                implicitWidth: 3
+                implicitHeight: 3
                 radius: width / 2
                 color: Panel.colorTheme === Dock.Dark
-                    ? Qt.rgba(0, 0, 0, index === pageIndicator.currentIndex ? 0.6 : 0.2)
-                    : Qt.rgba(1, 1, 1, index === pageIndicator.currentIndex ? 0.6 : 0.2)
+                    ? Qt.rgba(1, 1, 1, index === pageIndicator.currentIndex ? 0.6 : 0.2)
+                    : Qt.rgba(0, 0, 0, index === pageIndicator.currentIndex ? 0.6 : 0.2)
             }
         }
     }
@@ -272,12 +267,11 @@ AppletDockItem {
         id: swipeView
         Accessible.id: "CardLeftDockArea_SwipeView"
 
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: 8
-        anchors.rightMargin: root.rightContentPadding
-        height: root.pageContentHeight
+        // Reserve the indicator area even when hidden so hovering never resizes the card.
+        anchors.left: hoverBackground.left
+        anchors.right: indicatorArea.left
+        anchors.top: hoverBackground.top
+        anchors.bottom: hoverBackground.bottom
         orientation: Qt.Vertical
         interactive: count > 1
         clip: true
@@ -301,14 +295,35 @@ AppletDockItem {
             delegate: Item {
                 id: surfaceHost
 
+                // A plugin can still have a buffer larger than its page, especially
+                // before it is shown for the first time. Keep it within that page.
+                clip: true
+
                 property var plugin: model.shellSurface
                 readonly property bool surfaceHovered: SwipeView.isCurrentItem && surfaceItem.hovered
+                // Track each ancestor like tray items do: the initial dock layout
+                // can move this surface without changing its width or height.
+                readonly property point windowPosition: {
+                    let item = surfaceHost
+                    let x = 0, y = 0
+                    while (item.parent) {
+                        x += item.x
+                        y += item.y
+                        item = item.parent
+                    }
+                    return Qt.point(x, y)
+                }
 
                 ShellSurfaceItemProxy {
                     Accessible.id: "CardLeftDockArea_Pane_3"
                     id: surfaceItem
-                    width: parent.width
-                    height: parent.height
+                    // Keep the last committed buffer at its natural size until
+                    // the plugin renders the new geometry. Stretching the old
+                    // buffer independently in X/Y distorts icons and text.
+                    readonly property size committedSize: shellSurfaceItem.surface && hasSurfaceContent
+                        ? shellSurfaceItem.surface.destinationSize : Qt.size(parent.width, parent.height)
+                    width: committedSize.width
+                    height: committedSize.height
                     shellSurface: surfaceHost.plugin
                 }
 
@@ -317,36 +332,30 @@ AppletDockItem {
                         return
                     }
 
-                    const window = surfaceHost.Window.window
-                    const windowPosition = surfaceHost.mapToItem(window.contentItem, 0, 0)
-                    const globalPosition = Qt.point(windowPosition.x + window.x,
-                                                    windowPosition.y + window.y)
-
                     plugin.updatePluginGeometry(Qt.rect(Math.round(windowPosition.x),
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
                                                         Math.round(height)))
+                    const globalPosition = surfaceHost.mapToGlobal(0, 0)
                     plugin.setGlobalPos(Qt.point(Math.round(globalPosition.x),
                                                  Math.round(globalPosition.y)))
                     surfaceItem.fixPosition()
                 }
 
                 Component.onCompleted: updateSurfaceGeometry()
-                onWidthChanged: geometryUpdateTimer.restart()
-                onHeightChanged: geometryUpdateTimer.restart()
                 onVisibleChanged: {
-                    geometryUpdateTimer.restart()
+                    Qt.callLater(surfaceHost.updateSurfaceGeometry)
                     root.updateContentHovered()
                 }
-                onSurfaceHoveredChanged: root.updateContentHovered()
-
-                Timer {
-                    id: geometryUpdateTimer
-                    interval: 50
-                    repeat: false
-                    onTriggered: surfaceHost.updateSurfaceGeometry()
+                onWindowPositionChanged: Qt.callLater(surfaceHost.updateSurfaceGeometry)
+                onWidthChanged: Qt.callLater(surfaceHost.updateSurfaceGeometry)
+                onHeightChanged: Qt.callLater(surfaceHost.updateSurfaceGeometry)
+                onSurfaceHoveredChanged: {
+                    if (surfaceHovered) {
+                        updateSurfaceGeometry()
+                    }
+                    root.updateContentHovered()
                 }
-
                 // A plugin reports its order right after its card surface is
                 // created, so the card starts out unordered and has to be
                 // sorted into place once the value arrives.
@@ -417,6 +426,8 @@ AppletDockItem {
     PanelToolTip {
         Accessible.id: "CardLeftDockArea_Pane_4"
         id: cardToolTip
+        // tray-loader already delays tooltip creation for card plugins.
+        showDelay: 0
 
         property alias shellSurface: cardToolTipContent.shellSurface
 

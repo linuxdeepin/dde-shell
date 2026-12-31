@@ -14,6 +14,13 @@
     </message>
 </context>
 <context>
+    <name>ActionToggleQuickSettingsDelegate</name>
+    <message>
+        <source>Quick actions</source>
+        <translation>Szybkie akcje</translation>
+    </message>
+</context>
+<context>
     <name>PanelTrayItem</name>
     <message>
         <source>Quick actions</source>

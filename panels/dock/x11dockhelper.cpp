@@ -6,9 +6,14 @@
 #include "constants.h"
 #include "dockhelper.h"
 #include "dockpanel.h"
+#include "layershell/dlayershellwindow.h"
+
+#include <DWindowManagerHelper>
 
 #include <algorithm>
+#include <cmath>
 #include <xcb/res.h>
+#include <xcb/shape.h>
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
 
@@ -307,10 +312,40 @@ bool XcbEventFilter::shouldSkip(const xcb_window_t &window)
     return false;
 }
 
-void XcbEventFilter::monitorWindowChange(const xcb_window_t &window)
+void XcbEventFilter::monitorWindowChange(const QList<xcb_window_t> &windows)
 {
-    uint32_t value_list[] = { XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_VISIBILITY_CHANGE };
-    xcb_change_window_attributes(m_connection, window, XCB_CW_EVENT_MASK, value_list);
+    const uint32_t monitorMask = XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_VISIBILITY_CHANGE;
+
+    // Queue the attribute requests before reading replies to avoid serial round trips.
+    QList<xcb_get_window_attributes_cookie_t> cookies;
+    cookies.reserve(windows.size());
+    for (auto window : windows)
+        cookies.append(xcb_get_window_attributes(m_connection, window));
+
+    for (int i = 0; i < windows.size(); ++i) {
+        xcb_generic_error_t *error = nullptr;
+        xcb_get_window_attributes_reply_t *attributes =
+            xcb_get_window_attributes_reply(m_connection, cookies.at(i), &error);
+        if (!attributes) {
+            if (error) {
+                qCWarning(dockX11Log) << "failed to query event mask of window" << windows.at(i) << "error" << error->error_code;
+                free(error);
+            }
+            continue;
+        }
+
+        const uint32_t currentMask = attributes->your_event_mask;
+        free(attributes);
+
+        const uint32_t mergedMask = currentMask | monitorMask;
+        if (mergedMask == currentMask)
+            continue;
+
+        // This runs on the connection owned by Qt. Merging keeps Qt's own subscriptions
+        // (focus, keyboard, buttons, exposure) instead of replacing them.
+        uint32_t value_list[] = { mergedMask };
+        xcb_change_window_attributes(m_connection, windows.at(i), XCB_CW_EVENT_MASK, value_list);
+    }
 };
 
 void XcbEventFilter::setWindowState(const xcb_window_t& window, uint32_t list_len, xcb_atom_t *state)
@@ -331,14 +366,105 @@ X11DockHelper::X11DockHelper(DockPanel *panel)
     connect(panel, &DockPanel::hideModeChanged, this, &X11DockHelper::onHideModeChanged);
     connect(panel, &DockPanel::rootObjectChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::positionChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
+    connect(panel, &DockPanel::positionChanged, this, [panel] {
+        auto *window = panel->window();
+        if (!window || !window->handle())
+            return;
+
+        // The dock stays mapped while switching edges. Have X11 clear newly
+        // exposed pixels to transparent until Qt Quick draws the resized dock.
+        auto *connection = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()->connection();
+        const uint32_t transparent = 0;
+        xcb_change_window_attributes(connection, window->winId(), XCB_CW_BACK_PIXEL, &transparent);
+    });
     connect(panel, &DockPanel::dockSizeChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::geometryChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::showInPrimaryChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(panel, &DockPanel::dockScreenChanged, m_updateDockAreaTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
 
+    auto *wm = Dtk::Gui::DWindowManagerHelper::instance();
+    // DXcb can reset both shapes during a backend switch, even if the layout stays the same.
+    const auto restoreShape = [this] { applyWindowShape(true); };
+    connect(wm, &Dtk::Gui::DWindowManagerHelper::hasCompositeChanged, this, restoreShape, Qt::QueuedConnection);
+    connect(wm, &Dtk::Gui::DWindowManagerHelper::hasBlurWindowChanged, this, restoreShape, Qt::QueuedConnection);
+    connect(panel, &DockPanel::devicePixelRatioChanged, this, restoreShape, Qt::QueuedConnection);
+    connect(panel, &DockPanel::rootObjectChanged, this, [this, panel] {
+        m_windowShapeSet = false;
+        if (auto *window = panel->window()) {
+            auto *layer = ds::DLayerShellWindow::get(window);
+            connect(layer, &ds::DLayerShellWindow::inputRegionChanged, this, &X11DockHelper::updateWindowShape);
+            connect(window, &QWindow::widthChanged, this, &X11DockHelper::updateWindowShape);
+            connect(window, SIGNAL(dockBackgroundRadiusChanged()), this, SLOT(updateWindowShape()));
+            updateWindowShape();
+        }
+    });
+
     qGuiApp->installNativeEventFilter(m_xcbHelper);
     setupKWinDBusConnection();
     onHideModeChanged(panel->hideMode());
+}
+
+void X11DockHelper::updateWindowShape()
+{
+    applyWindowShape(false);
+}
+
+// 问题主因在 kwin， 切换最性到均衡时， kwin合成器会短暂停止， 这时如果窗口有透明区域， 就会显示成黑色，
+// 所以这里在切换合成器前 时尚模式需要把透明区域裁剪掉 （特殊处理圆角的区域）
+void X11DockHelper::applyWindowShape(bool restoreInput)
+{
+    auto *window = parent()->window();
+    if (!window || !window->handle())
+        return;
+
+    // KWin briefly stops compositing between XRender and OpenGL. Clip the
+    // transparent margins and corners before the old backend shuts down.
+    const auto rect = ds::DLayerShellWindow::get(window)->inputRegion().boundingRect();
+    const bool floating = !rect.isEmpty() && rect.width() < window->width();
+    auto *wm = Dtk::Gui::DWindowManagerHelper::instance();
+    const bool clip = floating && (!wm->hasComposite() || !wm->hasBlurWindow());
+    if (!clip && !m_windowShapeSet && !(restoreInput && floating))
+        return;
+
+    auto *connection = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()->connection();
+    const auto id = window->winId();
+    if (restoreInput && floating) {
+        // Match the application DPR and truncation in LayerShellEmulation::onInputRegionChanged().
+        const auto inputScale = qGuiApp->devicePixelRatio();
+        const xcb_rectangle_t input { int16_t(rect.x() * inputScale), int16_t(rect.y() * inputScale),
+                                      uint16_t(rect.width() * inputScale), uint16_t(rect.height() * inputScale) };
+        xcb_shape_rectangles(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, XCB_CLIP_ORDERING_UNSORTED, id, 0, 0, 1, &input);
+    }
+    if (clip) {
+        const auto scale = window->devicePixelRatio();
+        // Retain the half-pixel offset of centered content until after scaling.
+        const auto content = window->property("dockContentRect").toRectF();
+        const QRectF bounds(content.x() * scale, rect.y() * scale, content.width() * scale, content.height() * scale);
+        const auto radius = qMin(window->property("dockBackgroundRadius").toReal() * scale,
+                                 qMin(bounds.width(), bounds.height()) / 2);
+        QVector<xcb_rectangle_t> rectangles;
+        // Only include pixels inside the arc. A polygon rounded to the nearest
+        // pixel can expose transparent pixels when compositing stops.
+        for (int y = qCeil(bounds.top()); y < qFloor(bounds.bottom()); ++y) {
+            const auto dy = qMax(0.0, radius - qMin(y - bounds.top(), bounds.bottom() - y - 1));
+            // Fractional scaling can snap the two edges independently by up to one pixel.
+            const auto inset = radius - std::sqrt(radius * radius - dy * dy) + (dy > 0 && scale != qFloor(scale) ? 1 : 0);
+            const int left = qCeil(bounds.left() + inset);
+            const int right = qFloor(bounds.right() - inset);
+            if (left >= right)
+                continue;
+            if (!rectangles.isEmpty() && rectangles.last().x == left && rectangles.last().width == right - left)
+                ++rectangles.last().height;
+            else
+                rectangles.append({ int16_t(left), int16_t(y), uint16_t(right - left), 1 });
+        }
+        xcb_shape_rectangles(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, XCB_CLIP_ORDERING_UNSORTED,
+                             id, 0, 0, rectangles.size(), rectangles.constData());
+    } else if (m_windowShapeSet) {
+        xcb_shape_mask(connection, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_BOUNDING, id, 0, 0, XCB_NONE);
+    }
+    m_windowShapeSet = clip;
+    xcb_flush(connection);
 }
 
 [[nodiscard]] DockWakeUpArea *X11DockHelper::createArea(QScreen *screen)
@@ -389,11 +515,16 @@ void X11DockHelper::onHideModeChanged(HideMode mode)
 void X11DockHelper::onWindowClientListChanged()
 {
     QList<xcb_window_t> windows = m_xcbHelper->getWindowClientList();
+    QList<xcb_window_t> addedWindows;
     for (auto &&window : windows) {
         if (!m_windows.contains(window) && !m_xcbHelper->shouldSkip(window)) {
             m_windows.insert(window, new WindowData());
-            onWindowAdded(window);
+            addedWindows.append(window);
         }
+    }
+    m_xcbHelper->monitorWindowChange(addedWindows);
+    for (auto &&window : addedWindows) {
+        onWindowAdded(window);
     }
     bool mightNeedRecheckDockOverlap = false;
     for (auto it = m_windows.cbegin(); it != m_windows.cend();) {
@@ -412,7 +543,6 @@ void X11DockHelper::onWindowClientListChanged()
 
 void X11DockHelper::onWindowAdded(xcb_window_t window)
 {
-    m_xcbHelper->monitorWindowChange(window);
     onWindowPropertyChanged(window, m_xcbHelper->getAtomByName("WM_STATE"));
     onWindowGeometryChanged(window);
     onWindowWorkspaceChanged(window);
@@ -467,7 +597,7 @@ void X11DockHelper::updateWindowHideState(xcb_window_t window)
 
 void X11DockHelper::updateDockArea()
 {
-    QRect rect = parent()->geometry();
+    QRect rect = parent()->contentRectOnScreen();
     uint size = parent()->dockSize();
     switch (parent()->position()) {
     case Top:

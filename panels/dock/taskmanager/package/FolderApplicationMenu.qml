@@ -15,6 +15,8 @@ Item {
     property bool onDesktop: false
     property bool docked: false
     property bool autoStart: false
+    property bool disableScale: false
+    property bool canDisableScale: false
     property bool canUninstall: false
 
     function openFor(item, provider) {
@@ -23,6 +25,10 @@ Item {
         onDesktop = backend ? backend.isOnDesktop(item.id) : false
         docked = backend ? backend.isDockedApp(item.id) : false
         autoStart = backend ? backend.isAutoStart(item.id) : false
+        // Match the launcher: display scaling can only be disabled when the
+        // system scale factor is not 1.
+        canDisableScale = !!backend && Math.abs(backend.scaleFactor - 1.0) >= 0.0001
+        disableScale = canDisableScale && !!backend.disableScale(item.id)
         canUninstall = backend && !backend.appIsCompulsoryForDesktop(item.id)
         busy = true
         MenuHelper.openMenu(menu)
@@ -49,6 +55,14 @@ Item {
             enabled: !!root.backend
             text: root.autoStart ? qsTr("Remove from startup") : qsTr("Add to startup")
             onTriggered: root.backend.setAutoStart(root.entry.id, !root.autoStart)
+        }
+        LP.MenuItem {
+            visible: root.canDisableScale
+            enabled: !!root.backend
+            text: qsTr("Disable display scaling")
+            checkable: true
+            checked: root.disableScale
+            onTriggered: root.backend.setDisableScale(root.entry.id, checked)
         }
         LP.MenuSeparator {}
         LP.MenuItem {

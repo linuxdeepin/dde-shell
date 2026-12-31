@@ -40,9 +40,6 @@ ContainmentItem {
     // Defined in main.qml as dockItemIconSize = dockItemMaxSize * 9 / 14.
     // At default dock size (56), icon = 36px; at min (37), icon ≈ 24px; at max (100), icon ≈ 64px.
     readonly property real iconWidthToMaxSizeRatio: 9 / 14
-    readonly property int minimumDockItemSize: Math.max(
-        Dock.MIN_DOCK_SIZE,
-        Math.round(Panel.rootObject.dockSize * Dock.MIN_DOCK_SIZE / Dock.DEFAULT_DOCK_SIZE))
     readonly property real startPadding: Math.max(0, appTitleSpacing - (Panel.rootObject.dockItemMaxSize * (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2))
 
     implicitWidth: {
@@ -105,16 +102,26 @@ ContainmentItem {
 
     TaskOverflowController {
         id: taskOverflow
-        // Window-split title layout has priority. Only fall back to adaptive icon
-        // shrinking and overflow when no title layout can fit the available space.
+        // Window-split title layout has priority. Otherwise keep the dock-sized
+        // icons and move excess tasks into overflow.
         enabled: !textCalculator.enabled || textCalculator.totalWidth <= 0
-        availableExtent: Math.max(0, taskmanager.calcRemainingSpace(Panel.rootObject.dockItemMaxSize) - taskmanager.startPadding)
-        minimumReached: Panel.rootObject.dockItemMaxSize <= taskmanager.minimumDockItemSize + 0.5
+        Binding on availableExtent {
+            // Keep the last capacity until the tray settles after a plugin drag.
+            when: !taskmanager.fashionMode || !Panel.rootObject.trayDragLayoutLocked
+            value: Math.max(0, taskmanager.calcRemainingSpace(Panel.rootObject.dockItemMaxSize) - taskmanager.startPadding)
+            restoreMode: Binding.RestoreNone
+        }
         fallbackItemExtent: Math.max(1, Panel.rootObject.dockItemMaxSize * taskmanager.iconWidthToMaxSizeRatio)
         spacing: taskmanager.appTitleSpacing
         overflowSidePadding: taskmanager.appTitleSpacing + 1
         visualModel: visualModel
         dataModel: taskmanager.Applet.dataModel
+    }
+
+    Binding {
+        target: Panel.rootObject
+        property: "taskOverflowActive"
+        value: taskOverflow.popupCount > 0
     }
 
     TextCalculator {
@@ -178,7 +185,7 @@ ContainmentItem {
                 required property list<string> windows
                 z: attention ? -1 : 0
                 property bool visibility: {
-                    let draggedAppId = taskmanager.Applet.desktopIdToAppId(launcherDndDropArea.launcherDndDesktopId)
+                    let draggedAppId = launcherDndDropArea.launcherDndDesktopId
                     if (itemId !== draggedAppId) {
                         return true 
                     }
@@ -239,25 +246,24 @@ ContainmentItem {
                     width: delegateRoot.width
                     height: delegateRoot.height
                     readonly property bool hiddenByOverflow: delegateRoot.hiddenInOverflow
-                    property real overflowTransitionScale: hiddenByOverflow ? 0.8 : 1.0
-                    scale: delegateRoot.scale * overflowTransitionScale
-                    opacity: hiddenByOverflow ? 0 : 1
+                    scale: delegateRoot.scale * (hiddenByOverflow ? 0.8 : 1.0)
+                    opacity: positionAnimationEnabled && !hiddenByOverflow ? 1 : 0
                     visible: opacity > 0.001
                     property bool positionAnimationEnabled: false
 
-                    Behavior on opacity {
-                        enabled: appItemRect.positionAnimationEnabled
-                        NumberAnimation {
-                            duration: 120
-                            easing.type: Easing.OutCubic
-                        }
+                    onHiddenByOverflowChanged: {
+                        positionAnimationEnabled = false
+                        if (!hiddenByOverflow)
+                            Qt.callLater(preparePosition)
                     }
-                    Behavior on overflowTransitionScale {
-                        enabled: appItemRect.positionAnimationEnabled
-                        NumberAnimation {
-                            duration: 120
-                            easing.type: Easing.OutCubic
-                        }
+
+                    function preparePosition() {
+                        if (hiddenByOverflow || !delegateRoot.ListView.view)
+                            return
+                        // Lay out and center the returning icon before revealing it.
+                        delegateRoot.ListView.view.forceLayout()
+                        appItem.syncIconPosition()
+                        positionAnimationEnabled = true
                     }
 
                     Behavior on x {
@@ -275,11 +281,7 @@ ContainmentItem {
                         }
                     }
 
-                    Component.onCompleted: {
-                        Qt.callLater(function() {
-                            appItemRect.positionAnimationEnabled = true
-                        })
-                    }
+                    Component.onCompleted: Qt.callLater(preparePosition)
 
                     AppItem {
                         Accessible.role: Accessible.ListItem
@@ -304,6 +306,7 @@ ContainmentItem {
                         blendOpacity: taskmanager.blendOpacity
                         title: delegateRoot.title
                         enableTitle: textCalculator.enabled
+                        deferIconAlignment: appItemRect.scale !== 1
                         updateIconGeometry: !delegateRoot.hiddenInOverflow
                         ListView.delayRemove: Drag.active
                         Component.onCompleted: {
@@ -321,8 +324,8 @@ ContainmentItem {
             id: overflowButton
             taskManagerItem: taskmanager
             overflow: taskOverflow
-            onDragFinished: function(dropAction, itemId, canUndock) {
-                launcherDndDropArea.finishDrag(dropAction, itemId, canUndock)
+            onDragFinished: function(dropAction) {
+                launcherDndDropArea.finishDrag(dropAction)
             }
         }
 
@@ -369,20 +372,19 @@ ContainmentItem {
                 return true
             }
 
-            function finishDrag(dropAction, itemId, canUndock) {
+            function finishDrag(dropAction) {
                 const pending = pendingOverflowDrop
                 pendingOverflowDrop = null
-                const shouldUndock = taskOverflow.finishDrag(dropAction)
+                taskOverflow.finishDrag()
                 resetDndState()
-                // Both moves and unpinning can destroy the source. Commit them
-                // only after QDrag and the initiating MouseArea event return.
+                // Dropping outside the dock preserves residence. Only commit
+                // accepted moves after QDrag and the MouseArea event return,
+                // since moving into the taskbar can destroy the source.
                 Qt.callLater(function() {
                     if (pending && dropAction === Qt.MoveAction) {
                         const targetIndex = Math.min(pending.targetIndex, taskOverflow.visibleItemCount - 1)
                         if (moveApp(pending.appId, pending.winId, targetIndex))
                             saveOrder()
-                    } else if (canUndock && shouldUndock) {
-                        taskmanager.Applet.requestUndockByDesktopId(itemId)
                     }
                 })
             }
@@ -453,7 +455,7 @@ ContainmentItem {
                 let targetIndex = targetIndexAt(drag.x, drag.y)
                 if (isOverflowButtonIndex(targetIndex) || !requestDockIfNeeded()) return
                 drag.acceptProposedAction()
-                let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
+                let appId = launcherDndDesktopId
                 let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
                 if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
                     if (taskmanager.Applet.windowSplit) {
@@ -469,7 +471,7 @@ ContainmentItem {
                 if (launcherDndDesktopId === "") return
                 if (launcherDndDragSource === "overflow-popup") {
                     pendingOverflowDrop = {
-                        appId: taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId),
+                        appId: launcherDndDesktopId,
                         winId: launcherDndWinId,
                         targetIndex: overflowTargetIndexAt(drop.x, drop.y)
                     }
@@ -484,7 +486,7 @@ ContainmentItem {
                     return
                 }
                 if (!requestDockIfNeeded()) return
-                let appId = taskmanager.Applet.desktopIdToAppId(launcherDndDesktopId)
+                let appId = launcherDndDesktopId
                 let currentIndex = taskmanager.Applet.windowSplit ? taskmanager.findAppIndexByWindow(appId, launcherDndWinId) : taskmanager.findAppIndex(appId)
                 if (currentIndex !== -1 && targetIndex !== -1 && currentIndex !== targetIndex) {
                     if (taskmanager.Applet.windowSplit) {
@@ -514,56 +516,8 @@ ContainmentItem {
         }
     }
 
-
-    // Solve for S (dockItemMaxSize). The forward layout equation is:
-    //   totalSpace = appCount×S×itemRatio + gaps×max(10, S×spacingRatio)
-    //              + max(0, spacing - S×k) + otherCount×S×multitaskViewIconRatio
-    //
-    // The max(10,…) makes this piecewise. Ignoring Math.round (continuous approx):
-    //
-    //   Regime 1 (S×spacingRatio ≥ 10): no clamp, every term ∝ S.
-    //     Factor out S → S = totalSpace / sum_of_coefficients.
-    //
-    //   Regime 2 (S×spacingRatio < 10): spacing clamped to 10 (constant).
-    //     startPad flips from S×(spacingRatio-k) to 10 - S×k.
-    //     Separate constants from S-terms → S = (total - constants) / S_coefficient.
-    function solveMaxSizeFull(totalSpace, appCount, otherCount) {
-        if (appCount <= 0) {
-            return totalSpace;
-        }
-
-        const spacingRatio = iconWidthToMaxSizeRatio / 3;                      // 9/14 / 3
-        const k = (multitaskViewIconRatio - iconWidthToMaxSizeRatio) / 2;      // ≈ 0.0786
-        const gaps = Math.max(0, appCount - 1);
-        const otherRatio = otherCount > 0 ? otherCount * multitaskViewIconRatio : 0;
-
-        // Regime 1: continuous spacing model
-        const S = totalSpace / (appCount * iconWidthToMaxSizeRatio + gaps * spacingRatio + otherRatio + spacingRatio - k);
-
-        // Regime 2: spacing clamped to 10
-        if (S * spacingRatio < 10) {
-            return Math.max(0, (totalSpace - gaps * 10 - 10) / (appCount * iconWidthToMaxSizeRatio - k + otherRatio));
-        }
-        return Math.max(0, S);
-    }
-
     Component.onCompleted: {
         taskmanager.Applet.setFashionMode(fashionMode)
-        Panel.rootObject.dockItemMaxSize = Qt.binding(function(){
-            const dockSize = Panel.rootObject.dockSize;
-            const appCount = visualModel.count;
-
-            if (appCount <= 0 || dockSize <= 0)
-                return dockSize;
-
-            if (textCalculator.enabled && textCalculator.totalWidth > 0)
-                return dockSize;
-
-            const otherItems = Math.max(0, Panel.rootObject.dockCenterPartCount - 1);
-            const optimal = solveMaxSizeFull(Panel.rootObject.dockEffectiveCenterSpace, appCount, otherItems);
-            const fitted = optimal >= dockSize ? dockSize : optimal;
-            return Math.max(taskmanager.minimumDockItemSize, fitted);
-        })
         taskOverflow.scheduleSync()
     }
 }

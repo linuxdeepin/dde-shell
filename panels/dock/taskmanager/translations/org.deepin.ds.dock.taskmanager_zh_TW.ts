@@ -94,6 +94,10 @@
         <translation>開機自啟動</translation>
     </message>
     <message>
+        <source>Disable display scaling</source>
+        <translation>禁用螢幕縮放</translation>
+    </message>
+    <message>
         <source>Uninstall</source>
         <translation>卸載</translation>
     </message>
@@ -113,7 +117,7 @@
     <name>TaskOverflowButton</name>
     <message>
         <source>Overflow area</source>
-        <translation>溢出區域</translation>
+        <translation type="unfinished"/>
     </message>
 </context>
 </TS>

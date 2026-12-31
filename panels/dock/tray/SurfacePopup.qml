@@ -15,12 +15,15 @@ Item {
         return true
     }
     property int toolTipVOffset: 0
+    property var popupWindow: Panel.popupWindow
     signal popupCreated(var surfaceId)
 
     PanelToolTip {
         Accessible.role: Accessible.ToolTip
         Accessible.id: "ToolTip"
         id: toolTip
+        // tray-loader already delays tooltip creation.
+        showDelay: 0
         onToolTipVisibleChanged: function (visible) {
             if (visible && menuWindow.visible)
                 menuWindow.close()
@@ -41,9 +44,27 @@ Item {
 
     PanelMenuWindow {
         id: menuWindow
-        onVisibleChanged: function (arg) {
-            if (arg && toolTip.toolTipVisible)
-                toolTip.close()
+        onVisibleChanged: function (visible) {
+            if (visible) {
+                if (toolTip.toolTipVisible)
+                    toolTip.close()
+                return
+            }
+
+            if (Qt.platform.pluginName !== "xcb")
+                return
+
+            let popup = root.popupWindow
+            if (!popup)
+                return
+
+            Qt.callLater(function() {
+                if (!popup)
+                    return
+                if (menuWindow.visible || root.popupWindow !== popup || !popup.visible)
+                    return
+                popup.requestActivate()
+            })
         }
         onUpdateGeometryFinished: function () {
             if (!menu.shellSurface)

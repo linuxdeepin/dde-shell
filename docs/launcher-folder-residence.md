@@ -12,11 +12,18 @@
 - dde-launchpad 的 ItemArrangementProxyModel 只提供应用/文件夹联合列表与角色适配；创建、重命名、拖拽、分页、移到首位都转发给共享模型，不再读写独立 INI。
 - DockGlobalElementModel 将应用文件夹映射成驻留项，不拥有另一份子项列表。驻留顺序与是否驻留仍归 TaskManagerSettings 管理，取消驻留不修改源文件夹。
 - 文件夹身份为 internal/folders/N（N > 0）；0 仅代表启动器顶层，不允许驻留。ID 不是模型行号。读取旧数据时兼容 internal/folder/N、internal/group/N 和数字编号。
-- folderInfo 返回 {id, name, contents, pageCount}，contents 中每项为 {id, name, iconName}。AppGroupManager 暴露原始分类名称，Dock 使用启动器翻译上下文解析默认分类名称。
+- folderInfo 返回 {id, name, contents, pageCount}，contents 中每项为 {id, name, iconName, autoStart}。autoStart 来自共享应用模型，自启动状态变化通过 arrangementChanged 通知任务栏刷新角标。AppGroupManager 暴露原始分类名称，Dock 使用启动器翻译上下文解析默认分类名称。
 - Dock 的应用文件夹接口使用 applicationFolder 命名：setApplicationFolderModel、containsApplicationFolder、syncApplicationFolders。名称直接读取共享模型的 name 角色，仅在请求 ApplicationFolderContentsRole 时调用 folderInfo 构造子项；文管目录的图标和页面通过 presentation 提供。
 - 应用源 ready=false 时不清理已有排列；应用源不可用时保留文件夹身份。源恢复为 ready 后才处理应用删除与空文件夹清理。
 
 ## 公共模板与交互
+
+文件夹驻留、任务栏溢出和时尚模式统一使用 DConfig 开关
+`org.deepin.dde.shell / org.deepin.ds.dock / enableFashionMode`，默认 `true`。
+关闭时隐藏已有文件夹驻留项、拒绝新增文件夹驻留请求，保留 `dockedElements`
+中的记录，重新开启后恢复；普通应用驻留仍由 `enableDockedApplications` 控制。
+任务区域恢复 `cf0348bf` 提交前的图标缩小布局，不显示新的溢出入口；已有弹窗关闭，
+时尚模式回退为居中模式。开启开关允许使用时尚模式，不会自动切换对齐方式。
 
 FolderIcon 固定保留四个 2×2 预览位置。FolderPopup 接收名称和 contents，通过 activated/contextMenuRequested 输出业务事件，不直接操作应用或文件。最多五列、三行可见，超出后垂直滚动；名称最多两行。PanelPopup 不添加淡入淡出动画，保留原有开关行为；通过 closeOnInactive 在菜单、对话框或拖拽交互期间暂时禁止失焦关闭。
 
@@ -24,7 +31,7 @@ FolderIcon 固定保留四个 2×2 预览位置。FolderPopup 接收名称和 co
 
 DockPanelPositioner 暴露当前屏幕 availableGeometry，使模板在任务栏四个方向、多屏和工作区偏移下限制尺寸与位置。不能使用 QML Screen.desktopAvailableWidth/Height 代替单屏工作区。
 
-拖拽使用既有 text/x-dde-dock-dnd-appid/source MIME。进入任务栏时只对新驻留项做预览，离开时回滚预览，不移除本来已驻留的同源项。任务栏内部排序落地后保存混合应用/文件夹顺序。从任务栏拖出不会取消驻留，取消驻留只通过驻留项右键菜单的「移除驻留」完成。
+拖拽使用既有 text/x-dde-dock-dnd-appid/source MIME。进入任务栏时只对新驻留项做预览，离开时回滚预览，不移除本来已驻留的同源项。任务栏内部排序落地后保存混合应用/文件夹顺序。从任务栏或溢出区域拖出不会取消驻留，取消驻留只通过驻留项右键菜单的「移除驻留」完成。
 
 ## 驻留项右键菜单：固定项 + 插件扩展
 

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import QtQuick
+import org.deepin.dtk 1.0 as D
 
 Item {
     id: spotlight
@@ -10,6 +11,7 @@ Item {
     property point cursorPosition: Qt.point(0, 0)
     property real itemSize: 48
     property bool darkTheme: false
+    property real cornerRadius: 0
     readonly property real baseRadius: Math.max(0, Math.min(itemSize * 3.0, height * 3.0, width * 0.18))
     readonly property real coreRadius: baseRadius * 0.35
 
@@ -17,6 +19,15 @@ Item {
     enabled: false
     visible: opacity > 0
     opacity: containsMouse ? 1 : 0
+
+    layer.enabled: visible && cornerRadius > 0
+    layer.effect: D.OpacityMask {
+        maskSource: Rectangle {
+            width: spotlight.width
+            height: spotlight.height
+            radius: spotlight.cornerRadius
+        }
+    }
 
     Behavior on opacity {
         NumberAnimation { duration: 90; easing.type: Easing.OutQuad }

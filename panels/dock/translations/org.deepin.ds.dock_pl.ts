@@ -69,5 +69,17 @@
         <source>Lock the Dock</source>
         <translation>Zablokuj dok</translation>
     </message>
+    <message>
+        <source>Dock Left Area</source>
+        <translation>Lewa strona doku</translation>
+    </message>
+    <message>
+        <source>Dock Center Area</source>
+        <translation>Środek doku</translation>
+    </message>
+    <message>
+        <source>Dock Right Area</source>
+        <translation>Prawa strona doku</translation>
+    </message>
 </context>
 </TS>

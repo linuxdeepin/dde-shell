@@ -69,5 +69,17 @@
         <source>Lock the Dock</source>
         <translation>Bloca l&apos;acoblador</translation>
     </message>
+    <message>
+        <source>Dock Left Area</source>
+        <translation>Àrea de l&apos;esquerra de l&apos;acoblador</translation>
+    </message>
+    <message>
+        <source>Dock Center Area</source>
+        <translation>Àrea del mig de l&apos;acoblador</translation>
+    </message>
+    <message>
+        <source>Dock Right Area</source>
+        <translation>Àrea de la dreta de l&apos;acoblador</translation>
+    </message>
 </context>
 </TS>

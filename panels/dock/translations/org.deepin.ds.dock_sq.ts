@@ -69,5 +69,17 @@
         <source>Lock the Dock</source>
         <translation>Kyçe Panelin</translation>
     </message>
+    <message>
+        <source>Dock Left Area</source>
+        <translation>Zonë Majtas e Panelit</translation>
+    </message>
+    <message>
+        <source>Dock Center Area</source>
+        <translation>Zonë Në Qendër e Panelit</translation>
+    </message>
+    <message>
+        <source>Dock Right Area</source>
+        <translation>Zonë Djathtas e Panelit</translation>
+    </message>
 </context>
 </TS>

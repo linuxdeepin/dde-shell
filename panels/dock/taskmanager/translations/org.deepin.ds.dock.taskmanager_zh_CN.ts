@@ -94,6 +94,10 @@
         <translation>开机自启动</translation>
     </message>
     <message>
+        <source>Disable display scaling</source>
+        <translation>禁用屏幕缩放</translation>
+    </message>
+    <message>
         <source>Uninstall</source>
         <translation>卸载</translation>
     </message>

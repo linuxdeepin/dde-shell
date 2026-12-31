@@ -7,8 +7,6 @@
 #include "globals.h"
 
 #include <QTimer>
-#include <QGuiApplication>
-#include <QKeyEvent>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -90,14 +88,6 @@ void TaskOverflowController::setAvailableExtent(qreal availableExtent)
     availableExtent = std::isfinite(availableExtent) ? std::max<qreal>(0, availableExtent) : 0;
     if (!qFuzzyCompare(m_availableExtent + 1, availableExtent + 1)) {
         m_availableExtent = availableExtent;
-        scheduleSync();
-    }
-}
-
-void TaskOverflowController::setMinimumReached(bool minimumReached)
-{
-    if (m_minimumReached != minimumReached) {
-        m_minimumReached = minimumReached;
         scheduleSync();
     }
 }
@@ -185,36 +175,18 @@ void TaskOverflowController::beginDrag()
         return;
     m_dragInProgress = true;
     emit dragInProgressChanged();
-    m_dragCancelled = false;
-    // Install after QDrag starts its event loop so that Escape is observed
-    // before the native drag filter consumes it and clears the mouse state.
-    QTimer::singleShot(0, this, [this] {
-        if (m_dragInProgress)
-            QCoreApplication::instance()->installEventFilter(this);
-    });
 }
 
-bool TaskOverflowController::eventFilter(QObject *watched, QEvent *event)
-{
-    if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape)
-        m_dragCancelled = true;
-    return QObject::eventFilter(watched, event);
-}
-
-bool TaskOverflowController::finishDrag(int dropAction)
+void TaskOverflowController::finishDrag()
 {
     if (!m_dragInProgress)
-        return false;
+        return;
     m_dragInProgress = false;
-    QCoreApplication::instance()->removeEventFilter(this);
     emit dragInProgressChanged();
     if (m_syncDeferred) {
         m_syncDeferred = false;
         scheduleSync();
     }
-    // IgnoreAction represents both dropping outside and cancelling with Escape.
-    return dropAction == Qt::IgnoreAction && !m_dragCancelled
-        && !(QGuiApplication::mouseButtons() & Qt::LeftButton);
 }
 
 void TaskOverflowController::setLayout(bool showRecent, qreal trailingExtent, qreal buttonOffset,
@@ -379,7 +351,7 @@ bool TaskOverflowController::syncEnabledState(int totalCount, qreal fullExtent)
     const qreal stopThreshold = std::max<qreal>(0, m_availableExtent - OverflowReleaseHysteresis);
     const bool nextLatched = m_latched
         ? fullExtent > stopThreshold
-        : (m_minimumReached && fullExtent > startThreshold);
+        : fullExtent > startThreshold;
     m_latched = nextLatched;
     return m_latched;
 }

@@ -88,6 +88,7 @@ Item {
     property size containerSize: DDT.TrayItemPositionManager.visualSize
     property bool isDragging: DDT.TraySortOrderModel.actionsAlwaysVisible
     property bool animationEnable: true
+    readonly property bool sizeAnimationRunning: widthAnimation.running || heightAnimation.running
     // visiualIndex default value is -1
     property int dropHoverIndex: -1
     required property var surfaceAcceptor
@@ -116,12 +117,20 @@ Item {
 
     Behavior on width {
         enabled: animationEnable
-        NumberAnimation { duration: 200; easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad }
+        NumberAnimation {
+            id: widthAnimation
+            duration: 200
+            easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad
+        }
     }
 
     Behavior on height {
         enabled: animationEnable
-        NumberAnimation { duration: 200; easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad }
+        NumberAnimation {
+            id: heightAnimation
+            duration: 200
+            easing.type: collapsed || !DDT.TraySortOrderModel.isCollapsing ? Easing.OutQuad : Easing.InQuad
+        }
     }
 
     // Delegates
@@ -157,13 +166,13 @@ Item {
             surfaceId = dragEvent.getDataAsString("text/x-dde-shell-tray-dnd-surfaceId")
             source = dragEvent.getDataAsString("text/x-dde-shell-tray-dnd-source")
             console.log(surfaceId, source)
-            // Make action icons (collapse/show stash) visible while dragging over tray
-            DDT.TraySortOrderModel.actionsAlwaysVisible = true
             if (source !== "" && DDT.TraySortOrderModel.isDisplayedSurface(surfaceId)) {
                 dragEvent.accepted = false
-            } else {
-                dragEvent.accepted = true
+                return
             }
+
+            DDT.TraySortOrderModel.setTrayDragActive(true, surfaceId)
+            dragEvent.accepted = true
         }
 
         onPositionChanged: function (dragEvent) {
@@ -241,7 +250,7 @@ Item {
                     onStashDropSucceeded()
                 }
             }
-            DDT.TraySortOrderModel.actionsAlwaysVisible = false
+            DDT.TraySortOrderModel.setTrayDragActive(false)
             dropHoverIndex = -1
         }
 
@@ -251,7 +260,7 @@ Item {
             DDT.TraySortOrderModel.clearStagedDrop()
             // Hide action icons when drag leaves tray without dropping
             if (!isDropped) {
-                DDT.TraySortOrderModel.actionsAlwaysVisible = false
+                DDT.TraySortOrderModel.setTrayDragActive(false)
             }
         }
 

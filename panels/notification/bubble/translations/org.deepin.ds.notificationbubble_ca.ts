@@ -10,11 +10,4 @@
         <translation>1 missatge nou</translation>
     </message>
 </context>
-<context>
-    <name>notification::BubbleModel</name>
-    <message>
-        <source>%1 minutes ago</source>
-        <translation>fa %1 minuts</translation>
-    </message>
-</context>
 </TS>

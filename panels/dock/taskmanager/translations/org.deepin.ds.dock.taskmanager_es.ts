@@ -63,4 +63,61 @@
         <translation>%1 archivos</translation>
     </message>
 </context>
+<context>
+    <name>FolderApplicationMenu</name>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Remove from desktop</source>
+        <translation>Quitar del escritorio</translation>
+    </message>
+    <message>
+        <source>Send to desktop</source>
+        <translation>Enviar al escritorio</translation>
+    </message>
+    <message>
+        <source>Remove from dock</source>
+        <translation>Desanclar del muelle</translation>
+    </message>
+    <message>
+        <source>Send to dock</source>
+        <translation>Anclar al muelle</translation>
+    </message>
+    <message>
+        <source>Remove from startup</source>
+        <translation>Quitar del arranque</translation>
+    </message>
+    <message>
+        <source>Add to startup</source>
+        <translation>Añadir al arranque</translation>
+    </message>
+    <message>
+        <source>Disable display scaling</source>
+        <translation>Desactivar el escalado de pantalla</translation>
+    </message>
+    <message>
+        <source>Uninstall</source>
+        <translation>Desinstalar</translation>
+    </message>
+    <message>
+        <source>Uninstall %1?</source>
+        <translation>¿Desinstalar %1?</translation>
+    </message>
+</context>
+<context>
+    <name>FolderContextMenu</name>
+    <message>
+        <source>Undock</source>
+        <translation>Desanclar</translation>
+    </message>
+</context>
+<context>
+    <name>TaskOverflowButton</name>
+    <message>
+        <source>Overflow area</source>
+        <translation>Área de desbordamiento</translation>
+    </message>
+</context>
 </TS>

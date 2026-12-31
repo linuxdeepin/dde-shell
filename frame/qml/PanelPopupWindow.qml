@@ -17,6 +17,7 @@ PopupWindow {
     property Item currentItem
     property int requestedWidth: 10
     property int requestedHeight: 10
+    property bool enableDWindow: true
     property bool geometryUpdatePending: false
     signal requestUpdateGeometry()
     signal updateGeometryFinished()
@@ -76,27 +77,36 @@ PopupWindow {
     height: 10
     flags: (Qt.platform.pluginName === "xcb" ?  (Qt.Tool | Qt.WindowStaysOnTopHint | Qt.X11BypassWindowManagerHint) : Qt.Popup)
     font: D.DTK.fontManager.t6
-    D.DWindow.enabled: true
+    D.DWindow.enabled: enableDWindow
     D.DWindow.windowRadius: D.DTK.platformTheme.windowRadius < 0 ? 4 : D.DTK.platformTheme.windowRadius
     D.DWindow.enableSystemResize: false
     D.DWindow.enableSystemMove: false
-    D.DWindow.enableBlurWindow: true
+    D.DWindow.enableBlurWindow: enableDWindow
     // TODO set shadowOffset maunally.
-    D.DWindow.shadowOffset: Qt.point(0, 25)
+    D.DWindow.shadowOffset: Qt.platform.pluginName === "xcb" ? Qt.point(0, 25) : Qt.point(0, 5)
     D.DWindow.shadowColor: D.DTK.themeType === D.ApplicationHelper.DarkType ? Qt.rgba(0, 0, 0, 0.5) : Qt.rgba(0, 0, 0, 0.2)
     D.ColorSelector.family: D.Palette.CrystalColor
     color: "transparent"
 
-    onVisibleChanged: DS.singleShot(200, (function () {
-        if(root.visible)
-            return
-        currentItem = null
-        root.requestedWidth = 10
-        root.requestedHeight = 10
-        root.width = 10
-        root.height = 10
-        DS.closeChildrenWindows(root)
-    }))
+    onVisibleChanged: {
+        if (visible)
+            resetTimer.stop()
+        else
+            resetTimer.restart()
+    }
+
+    Timer {
+        id: resetTimer
+        interval: 200
+        onTriggered: {
+            root.currentItem = null
+            root.requestedWidth = 10
+            root.requestedHeight = 10
+            root.width = 10
+            root.height = 10
+            DS.closeChildrenWindows(root)
+        }
+    }
 
     Connections {
         target: root.transientParent
@@ -150,6 +160,7 @@ PopupWindow {
     D.StyledBehindWindowBlur {
         control: parent
         anchors.fill: parent
+        visible: root.enableDWindow
         function blendColorAlpha(fallback) {
             var appearance = DS.applet("org.deepin.ds.dde-appearance")
             if (!appearance || appearance.opacity < 0)

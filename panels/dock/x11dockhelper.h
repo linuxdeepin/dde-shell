@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
@@ -32,7 +32,7 @@ public:
     uint32_t getCurrentWorkspace();
     void checkCurrentWorkspace();
     bool shouldSkip(const xcb_window_t& window);
-    void monitorWindowChange(const xcb_window_t& window);
+    void monitorWindowChange(const QList<xcb_window_t> &windows);
     void setWindowState(const xcb_window_t& window, uint32_t list_len, xcb_atom_t *state);
 
 Q_SIGNALS:
@@ -79,6 +79,7 @@ private Q_SLOTS:
     void updateWindowHideState(xcb_window_t window);
 
     void updateDockArea();
+    void updateWindowShape();
 
     // KWin D-Bus signal handler
     void onShowingDesktopChanged(bool showing);
@@ -86,6 +87,7 @@ private Q_SLOTS:
 private:
     friend class XcbEventFilter;
     void setupKWinDBusConnection();
+    void applyWindowShape(bool restoreInput);
 
 private:
     QHash<xcb_window_t, X11DockWakeUpArea *> m_areas;
@@ -94,6 +96,7 @@ private:
     XcbEventFilter *m_xcbHelper;
     QTimer *m_updateDockAreaTimer;
     bool m_showingDesktop;
+    bool m_windowShapeSet = false;
 };
 
 class X11DockWakeUpArea : public QObject, public DockWakeUpArea

@@ -21,6 +21,8 @@
 #include <QFuture>
 #include <QtConcurrent>
 
+#include <memory>
+
 DS_BEGIN_NAMESPACE;
 
 DCORE_USE_NAMESPACE
@@ -215,7 +217,7 @@ public:
     QMap<QString, DPluginMetaData> m_plugins;
     QStringList m_disabledPlugins;
     QFuture<void> m_loadMetaDatas;
-    QScopedPointer<DApplet> m_rootApplet;
+    std::unique_ptr<DApplet> m_rootApplet;
 
     D_DECLARE_PUBLIC(DPluginLoader)
 };
@@ -229,17 +231,8 @@ DPluginLoader::DPluginLoader()
 
 DPluginLoader::~DPluginLoader()
 {
-    // 防止在 Qt 全局资源清理后析构导致崩溃
-    // 当作为 Q_APPLICATION_STATIC 静态对象时，析构可能发生在 Qt 全局资源清理之后
-    // 此时子 Applet 的析构可能访问已清理的 Qt 全局资源（如 QThreadStorage）
-    if (qApp && !QCoreApplication::closingDown()) {
-        // 正常情况：在 aboutToQuit 中调用的 destroy()，Qt 资源有效
-        destroy();
-    } else {
-        // 异常情况：静态析构阶段，Qt 全局资源可能已清理
-        // 不调用 destroy()，避免触发子对象析构
-        // 内存泄漏无关紧要，程序即将退出，操作系统会回收所有资源
-    }
+    D_D(DPluginLoader);
+    d->m_rootApplet.release();
 }
 
 DPluginLoader *DPluginLoader::instance()
@@ -365,7 +358,7 @@ DApplet *DPluginLoader::rootApplet() const
         const_cast<DPluginLoaderPrivate *>(d)->m_rootApplet.reset(const_cast<DPluginLoader *>(this)->loadApplet(data));
     }
 
-    return d->m_rootApplet.data();
+    return d->m_rootApplet.get();
 }
 
 QList<DPluginMetaData> DPluginLoader::childrenPlugin(const QString &pluginId) const

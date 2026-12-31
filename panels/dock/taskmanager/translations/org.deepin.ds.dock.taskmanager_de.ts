@@ -3,7 +3,7 @@
     <name>AppItem</name>
     <message>
         <source>Move to Trash</source>
-        <translation type="unfinished"/>
+        <translation>In den Papierkorb verschieben</translation>
     </message>
 </context>
 <context>
@@ -33,34 +33,91 @@
     <name>dock::DockGlobalElementModel</name>
     <message>
         <source>Open</source>
-        <translation type="unfinished"/>
+        <translation>Öffnen</translation>
     </message>
     <message>
         <source>Undock</source>
-        <translation type="unfinished"/>
+        <translation>Abdocken</translation>
     </message>
     <message>
         <source>Dock</source>
-        <translation type="unfinished"/>
+        <translation>Andocken</translation>
     </message>
     <message>
         <source>Force Quit</source>
-        <translation type="unfinished"/>
+        <translation>Beenden erzwingen</translation>
     </message>
     <message>
         <source>Close All</source>
-        <translation type="unfinished"/>
+        <translation>Alle schließen</translation>
     </message>
     <message>
         <source>Close this window</source>
-        <translation type="unfinished"/>
+        <translation>Dieses Fenster schließen</translation>
     </message>
 </context>
 <context>
     <name>dock::TaskManager</name>
     <message>
         <source>%1 files</source>
+        <translation>%1 Dateien</translation>
+    </message>
+</context>
+<context>
+    <name>FolderApplicationMenu</name>
+    <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
+    </message>
+    <message>
+        <source>Remove from desktop</source>
+        <translation>Vom Schreibtisch entfernen</translation>
+    </message>
+    <message>
+        <source>Send to desktop</source>
+        <translation>Am Schreibtisch ablegen</translation>
+    </message>
+    <message>
+        <source>Remove from dock</source>
+        <translation>Aus dem Dock entfernen</translation>
+    </message>
+    <message>
+        <source>Send to dock</source>
+        <translation>Im Dock ablegen</translation>
+    </message>
+    <message>
+        <source>Remove from startup</source>
+        <translation>Aus den Startobjekten entfernen</translation>
+    </message>
+    <message>
+        <source>Add to startup</source>
+        <translation>Zu den Startobjekten hinzufügen</translation>
+    </message>
+    <message>
+        <source>Disable display scaling</source>
         <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Uninstall</source>
+        <translation>Deinstallieren</translation>
+    </message>
+    <message>
+        <source>Uninstall %1?</source>
+        <translation>%1 deinstallieren?</translation>
+    </message>
+</context>
+<context>
+    <name>FolderContextMenu</name>
+    <message>
+        <source>Undock</source>
+        <translation>Abdocken</translation>
+    </message>
+</context>
+<context>
+    <name>TaskOverflowButton</name>
+    <message>
+        <source>Overflow area</source>
+        <translation>Überlauf</translation>
     </message>
 </context>
 </TS>

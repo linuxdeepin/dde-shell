@@ -21,62 +21,158 @@ Window {
     property bool useColumnLayout: positionForAnimation % 2
 
     property alias fashionDock: fashionDockState
+    readonly property bool usePreferredWidth: !compositorDrivenResize && !useColumnLayout
+    readonly property bool animateX11Window: usePreferredWidth && modeTransition.transitionActive
+    readonly property bool sliding: hideShowAnimation.running || dockAnimation.running
+    readonly property rect dockContentRect: animateX11Window
+        ? Qt.rect(dockContainer.x, dockContainer.y, dockContainer.width, dockContainer.height)
+        : Qt.rect(0, 0, 0, 0)
+    readonly property real dockBackgroundRadius: fashionDock.animatedBackgroundRadius
+    onDockContentRectChanged: updateInputRegion()
+
+    function updateInputRegion() {
+        if (!animateX11Window) {
+            DLayerShellWindow.setInputRegionRect(0, 0, 0, 0)
+            return
+        }
+        if (!dockTransform)
+            return
+        DLayerShellWindow.setInputRegionRect(
+            Math.round(dockContentRect.x + dockTransform.x), Math.round(dockContentRect.y + dockTransform.y),
+            Math.round(dockContentRect.width), Math.round(dockContentRect.height))
+    }
+
+    DockModeTransition {
+        id: modeTransition
+        targetAlignment: Panel.itemAlignment
+        animationAllowed: dock.visible && Panel.hideState === Dock.Show
+            && !dock.useColumnLayout && dock.positionForAnimation === Panel.position
+            && !dock.isDragging && !Applet.isResizing
+            && !dock.sliding
+
+        windowContentWidth: dock.contentItem.width
+        dockContent: dockContainer
+        contentLayout: gridLayout
+        iconContainer: dockCenterPart
+        expandedDockWidth: Screen.width
+        fashionDockWidth: fashionDock.width
+        trailingAreaWidth: dock.dockRightPartSizeWithSpacing
+        leftAlignedIconX: gridLayout.itemMargin
+
+        onTransitionPreparing: {
+            dock.preparedWindowWidth = dock.contentItem.width
+            dock.submittedWindowWidth = dock.contentItem.width
+            hideTimer.stop()
+            Panel.requestClosePopup()
+            dock.viewDeactivated()
+        }
+    }
 
     QtObject {
         id: fashionDockState
 
         readonly property bool enabled: !dock.useColumnLayout
-            && Panel.itemAlignment === Dock.FashionAlignment
-            && (dock.positionForAnimation === Dock.Bottom || dock.positionForAnimation === Dock.Top)
+            && modeTransition.effectiveAlignment === Dock.FashionAlignment
         readonly property int floatingMargin: 8
+        readonly property real animatedFloatingMargin: modeTransition.transitionActive
+            ? floatingMargin * (1 - modeTransition.widthExpansionProgress) : (enabled ? floatingMargin : 0)
+        readonly property real animatedBackgroundRadius: backgroundRadius
+            * animatedFloatingMargin / floatingMargin
         readonly property int backgroundRadius: {
             const verticalPadding = Math.max(6, Math.round(dock.dockSize * 0.16))
             return Math.round((dock.dockSize + verticalPadding * 2) / 4)
         }
-        readonly property real contentWidth: {
-            if (!enabled) {
-                return 0
-            }
-
-            let width = gridLayout.implicitWidth
-            if (dockRightPart.visible) {
-                if (width > 0) {
-                    width += gridLayout.columnSpacing
-                }
-                width += dockRightPart.implicitWidth
-            }
-            return width
+        readonly property bool widthLockedForTrayAnimation: enabled && dock.taskOverflowActive && dock.traySizeAnimationRunning
+            && dock.initialized && !dock.isDragging && !Applet.isResizing && !modeTransition.transitionActive
+        property int width: targetWidth
+        readonly property int targetWidth: {
+            if (!enabled)
+                return 1
+            const contentWidth = gridLayout.implicitWidth + dockRightPart.implicitWidth + dock.appAreaSideSpacing
+            // A QtObject's attached Screen loses its output when the initial screen is unplugged.
+            return Math.max(1, Math.round(Math.min(contentWidth, dock.Screen.width - floatingMargin * 2)))
         }
     }
+    Binding {
+        target: fashionDockState
+        property: "width"
+        value: fashionDockState.targetWidth
+        when: !fashionDockState.widthLockedForTrayAnimation
+        delayed: true
+        restoreMode: Binding.RestoreNone
+    }
     property int dockCenterPartCount: dockCenterPartModel.count
-    readonly property int centerAlignmentEdgeSpacing: 14
+    readonly property bool centerAligned: modeTransition.effectiveAlignment === Dock.CenterAlignment
+    readonly property real appAreaSideSpacing: dockItemIconSize
+    readonly property real dockRightPartSizeWithSpacing: (useColumnLayout ? dockRightPart.implicitHeight : dockRightPart.implicitWidth)
+        + Math.ceil(appAreaSideSpacing)
+    readonly property real dockLeftPartSizeWithMargin: dockLeftPart.visible ? gridLayout.classicSpacing
+        + (useColumnLayout ? dockLeftPart.implicitHeight : dockLeftPart.implicitWidth) : 0
+    readonly property real centeredAppAreaMinOffset: dockLeftPart.visible
+        ? dockLeftPartSizeWithMargin + appAreaSideSpacing : gridLayout.classicSpacing
+    property bool taskOverflowActive: false
+    property bool traySizeAnimationRunning: false
+    property Item trayDragSource: null
+    property bool trayDragLayoutLocked: false
+
+    onTrayDragSourceChanged: {
+        if (trayDragSource)
+            trayDragLayoutLocked = true
+        else
+            Qt.callLater(unlockTrayDragLayout)
+    }
+    function updateTrayDragSource(source, active) {
+        if (active)
+            trayDragSource = source
+        else if (trayDragSource === source)
+            trayDragSource = null
+    }
+
+    function unlockTrayDragLayout() {
+        // Let drop cleanup update the tray size and start any resize animation.
+        if (!trayDragSource && !traySizeAnimationRunning)
+            trayDragLayoutLocked = false
+    }
+
+    function centeredIconMargin(gridLayoutSize, appAreaSize) {
+        const lastPosition = gridLayoutSize - appAreaSize
+        const centeredPosition = (gridLayoutSize + dockRightPartSizeWithSpacing - appAreaSize) / 2
+        // Overflow leaves a varying amount of space after the last visible task.
+        // Keep that space on the leading side so the tray gap follows the dock size.
+        const position = taskOverflowActive ? lastPosition : Math.min(centeredPosition, lastPosition)
+        return Math.max(centeredAppAreaMinOffset, position) - dockLeftPartSizeWithMargin
+    }
 
     readonly property int dockRawCenterSpace: {
         if (useColumnLayout) {
             return Screen.height - dockLeftPart.implicitHeight - dockRightPart.implicitHeight;
         } else {
-            let space = Screen.width - dockLeftPart.implicitWidth - dockRightPart.implicitWidth - Math.ceil(gridLayout.columnSpacing);
-            if (fashionDock.enabled && gridLayout) {
+            let space = Screen.width - dockLeftPart.implicitWidth - dockRightPart.implicitWidth;
+            if (Panel.fashionModeEnabled)
+                space -= Math.ceil(gridLayout.columnSpacing);
+            if (fashionDock.enabled) {
                 // 时尚模式下，dockRightPart 在 gridLayout 右侧，之间需要扣除 dockSpacing
                 // 同时保留左右悬浮间距，避免窗口铺满屏幕后圆角边框被屏幕边缘裁剪。
                 space -= Math.ceil(gridLayout.columnSpacing) * 2 + fashionDock.floatingMargin * 2;
+                if (fashionDock.widthLockedForTrayAnimation) {
+                    const leadingAreaWidth = dockLeftPart.visible
+                        ? dockLeftPart.implicitWidth + gridLayout.columnSpacing : dockCenterPart.Layout.leftMargin
+                    space = Math.min(space, fashionDock.width - leadingAreaWidth - dockRightPartSizeWithSpacing)
+                }
             }
             return Math.max(0, space);
         }
     }
     readonly property int dockEffectiveCenterSpace: {
-        if (Panel.itemAlignment !== Dock.CenterAlignment || fashionDock.enabled) {
+        if (!centerAligned) {
             return dockRawCenterSpace
         }
 
         const screenExtent = useColumnLayout ? Screen.height : Screen.width
-        const leftExtent = useColumnLayout ? dockLeftPart.implicitHeight : dockLeftPart.implicitWidth
-        const rightExtent = useColumnLayout ? dockRightPart.implicitHeight : dockRightPart.implicitWidth
-        return Math.max(0, screenExtent - leftExtent - rightExtent
-                        - centerAlignmentEdgeSpacing * 2)
+        return Math.max(0, Math.floor(screenExtent - centeredAppAreaMinOffset - dockRightPartSizeWithSpacing))
     }
 
-    property int dockPartSpacing: gridLayout.columnSpacing
+    property int dockPartSpacing: centerAligned ? appAreaSideSpacing : gridLayout.columnSpacing
     // TODO
     signal dockCenterPartPosChanged()
     signal pressedAndDragging(bool isDragging)
@@ -88,23 +184,64 @@ Window {
     property int itemSpacing: 0
 
     property bool isDragging: false
+    property bool initialized: false
+    readonly property bool initialSizeReady: !fashionDock.enabled
+        || (dockCenterPartCount > 0 && dockCenterPart.implicitWidth > 1)
+    onInitialSizeReadyChanged: {
+        if (initialSizeReady && !initialized)
+            Qt.callLater(finishInitialization)
+    }
+
+    function finishInitialization() {
+        if (initialized || !initialSizeReady)
+            return
+        initialized = true
+        dock.visible = Panel.hideState !== Dock.Hide
+    }
 
     readonly property bool compositorDrivenResize: Qt.platform.pluginName !== "xcb"
 
     property real dockItemIconSize: dockItemMaxSize * 9 / 14
 
-    // NOTE: -1 means not set its size, follow the platform size
-    width: {
-        if (fashionDock.enabled) {
-            const maximumWidth = Math.max(1, Screen.width - fashionDock.floatingMargin * 2)
-            return Math.max(1, Math.round(Math.min(fashionDock.contentWidth, maximumWidth)))
-        }
-
-        return positionForAnimation === Dock.Top || positionForAnimation === Dock.Bottom ? -1 : dockSize
+    // Keep the layout's origin fixed until its frame is queued. Moving the
+    // X11 window earlier can show the previous frame at the new position.
+    property int preparedWindowWidth: 0
+    property int submittedWindowWidth: 0
+    onAfterAnimating: {
+        if (animateX11Window && submittedWindowWidth === preparedWindowWidth)
+            preparedWindowWidth = modeTransition.animatedWindowWidth
     }
-    height: positionForAnimation === Dock.Left || positionForAnimation === Dock.Right ? -1 : dockSize
+    onFrameSwapped: {
+        if (animateX11Window)
+            submittedWindowWidth = preparedWindowWidth
+    }
+    readonly property int requestedWidth: useColumnLayout ? dockSize
+        : (animateX11Window ? submittedWindowWidth : dockContainer.implicitWidth)
+    // On X11, let the layer shell center and resize the horizontal dock in one
+    // request. Setting the window width or tightening its limits resizes it first.
+    DLayerShellWindow.preferredWidth: usePreferredWidth ? requestedWidth : -1
+    Binding {
+        target: dock
+        property: "width"
+        value: dock.requestedWidth
+        when: !dock.usePreferredWidth
+        restoreMode: Binding.RestoreNone
+    }
+    height: useColumnLayout
+        ? (compositorDrivenResize ? Screen.height : -1)
+        : dockSize
     color: "transparent"
     flags: Qt.WindowDoesNotAcceptFocus
+    // Floating margins stay outside the window so consumers can use its size
+    // as the dock thickness.
+    maximumHeight: useColumnLayout ? Screen.height
+        : (compositorDrivenResize ? Dock.MAX_DOCK_SIZE : dockSize)
+    minimumHeight: !compositorDrivenResize ? maximumHeight
+        : (useColumnLayout ? Screen.height : (isDragging ? Dock.MIN_DOCK_SIZE : 1))
+    maximumWidth: useColumnLayout ? (compositorDrivenResize ? Dock.MAX_DOCK_SIZE : dockSize) : Screen.width
+    minimumWidth: useColumnLayout
+        ? (compositorDrivenResize ? (isDragging ? Dock.MIN_DOCK_SIZE : 1) : dockSize)
+        : (usePreferredWidth || fashionDock.enabled || modeTransition.transitionActive ? 1 : Screen.width)
 
     function blendColorAlpha(fallback) {
         var appearance = DS.applet("org.deepin.ds.dde-appearance")
@@ -124,36 +261,34 @@ Window {
         MenuHelper.openMenu(dockMenuLoader.item)
     }
 
-    DLayerShellWindow.anchors: fashionDock.enabled
+    DLayerShellWindow.anchors: fashionDock.enabled || modeTransition.transitionActive
         ? (positionForAnimation === Dock.Top ? DLayerShellWindow.AnchorTop : DLayerShellWindow.AnchorBottom)
         : position2Anchors(positionForAnimation)
-    DLayerShellWindow.topMargin: fashionDock.enabled && positionForAnimation === Dock.Top
-        ? fashionDock.floatingMargin
+    DLayerShellWindow.topMargin: positionForAnimation === Dock.Top
+        ? Math.round(fashionDock.animatedFloatingMargin)
         : 0
 
-    DLayerShellWindow.bottomMargin: fashionDock.enabled && positionForAnimation === Dock.Bottom
-        ? fashionDock.floatingMargin
+    DLayerShellWindow.bottomMargin: positionForAnimation === Dock.Bottom
+        ? Math.round(fashionDock.animatedFloatingMargin)
         : 0
     DLayerShellWindow.layer: DLayerShellWindow.LayerTop
     DLayerShellWindow.exclusionZone: Panel.hideMode === Dock.KeepShowing
-        ? Applet.dockSize + (fashionDock.enabled ? fashionDock.floatingMargin : 0)
+        ? Applet.dockSize + Math.round(fashionDock.animatedFloatingMargin)
         : 0
     DLayerShellWindow.scope: "dde-shell/dock"
     DLayerShellWindow.keyboardInteractivity: DLayerShellWindow.KeyboardInteractivityNone
 
+    // Native decorations follow the window edges, which can move ahead of the content.
+    readonly property bool nativeDecoration: !animateX11Window && !sliding
     D.DWindow.enabled: true
-    D.DWindow.windowRadius: fashionDock.enabled ? fashionDock.backgroundRadius : 0
-    //TODO：由于windoweffect处理有BUG，导致动画结束后一致保持无阴影，无borderwidth状态。 无法恢复到最初的阴影和边框
-    //D.DWindow.windowEffect: hideShowAnimation.running ? D.PlatformHandle.EffectNoShadow | D.PlatformHandle.EffectNoBorder : 0
-    
-    // 目前直接处理shadowColor(透明和默认值的切换)和borderWidth(0和1的切换)，来控制阴影和边框
-    // 参数默认值见： https://github.com/linuxdeepin/qt5platform-plugins/blob/master/xcb/dframewindow.h#L122
-    // 需要注意，shadowRadius不能直接套用于“扩散”参数，拿到不透明度100%的设计图确定radius更合适一些。
-    D.DWindow.shadowColor: (hideShowAnimation.running || dockAnimation.running) ? Qt.rgba(0, 0, 0, 0) : Qt.rgba(0, 0, 0, 0.1)
+    // A native radius makes KWin blur the whole window even when the content slides out.
+    D.DWindow.windowRadius: !compositorDrivenResize && (!nativeDecoration || dockTransform.x !== 0 || dockTransform.y !== 0)
+        ? 0 : Math.round(dockBackgroundRadius)
+    D.DWindow.shadowColor: nativeDecoration ? Qt.rgba(0, 0, 0, 0.1) : "transparent"
     D.DWindow.shadowOffset: Qt.point(0, 0)
     D.DWindow.shadowRadius: 40
-    D.DWindow.borderWidth:  (hideShowAnimation.running || dockAnimation.running) ? 0 : 1
-    D.DWindow.enableBlurWindow: Qt.platform.pluginName !== "xcb"
+    D.DWindow.borderWidth: nativeDecoration ? 1 : 0
+    D.DWindow.enableBlurWindow: compositorDrivenResize
     D.DWindow.themeType: Panel.colorTheme
     D.DWindow.borderColor: D.DTK.themeType === D.ApplicationHelper.DarkType ? Qt.rgba(0, 0, 0, dock.blendColorAlpha(0.6) + 20 / 255) : Qt.rgba(0, 0, 0, 0.15)
     D.ColorSelector.family: D.Palette.CrystalColor
@@ -167,52 +302,47 @@ Window {
             Panel.indicatorStyle = Dock.Fashion
         }
     }
-    Behavior on width {
-        enabled: fashionDock.enabled && !dock.isDragging
-        NumberAnimation {
-            duration: 200
-            easing.type: Easing.OutQuad
-        }
-    }
-
     Binding on itemIconSizeBase {
         when: !isDragging
         value: dockItemMaxSize
         restoreMode: Binding.RestoreNone
     }
 
+    // Treeland resizes the window, while X11 slides its content.
+    readonly property QtObject slideTarget: compositorDrivenResize ? dock : dockTransform
+    readonly property string slideProperty: compositorDrivenResize ? (useColumnLayout ? "width" : "height")
+        : (useColumnLayout ? "x" : "y")
+    readonly property real shownPosition: compositorDrivenResize ? Panel.dockSize : 0
+    readonly property real hiddenPosition: compositorDrivenResize ? 1
+        : (positionForAnimation === Dock.Left || positionForAnimation === Dock.Top ? -Panel.dockSize : Panel.dockSize)
+
     PropertyAnimation {
-        id: hideShowAnimation;
-        // Currently, Wayland (Treeland) doesn't support StyledBehindWindowBlur inside the window, thus we keep using the window size approach on Wayland
-        property bool useTransformBasedAnimation: Qt.platform.pluginName === "xcb" && !fashionDock.enabled
-        property bool hiding: false
-        target: useTransformBasedAnimation ? dockTransform : dock;
-        property: {
-            if (useTransformBasedAnimation) return dock.useColumnLayout ? "x" : "y";
-            return dock.useColumnLayout ? "width" : "height";
-        }
-        to: {
-            if (useTransformBasedAnimation) return Panel.hideState !== Dock.Hide ? 0 : ((dock.positionForAnimation === Dock.Left || dock.positionForAnimation === Dock.Top) ? -Panel.dockSize : Panel.dockSize);
-            return Panel.hideState !== Dock.Hide ? Panel.dockSize : 1;
-        }
+        id: hideShowAnimation
+        property bool targetIsHidden: false
+        target: dock.slideTarget
+        property: dock.slideProperty
+        to: Panel.hideState === Dock.Hide ? dock.hiddenPosition : dock.shownPosition
         duration: 500
         easing.type: Easing.OutCubic
         onStarted: {
-            hiding = Panel.hideState === Dock.Hide
+            targetIsHidden = Panel.hideState === Dock.Hide
             dock.visible = true
         }
         onStopped: {
-            if (useTransformBasedAnimation) {
+            if (!dock.compositorDrivenResize) {
                 dock.visible = ((dock.useColumnLayout ? dockTransform.x : dockTransform.y) === 0)
-            } else {
-                dock.visible = ((dock.useColumnLayout ? dock.width : dock.height) !== 1)
             }
+        }
+        onFinished: {
+            // A late Wayland configure may still report the hidden size.
+            if (dock.compositorDrivenResize)
+                dock.visible = !targetIsHidden
         }
     }
 
     Connections {
         target: dockTransform
-        enabled: hideShowAnimation.useTransformBasedAnimation && hideShowAnimation.running
+        enabled: !dock.compositorDrivenResize && hideShowAnimation.running
         
         function onXChanged() {
             if (dock.useColumnLayout) {
@@ -229,7 +359,7 @@ Window {
 
     Connections {
         target: dock
-        enabled: !hideShowAnimation.useTransformBasedAnimation && hideShowAnimation.running
+        enabled: dock.compositorDrivenResize && hideShowAnimation.running
         
         function onWidthChanged() {
             if (dock.useColumnLayout) {
@@ -257,14 +387,8 @@ Window {
 
     SequentialAnimation {
         id: dockAnimation
-        property bool useTransformBasedAnimation: Qt.platform.pluginName === "xcb" && !fashionDock.enabled
         property bool isShowing: false
         property bool isPositionChanging: false
-        property var target: useTransformBasedAnimation ? dockTransform : dock
-        property string animProperty: {
-            if (useTransformBasedAnimation) return dock.useColumnLayout ? "x" : "y";
-            return dock.useColumnLayout ? "width" : "height";
-        }
 
         function startAnimation(showing) {
             isShowing = showing;
@@ -272,43 +396,15 @@ Window {
         }
 
         function setTransformToHiddenPosition() {
-            if (useTransformBasedAnimation) {
-                var hideOffset = (Panel.position === Dock.Left || Panel.position === Dock.Top) ? -Panel.dockSize : Panel.dockSize;
-                if (dock.useColumnLayout) {
-                    dockTransform.x = hideOffset;
-                    dockTransform.y = 0;
-                } else {
-                    dockTransform.x = 0;
-                    dockTransform.y = hideOffset;
-                }
-            } else {
-                dockTransform.x = 0;
-                dockTransform.y = 0;
-            }
+            dockTransform.x = !dock.compositorDrivenResize && dock.useColumnLayout ? dock.hiddenPosition : 0
+            dockTransform.y = !dock.compositorDrivenResize && !dock.useColumnLayout ? dock.hiddenPosition : 0
         }
 
         PropertyAnimation {
-            target: dockAnimation.target
-            property: dockAnimation.animProperty
-            from: {
-                if (dockAnimation.isShowing) {
-                    if (dockAnimation.useTransformBasedAnimation) {
-                        return (dock.positionForAnimation === Dock.Left || dock.positionForAnimation === Dock.Top) ? -Panel.dockSize : Panel.dockSize;
-                    }
-                    return 1;
-                }
-                return dockAnimation.useTransformBasedAnimation ? 0 : Panel.dockSize;
-            }
-            to: {
-                if (dockAnimation.isShowing) {
-                    return dockAnimation.useTransformBasedAnimation ? 0 : Panel.dockSize;
-                } else {
-                    if (dockAnimation.useTransformBasedAnimation) {
-                        return (dock.positionForAnimation === Dock.Left || dock.positionForAnimation === Dock.Top) ? -Panel.dockSize : Panel.dockSize;
-                    }
-                    return 1;
-                }
-            }
+            target: dock.slideTarget
+            property: dock.slideProperty
+            from: dockAnimation.isShowing ? dock.hiddenPosition : dock.shownPosition
+            to: dockAnimation.isShowing ? dock.shownPosition : dock.hiddenPosition
             duration: 250
             easing.type: Easing.OutCubic
         }
@@ -317,13 +413,9 @@ Window {
             dock.visible = true;
         }
 
-        onStopped: {
-            if (useTransformBasedAnimation) {
-                dock.visible = true;
-            } else {
-                dock.visible = ((dock.useColumnLayout ? dock.width : dock.height) !== 1);
-            }
-
+        onFinished: {
+            // Keep the window mapped between animation phases. Hiding it at
+            // 1px would recreate the Wayland layer surface on the next frame.
             dock.positionForAnimation = Panel.position;
             changeDragAreaAnchor()
             // If this was a hide animation during position change, prepare for show animation
@@ -406,7 +498,7 @@ Window {
                     name: qsTr("Fashion Mode")
                     prop: "itemAlignment"
                     value: Dock.FashionAlignment
-                    // 时尚模式尚未放开，由 DConfig 的 enableFashionMode 控制入口是否显示
+                    // 由 DConfig 的 enableFashionMode 控制时尚模式入口是否显示
                     visible: Panel.fashionModeEnabled
                 }
             }
@@ -486,23 +578,26 @@ Window {
     Item {
         id: dockContainer
         Accessible.id: "main_Item"
-        width: dock.useColumnLayout ? dock.dockSize : parent.width
+        implicitWidth: modeTransition.transitionActive ? modeTransition.animatedDockWidth
+            : fashionDock.enabled ? fashionDock.width : Screen.width
+        width: dock.useColumnLayout ? dock.dockSize
+            : (dock.animateX11Window ? implicitWidth : parent.width)
         height: dock.useColumnLayout ? parent.height : dock.dockSize
+        x: dock.animateX11Window
+            ? modeTransition.centeredX(width) - modeTransition.centeredX(dock.preparedWindowWidth) : 0
         property bool touchLongPressed: false
-        anchors {
-            left: parent.left
-            top: parent.top
-        }
         transform: Translate {
             id: dockTransform
+            onXChanged: dock.updateInputRegion()
+            onYChanged: dock.updateInputRegion()
+            Component.onCompleted: dock.updateInputRegion()
         }
 
-        // only add blendColor effect when DWindow.enableBlurWindow is true,
-        // avoid to updating blur area frequently.--
         D.StyledBehindWindowBlur {
+            antialiasing: dock.animateX11Window
             control: parent
             anchors.fill: parent
-            cornerRadius: fashionDock.enabled ? fashionDock.backgroundRadius : 0
+            cornerRadius: dock.dockBackgroundRadius
             blendColor: {
                 if (valid) {
                     return DStyle.Style.control.selectColor(undefined,
@@ -517,13 +612,14 @@ Window {
 
         Loader {
             anchors.fill: parent
-            active: dock.fashionDock.enabled && Panel.hideState === Dock.Show
+            active: dock.fashionDock.enabled && Panel.hideState === Dock.Show && !modeTransition.transitionActive
             sourceComponent: DockSpotlight {
                 Accessible.id: "main_Pane"
                 containsMouse: Panel.containsMouse
                 cursorPosition: dockContainer.mapFromItem(null, Panel.cursorPosition)
                 itemSize: dock.dockItemMaxSize
                 darkTheme: Panel.colorTheme === Dock.Dark
+                cornerRadius: dock.dockBackgroundRadius
             }
         }
 
@@ -621,22 +717,24 @@ Window {
             id: gridLayout
             anchors {
                 fill: parent
-                rightMargin: fashionDock.enabled && dockRightPart.visible
-                    ? dockRightPart.implicitWidth + Math.ceil(gridLayout.columnSpacing)
-                    : 0
+                // Centered mode uses its final layout throughout expansion.
+                // The icon transform alone interpolates from the old position.
+                rightMargin: modeTransition.transitionActive
+                    ? parent.width - modeTransition.transitionLayoutWidth + (centerAligned ? dockRightPartSizeWithSpacing : 0)
+                    : (!useColumnLayout && (fashionDock.enabled || centerAligned) ? dockRightPartSizeWithSpacing : 0)
+                bottomMargin: useColumnLayout && centerAligned ? dockRightPartSizeWithSpacing : 0
             }
             columns: 1
             rows: 1
             flow: useColumnLayout ? GridLayout.LeftToRight : GridLayout.TopToBottom
-            property real itemMargin: Math.max((dockItemIconSize / 48 * 10))
-            columnSpacing: fashionDock.enabled
-                ? dockItemIconSize
-                : (dockLeftPartModel.count > 0 ? 10 : itemMargin)
+            readonly property real itemMargin: dockItemIconSize / 48 * 10
+            readonly property real classicSpacing: dockLeftPartModel.count > 0 ? 10 : itemMargin
+            columnSpacing: fashionDock.enabled ? appAreaSideSpacing : (centerAligned ? 0 : classicSpacing)
             rowSpacing: columnSpacing
 
             Item {
                 id: leftMargin
-                visible: !fashionDock.enabled
+                visible: !fashionDock.enabled && !centerAligned
                 implicitWidth: 0
                 implicitHeight: 0
             }
@@ -664,6 +762,12 @@ Window {
 
             Item {  
                 id: dockCenterPart
+                transform: Translate {
+                    // Compensate for the moving window origin so expansion
+                    // alone does not move the icons before their animation starts.
+                    x: modeTransition.iconTranslationX
+                    onXChanged: dock.dockCenterPartPosChanged()
+                }
                 implicitWidth: centerLoader.implicitWidth
                 implicitHeight: centerLoader.implicitHeight
                 Accessible.role: Accessible.Grouping
@@ -673,17 +777,17 @@ Window {
                 onXChanged: dockCenterPartPosChanged()
                 onYChanged: dockCenterPartPosChanged()
                 Layout.leftMargin: {
-                    if (!useColumnLayout && fashionDock.enabled) {
+                    if (fashionDock.enabled) {
                         return dockLeftPart.visible ? 0 : Math.max(10, Math.round(dockItemIconSize) / 3)
                     }
-                    return !useColumnLayout && Panel.itemAlignment === Dock.CenterAlignment ?
-                        Math.max(0, (dock.width - dockCenterPart.implicitWidth) / 2 - (dockLeftPart.implicitWidth + centerAlignmentEdgeSpacing) + Math.min((dock.width - dockCenterPart.implicitWidth) / 2 - (dockRightPart.implicitWidth + centerAlignmentEdgeSpacing), 0)) : 0
+                    return !useColumnLayout && centerAligned
+                        ? dock.centeredIconMargin(gridLayout.width, Math.min(implicitWidth, dockEffectiveCenterSpace)) : 0
                 }
-                Layout.topMargin: useColumnLayout && Panel.itemAlignment === Dock.CenterAlignment ?
-                    Math.max(0, (dock.height - dockCenterPart.implicitHeight) / 2 - (dockLeftPart.implicitHeight + centerAlignmentEdgeSpacing) + Math.min((dock.height - dockCenterPart.implicitHeight) / 2 - (dockRightPart.implicitHeight + centerAlignmentEdgeSpacing), 0)) : 0
+                Layout.topMargin: useColumnLayout && centerAligned
+                    ? dock.centeredIconMargin(gridLayout.height, Math.min(implicitHeight, dockEffectiveCenterSpace)) : 0
 
                 Behavior on Layout.leftMargin {
-                    enabled: !dock.isDragging && !Applet.isResizing
+                    enabled: !dock.isDragging && !Applet.isResizing && !modeTransition.transitionActive
                     NumberAnimation {
                         duration: 200
                         easing.type: Easing.OutCubic
@@ -691,7 +795,7 @@ Window {
                 }
 
                 Behavior on Layout.topMargin {
-                    enabled: !dock.isDragging && !Applet.isResizing
+                    enabled: !dock.isDragging && !Applet.isResizing && !modeTransition.transitionActive
                     NumberAnimation {
                         duration: 200
                         easing.type: Easing.OutCubic
@@ -714,8 +818,8 @@ Window {
             }
 
             Item {
-                Layout.fillWidth: !fashionDock.enabled
-                Layout.fillHeight: !fashionDock.enabled
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 visible: !fashionDock.enabled
             }
         }
@@ -752,7 +856,7 @@ Window {
         property int averageCount: 5
         hoverEnabled: true
         propagateComposedEvents: true
-        enabled: !Panel.locked
+        enabled: !Panel.locked && !modeTransition.transitionActive
 
         cursorShape: {
             if (Panel.locked) {
@@ -773,7 +877,12 @@ Window {
             Panel.requestClosePopup()
             
             if (dock.compositorDrivenResize) {
-                Panel.beginResize()
+                const edge = Panel.position === Dock.Top ? Qt.BottomEdge
+                    : Panel.position === Dock.Bottom ? Qt.TopEdge
+                    : Panel.position === Dock.Left ? Qt.RightEdge : Qt.LeftEdge
+                if (!dock.startSystemResize(edge))
+                    finishResize()
+                return
             }
             DS.grabMouse(Panel.rootObject, true)
         }
@@ -781,12 +890,33 @@ Window {
         // this used for blocking MouseEvent sent to bottom MouseArea
         onClicked: {}
 
+        // Hiding the focused launcher on X11 can cancel MouseArea's exclusive
+        // grab. Its passive counterpart keeps receiving the same press.
+        PointHandler {
+            id: resizePointer
+            enabled: !dock.compositorDrivenResize
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onPointChanged: {
+                if (active && !dragArea.pressed)
+                    dragArea.updateResize(point.position)
+            }
+        }
+
+        readonly property bool pointerDown: pressed || resizePointer.active
+        onPointerDownChanged: {
+            if (!pointerDown && !dock.DLayerShellWindow.resizing)
+                finishResize()
+        }
+
         onPositionChanged: function(mouse) {
+            if (pressed && !dock.compositorDrivenResize)
+                updateResize(mouse)
+        }
+
+        function updateResize(pos) {
             if (Panel.locked || !dock.isDragging) return
 
-            if (dock.compositorDrivenResize) return
-
-            var newPos = mapToGlobal(mouse.x, mouse.y)
+            var newPos = mapToGlobal(pos.x, pos.y)
             var xChange = newPos.x - oldMousePos.x
             var yChange = newPos.y - oldMousePos.y
 
@@ -820,15 +950,8 @@ Window {
             pressedAndDragging(true)
         }
 
-        onReleased: function(mouse) {
-            if (Panel.locked) return
-        
-            if (dock.compositorDrivenResize && Applet.isResizing) return
-
-            finishResize()
-        }
-
         function finishResize() {
+            if (!dock.isDragging) return
             dock.isDragging = false
             Applet.dockSize = dockSize
             itemIconSizeBase = dockItemMaxSize
@@ -868,9 +991,12 @@ Window {
     }
 
     Connections {
-        target: Panel
-        function onIsResizingChanged(resizing) {
-            if (!resizing && dock.isDragging) {
+        target: dock.DLayerShellWindow
+        function onResizeFinished(size) {
+            Applet.dockSize = dock.useColumnLayout ? size.width : size.height
+        }
+        function onResizingChanged() {
+            if (!dock.DLayerShellWindow.resizing && dock.isDragging) {
                 dragArea.finishResize()
             }
         }
@@ -879,18 +1005,17 @@ Window {
     Connections {
         target: dock
         enabled: dock.compositorDrivenResize
-            && !hideShowAnimation.running
-            && !dockAnimation.running
+            // Wayland can apply animation geometry after the animation stops.
+            && dock.isDragging && dock.DLayerShellWindow.resizing
+            && !dock.sliding
         function onWidthChanged() {
             if (dock.useColumnLayout) {
-                dock.dockSize = dock.width
                 Applet.dockSize = dock.width
             }
         }
 
         function onHeightChanged() {
             if (!dock.useColumnLayout) {
-                dock.dockSize = dock.height
                 Applet.dockSize = dock.height
             }
         }
@@ -918,6 +1043,7 @@ Window {
 
     Connections {
         function onBeforePositionChanged(beforePosition) {
+            modeTransition.finishTransition()
             // Prevent the delayed hide animation from racing the position animation.
             hideTimer.stop();
             // Stop any running animations first
@@ -937,7 +1063,7 @@ Window {
                 dockAnimation.isPositionChanging = false;
             } else {
                 // Start hide animation at old position
-                // When animation completes, onStopped will handle show animation
+                // Only a completed hide should start the show animation.
                 dockAnimation.startAnimation(false);
             }
         }
@@ -960,14 +1086,15 @@ Window {
         }
 
         function onHideStateChanged() {
+            if (!dock.initialized)
+                return
             if (Panel.hideState === Dock.Hide) {
                 hideTimer.restart()
             } else if (Panel.hideState === Dock.Show) {
                 hideTimer.stop()
 
-                // Reverse an in-flight hide animation, but do not restart an
-                // animation that is already moving towards the shown state.
-                if (!hideShowAnimation.running || hideShowAnimation.hiding || !dock.visible) {
+                // A wake-up can cancel a pending hide while the dock is still visible.
+                if (!dock.visible || (hideShowAnimation.running && hideShowAnimation.targetIsHidden)) {
                     hideShowAnimation.restart()
                 }
                 dock.visible = true
@@ -980,6 +1107,7 @@ Window {
                 popup.close()
         }
         function onDockScreenChanged() {
+            modeTransition.finishTransition()
             // Close all popups when dock moves to another screen
             Panel.requestClosePopup()
         }
@@ -1040,13 +1168,15 @@ Window {
         })
 
         DockCompositor.dockSize = Qt.binding(function(){
-            return Qt.size(Panel.frontendWindowRect.width, Panel.frontendWindowRect.height)
+            // The Wayland window shrinks during animations, but applets keep their full layout size.
+            const scale = Panel.devicePixelRatio
+            return Qt.size(Math.round(dockContainer.width * scale), Math.round(dockContainer.height * scale))
         })
 
         // 插件需要知道任务栏是否处于时尚模式，例如时间日期插件在时尚模式下
         // 把时间和日期并排显示成一行
         DockCompositor.fashionMode = Qt.binding(function(){
-            return Panel.fashionMode
+            return dock.fashionDock.enabled
         })
 
         DockCompositor.panelScale = Qt.binding(function(){
@@ -1064,7 +1194,10 @@ Window {
         })
 
         dock.itemIconSizeBase = dock.dockItemMaxSize
-        dock.visible = Panel.hideState !== Dock.Hide
         changeDragAreaAnchor()
+        if (!fashionDock.enabled)
+            finishInitialization()
+        else
+            Qt.callLater(finishInitialization)
     }
 }

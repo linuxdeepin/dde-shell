@@ -13,6 +13,8 @@
 
 namespace osd {
 
+class DisplayModeController;
+
 class DPItem : public QObject
 {
     Q_OBJECT
@@ -74,16 +76,19 @@ Q_SIGNALS:
 private:
     void setState(int newState);
     void setCurrentPlanItem(DPItem *newCurrentPlanItem);
-    void fetchPlanItems();
+    void refreshDisplayState();
+    bool fetchPlanItems();
     DPItem *fetchCurrentPlanItem() const;
     int fetchState() const;
 
 private:
     QList<DPItem *> m_planItems;
     DPItem *m_currentPlanItem = nullptr;
+    bool m_planItemsValid = false;
     int m_state;
     QTimer *m_actionTimer = nullptr;
     Dtk::Core::DConfig *m_osdConfig = nullptr;
+    DisplayModeController *m_displayModeController = nullptr;
 };
 
 }

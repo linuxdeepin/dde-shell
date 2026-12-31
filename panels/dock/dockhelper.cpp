@@ -6,8 +6,9 @@
 #include "constants.h"
 #include "dockpanel.h"
 
-#include <QGuiApplication>
 #include <QDBusConnection>
+#include <QGuiApplication>
+#include <QPointer>
 
 namespace dock
 {
@@ -26,8 +27,9 @@ DockHelper::DockHelper(DockPanel *parent)
     QMetaObject::invokeMethod(this, &DockHelper::checkNeedShowOrNot, Qt::QueuedConnection);
 
     connect(parent, &DockPanel::rootObjectChanged, this, &DockHelper::initAreas);
-    connect(parent, &DockPanel::dockScreenChanged, this, &DockHelper::initAreas);
+    connect(parent, &DockPanel::showOnAllScreensChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::showInPrimaryChanged, this, &DockHelper::updateAllDockWakeArea);
+    connect(parent, &DockPanel::dockScreenChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::hideStateChanged, this, &DockHelper::updateAllDockWakeArea);
     connect(parent, &DockPanel::hideModeChanged, m_hideTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
     connect(parent, &DockPanel::hideModeChanged, m_showTimer, static_cast<void (QTimer::*)()>(&QTimer::start));
@@ -141,8 +143,15 @@ bool DockHelper::eventFilter(QObject *watched, QEvent *event)
 
 bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
 {
+    // Do not show wake-up area when a window is fullscreened.
+    // The dock is intentionally hidden in fullscreen mode (KeepShowing),
+    // and the wake-up area should not be active to prevent triggering
+    // the dock to show when the mouse enters the screen edge.
+    if (currentActiveWindowFullscreened())
+        return false;
+
     auto isDockAllowedShownOnThisScreen = [this, screen]() -> bool {
-        if (parent()->mirroredInstance())
+        if (parent()->mirroredInstance() || parent()->showOnAllScreens())
             return screen == parent()->dockScreen();
         return (parent()->showInPrimary() && screen == qApp->primaryScreen()) || !parent()->showInPrimary();
     };
@@ -156,10 +165,20 @@ bool DockHelper::wakeUpAreaNeedShowOnThisScreen(QScreen *screen)
 
 void DockHelper::enterScreen(QScreen *screen)
 {
+    if (!screen)
+        return;
+
+    // Do not show the dock when a window is fullscreened.
+    // This prevents the wake-up area from triggering the dock to
+    // appear when the mouse enters the screen edge during fullscreen.
+    if (currentActiveWindowFullscreened())
+        return;
+
     auto nowScreen = parent()->dockScreen();
 
     if (nowScreen == screen) {
         parent()->setHideState(Show);
+        parent()->restoreWindowIfNeeded();
         return;
     }
 
@@ -167,13 +186,21 @@ void DockHelper::enterScreen(QScreen *screen)
     for (auto show : m_transientChildShows) {
         if (show) {
             parent()->setHideState(Show);
+            parent()->restoreWindowIfNeeded();
             return;
         }
     }
 
-    QTimer::singleShot(200, [this, screen]() {
-        parent()->setDockScreen(screen);
+    QPointer<QScreen> targetScreen(screen);
+    QTimer::singleShot(200, this, [this, targetScreen]() {
+        if (!targetScreen || !qApp->screens().contains(targetScreen))
+            return;
+
+        if ((parent()->mirroredInstance() || parent()->showOnAllScreens()) && targetScreen != parent()->dockScreen())
+            return;
+        parent()->setDockScreen(targetScreen);
         parent()->setHideState(Show);
+        parent()->restoreWindowIfNeeded();
         updateAllDockWakeArea();
     });
 }
@@ -221,6 +248,7 @@ void DockHelper::checkNeedHideOrNot()
     }
 
     needHide &= !parent()->contextDragging();
+    needHide &= !m_previewShown;
 
     // any enter will not make hide
     for (auto enter : m_enters) {
@@ -272,6 +300,20 @@ void DockHelper::checkNeedShowOrNot()
         parent()->setHideState(Show);
 }
 
+void DockHelper::setPreviewShown(bool shown)
+{
+    if (m_previewShown == shown)
+        return;
+
+    m_previewShown = shown;
+    if (shown) {
+        m_hideTimer->stop();
+        parent()->setHideState(Show);
+    } else {
+        m_hideTimer->start();
+    }
+}
+
 void DockHelper::onMultitaskStateChanged(bool inMultitask)
 {
     if (m_inMultitaskView != inMultitask) {
@@ -319,7 +361,10 @@ void DockHelper::initAreas()
         if (m_areas.contains(screen))
             return;
         m_areas.insert(screen, createArea(screen));
+        updateAllDockWakeArea();
     });
+
+    connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockHelper::updateAllDockWakeArea);
 
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *screen) {
         if (!m_areas.contains(screen))
@@ -327,6 +372,7 @@ void DockHelper::initAreas()
 
         destroyArea(m_areas.value(screen));
         m_areas.remove(screen);
+        updateAllDockWakeArea();
     });
 
     // init state

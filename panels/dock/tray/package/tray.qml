@@ -24,6 +24,13 @@ AppletItem {
 
     implicitWidth: useColumnLayout ? Panel.rootObject.dockSize : trayContainter.implicitWidth + nextAppletSpacing
     implicitHeight: useColumnLayout ? trayContainter.implicitHeight + nextAppletSpacing: Panel.rootObject.dockSize
+
+    Binding {
+        target: Panel.rootObject
+        property: "traySizeAnimationRunning"
+        value: trayContainter.sizeAnimationRunning
+    }
+
     Component.onCompleted: {
         Applet.trayPluginModel = Qt.binding(function () {
             return DockCompositor.trayPluginSurfaces

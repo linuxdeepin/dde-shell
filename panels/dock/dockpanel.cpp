@@ -3,11 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "dockpanel.h"
+#include "dockmirror.h"
 #include "constants.h"
 #include "dockadaptor.h"
 #include "docksettings.h"
-#include "layershell/dlayershellwindow.h"
-#include "layershellextension.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
@@ -31,10 +30,7 @@
 
 #include <wayland/xdgactivation.h>
 
-#include <QtWaylandClient/private/qwaylanddisplay_p.h>
-#include <QtWaylandClient/private/qwaylandinputdevice_p.h>
 #include <QtWaylandClient/private/qwaylandscreen_p.h>
-#include <QtWaylandClient/private/qwaylandwindow_p.h>
 
 #ifdef HAVE_DDE_API_EVENTLOGGER
 #include <dde-api/eventlogger.hpp>
@@ -45,6 +41,23 @@
 Q_LOGGING_CATEGORY(dockLog, "org.deepin.dde.shell.dock")
 
 namespace dock {
+
+static bool isValidWaylandScreen(QScreen *screen)
+{
+    if (!screen || !screen->handle())
+        return false;
+    auto *waylandScreen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(screen->handle());
+    return waylandScreen && waylandScreen->output();
+}
+
+static bool isUsableScreen(QScreen *screen)
+{
+    if (!screen || !qApp->screens().contains(screen))
+        return false;
+    if (QGuiApplication::platformName() == QStringLiteral("wayland"))
+        return isValidWaylandScreen(screen);
+    return true;
+}
 
 DockPanel::DockPanel(QObject *parent)
     : DPanel(parent)
@@ -66,7 +79,7 @@ DockPanel::DockPanel(QObject *parent)
     // services ordered After=dde-shell@DDE.service can rely on it being safe
     // to connect to the dockplugin Wayland socket.
     connect(this, &DockPanel::compositorReadyChanged, this, [this] {
-        if (!m_compositorReady) return;
+        if (!m_compositorReady || mirroredInstance()) return;
         if (!QDBusConnection::sessionBus().registerService("org.deepin.dde.Dock1")) {
             qCWarning(dockLog) << "Failed to register org.deepin.dde.Dock1 after compositor ready";
         }
@@ -94,10 +107,12 @@ bool DockPanel::init()
         SETTINGS->setPosition(Position::Bottom);
     }
 
+    const auto suffix = dockPathSuffix(appletData());
     DockAdaptor* adaptor = new DockAdaptor(this);
     Q_UNUSED(adaptor)
-    QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/ds/Dock", "org.deepin.ds.Dock", this);
+    if (!mirroredInstance())
+        QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock");
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/ds/Dock") + suffix, "org.deepin.ds.Dock", this);
 
     // for old api compatible
     DockDBusProxy* proxy = new DockDBusProxy(this);
@@ -107,26 +122,32 @@ bool DockPanel::init()
     // name is only acquired once the compositor is ready, see the constructor.
     // It is the BusName of the Type=dbus unit dde-shell@DDE.service and thus
     // defines when systemd considers the dock started.
-    QDBusConnection::sessionBus().registerObject("/org/deepin/dde/Dock1", "org.deepin.dde.Dock1", proxy);
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/dde/Dock1") + suffix, "org.deepin.dde.Dock1", proxy);
 
     DockDaemonAdaptor* dockDaemonAdaptor = new DockDaemonAdaptor(proxy);
-    QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/dde/daemon/Dock1", "org.deepin.dde.daemon.Dock1", proxy);
-    connect(this, &DockPanel::rootObjectChanged, this, [this](){
-        connect(window(), &QWindow::screenChanged, this, [ = ] {
+    if (!mirroredInstance())
+        QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/dde/daemon/Dock1") + suffix, "org.deepin.dde.daemon.Dock1", proxy);
+    connect(this, &DockPanel::rootObjectChanged, this, [this]() {
+        connect(window(), &QWindow::screenChanged, this, [=] {
+            if (!window())
+                return;
             // FIXME: find why window screen changed and fix it
             if (m_dockScreen) {
-                if (m_dockScreen != window()->screen() && qApp->screens().contains( m_dockScreen)) {
-                    qWarning() << "m_dockScreen" << m_dockScreen << m_dockScreen->name() << "window()->screen()" << window()->screen() << window()->screen()->name();
-                    QTimer::singleShot(10, this, [this](){
-                        window()->setScreen(m_dockScreen);
-                        onWindowGeometryChanged();
+                if (m_dockScreen != window()->screen() && isUsableScreen(m_dockScreen)) {
+                    qWarning() << "m_dockScreen" << m_dockScreen << m_dockScreen->name() << "window()->screen()" << window()->screen()
+                               << (window()->screen() ? window()->screen()->name() : QString());
+                    QTimer::singleShot(10, this, [this]() {
+                        if (window() && isUsableScreen(m_dockScreen)) {
+                            window()->setScreen(m_dockScreen);
+                            onWindowGeometryChanged();
+                        }
                     });
                 } else {
                     onWindowGeometryChanged();
                 }
             }else {
-                m_dockScreen = window()->screen();
+                setDockScreen(window()->screen());
             }
         });
     });
@@ -144,8 +165,14 @@ bool DockPanel::init()
             Q_EMIT onWindowGeometryChanged();
         });
     });
-    connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, [this, dockDaemonAdaptor](){
-        updateDockScreen();
+    connect(SETTINGS, &DockSettings::showOnAllScreensChanged, this, [this](bool enabled) {
+        if (enabled)
+            updateDockScreen();
+        Q_EMIT showOnAllScreensChanged(enabled);
+    });
+    connect(SETTINGS, &DockSettings::showInPrimaryChanged, this, [this, dockDaemonAdaptor]() {
+        if (showInPrimary())
+            updateDockScreen();
         Q_EMIT dockDaemonAdaptor->FrontendWindowRectChanged(frontendWindowRect());
         Q_EMIT showInPrimaryChanged(showInPrimary());
     });
@@ -180,6 +207,8 @@ bool DockPanel::init()
             SETTINGS->setItemAlignment(ItemAlignment::CenterAlignment);
         }
         Q_EMIT fashionModeEnabledChanged(enabled);
+        if (!enabled)
+            Q_EMIT requestClosePopup();
     });
     connect(SETTINGS, &DockSettings::cardCurrentChanged, this, &DockPanel::cardCurrentChanged);
 
@@ -249,6 +278,7 @@ bool DockPanel::init()
             // connect(window(), &QQuickWindow::yChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::widthChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
+            connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
             if (mirroredInstance()) {
                 const auto targetName = appletData().value(QStringLiteral("DockScreen")).toString();
                 for (auto *screen : qApp->screens()) {
@@ -257,18 +287,12 @@ bool DockPanel::init()
                         break;
                     }
                 }
-                if (!m_dockScreen)
-                    m_dockScreen = window()->screen();
-            } else if (showInPrimary())
+            } else if (showOnAllScreens() || showInPrimary()) {
                 updateDockScreen();
-            else {
-                m_dockScreen = window()->screen();
+            } else {
+                setDockScreen(window()->screen());
             }
-            QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged);
-            // 监听屏幕几何信息变化，当主屏位置变化时重新计算 frontendWindowRect
-            if (auto screen = m_dockScreen) {
-                connect(screen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
-            }
+            onWindowGeometryChanged();
             rootObject()->installEventFilter(this);
             Q_EMIT devicePixelRatioChanged(window()->devicePixelRatio());
         }
@@ -280,7 +304,6 @@ bool DockPanel::init()
         m_helper = new WaylandDockHelper(this);
         connect(static_cast<WaylandDockHelper *>(m_helper), &WaylandDockHelper::xembedWindowMoveResult,
                 this, &DockPanel::xembedWindowMoveResult);
-        m_dockShellExtensionManager.reset(new TreeLandLayerShellExtensionManager());
         // Fallback to DGuiApplicationHelper for theme color when wayland wallpaper color is not available.
         // TODO: remove this when initWallpaperColorManager is re-enabled
         QObject::connect(Dtk::Gui::DGuiApplicationHelper::instance(), &Dtk::Gui::DGuiApplicationHelper::themeTypeChanged,
@@ -301,8 +324,8 @@ bool DockPanel::init()
 
     // TODO: get launchpad status from applet not dbus
     QDBusConnection::sessionBus().connect("org.deepin.dde.Launcher1", "/org/deepin/dde/Launcher1", "org.deepin.dde.Launcher1", "VisibleChanged", this, SLOT(launcherVisibleChanged(bool)));
-    if (showInPrimary())
-        connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::updateDockScreen, Qt::UniqueConnection);
+    connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::onPrimaryScreenChanged, Qt::UniqueConnection);
+    connect(qApp, &QGuiApplication::screenRemoved, this, &DockPanel::onScreenRemoved, Qt::UniqueConnection);
 
     return true;
 }
@@ -313,6 +336,17 @@ QRect DockPanel::geometry()
     return window()->geometry();
 }
 
+QRect DockPanel::contentRectInWindow()
+{
+    const auto dockContentRect = window()->property("dockContentRect").toRect();
+    return dockContentRect.isEmpty() ? QRect(QPoint(), window()->size()) : dockContentRect;
+}
+
+QRect DockPanel::contentRectOnScreen()
+{
+    return contentRectInWindow().translated(window()->position());
+}
+
 QRect DockPanel::frontendWindowRect()
 {
     return m_frontendWindowRect;
@@ -320,12 +354,22 @@ QRect DockPanel::frontendWindowRect()
 
 void DockPanel::setFrontendWindowRect(int transformOffsetX, int transformOffsetY)
 {
-    if(!window()) return;
+    if (!window() || !window()->screen())
+        return;
 
     auto ratio = window()->devicePixelRatio();
     auto screenGeometry = window()->screen()->geometry();
     auto geometry = window()->geometry();
     auto xOffset = 0, yOffset = 0;
+
+    const auto dockContentRect = window()->property("dockContentRect").toRect();
+    if (!dockContentRect.isEmpty()) {
+        const auto translatedContentRect = contentRectOnScreen().translated(transformOffsetX, transformOffsetY);
+        m_frontendWindowRect = QRect(screenGeometry.topLeft()
+            + (translatedContentRect.topLeft() - screenGeometry.topLeft()) * ratio,
+            translatedContentRect.size() * ratio);
+        return;
+    }
 
     switch (position()) {
         case Top:
@@ -442,6 +486,22 @@ void DockPanel::setIndicatorStyle(const IndicatorStyle& style)
 
 void DockPanel::onWindowGeometryChanged()
 {
+    if (!window())
+        return;
+    if ((mirroredInstance() || showOnAllScreens()) && isUsableScreen(m_dockScreen)
+        && QGuiApplication::platformName() == QStringLiteral("xcb")) {
+        const auto rect = m_dockScreen->geometry();
+        const auto size = window()->size();
+        QPoint origin = rect.topLeft() + QPoint((rect.width() - size.width()) / 2, (rect.height() - size.height()) / 2);
+        switch (position()) {
+        case Top: origin.setY(rect.top()); break;
+        case Right: origin.setX(rect.right() + 1 - size.width()); break;
+        case Bottom: origin.setY(rect.bottom() + 1 - size.height()); break;
+        case Left: origin.setX(rect.left()); break;
+        }
+        if (window()->position() != origin)
+            window()->setPosition(origin);
+    }
     setFrontendWindowRect(0, 0);
     Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
     Q_EMIT geometryChanged(geometry());
@@ -490,6 +550,11 @@ bool DockPanel::debugMode() const
 #endif
 }
 
+QObject *DockPanel::dockPreviewContext(QObject *anchor)
+{
+    return m_helper ? m_helper->dockPreviewContext(qobject_cast<QWindow *>(anchor)) : nullptr;
+}
+
 void DockPanel::openDockSettings()
 {
     qCDebug(dockLog) << "openDockSettings";
@@ -528,6 +593,25 @@ void DockPanel::launcherVisibleChanged(bool visible)
     }
 }
 
+void DockPanel::restoreWindowIfNeeded()
+{
+    auto *win = window();
+    if (!win || win->isVisible() || hideState() != Show)
+        return;
+
+    const QVariant initialized = win->property("initialized");
+    if (initialized.isValid() && !initialized.toBool())
+        return;
+
+    if (!m_dockScreen || win->screen() != m_dockScreen)
+        return;
+
+    if (!isValidWaylandScreen(m_dockScreen))
+        return;
+
+    win->show();
+}
+
 void DockPanel::updateDockScreen()
 {
     auto *win = window();
@@ -536,16 +620,42 @@ void DockPanel::updateDockScreen()
     if (mirroredInstance())
         return;
 
-    auto *primary = qApp->primaryScreen();
-    setDockScreen(primary);
-    if (sender() != qApp || !primary || win->screen() != primary || win->isVisible() || hideState() != Show)
+    setDockScreen(qApp->primaryScreen());
+    restoreWindowIfNeeded();
+}
+
+void DockPanel::onPrimaryScreenChanged()
+{
+    if (!window() || mirroredInstance())
         return;
 
-    auto *waylandScreen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(primary->handle());
-    if (!waylandScreen || !waylandScreen->output())
+    if (showOnAllScreens() || showInPrimary() || !isUsableScreen(m_dockScreen)) {
+        setDockScreen(qApp->primaryScreen());
+        restoreWindowIfNeeded();
+    }
+}
+
+void DockPanel::onScreenRemoved(QScreen *screen)
+{
+    if (!window() || mirroredInstance())
         return;
-    if (DS_NAMESPACE::DLayerShellWindow::get(win)->ensureWaylandShellIntegration())
-        win->show();
+
+    if (m_dockScreen && m_dockScreen != screen && isUsableScreen(m_dockScreen))
+        return;
+
+    QScreen *fallback = qApp->primaryScreen();
+    if (!fallback || fallback == screen) {
+        fallback = nullptr;
+        for (QScreen *candidate : qApp->screens()) {
+            if (candidate && candidate != screen) {
+                fallback = candidate;
+                break;
+            }
+        }
+    }
+
+    setDockScreen(fallback);
+    restoreWindowIfNeeded();
 }
 
 bool DockPanel::showInPrimary() const
@@ -573,10 +683,6 @@ void DockPanel::setShowInPrimary(bool newShowInPrimary)
     if (SETTINGS->showInPrimary() == newShowInPrimary)
         return;
     SETTINGS->setShowInPrimary(newShowInPrimary);
-    if (newShowInPrimary)
-        connect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::updateDockScreen, Qt::UniqueConnection);
-    else
-        disconnect(qApp, &QGuiApplication::primaryScreenChanged, this, &DockPanel::updateDockScreen);
 }
 
 bool DockPanel::locked() const
@@ -618,39 +724,14 @@ void DockPanel::setDockScreen(QScreen *screen)
 {
     if (m_dockScreen == screen)
         return;
+    if (m_dockScreen)
+        disconnect(m_dockScreen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
     m_dockScreen = screen;
-    window()->setScreen(m_dockScreen);
-    if (mirroredInstance()) {
-        QMetaObject::invokeMethod(this, [this, screen] {
-            if (!screen || !window() || m_dockScreen != screen || !qApp->screens().contains(screen))
-                return;
-
-            window()->setScreen(screen);
-            const auto screenGeometry = screen->geometry();
-            const auto windowWidth = window()->width();
-            const auto windowHeight = window()->height();
-            int x = screenGeometry.x() + (screenGeometry.width() - windowWidth) / 2;
-            int y = screenGeometry.y() + (screenGeometry.height() - windowHeight) / 2;
-
-            switch (position()) {
-            case Top:
-                y = screenGeometry.y();
-                break;
-            case Right:
-                x = screenGeometry.right() + 1 - windowWidth;
-                break;
-            case Bottom:
-                y = screenGeometry.bottom() + 1 - windowHeight;
-                break;
-            case Left:
-                x = screenGeometry.x();
-                break;
-            }
-
-            window()->setPosition(x, y);
-            onWindowGeometryChanged();
-        }, Qt::QueuedConnection);
-    }
+    if (screen)
+        connect(screen, &QScreen::geometryChanged, this, &DockPanel::onWindowGeometryChanged);
+    if (auto *win = window(); win && m_dockScreen && win->screen() != m_dockScreen)
+        win->setScreen(m_dockScreen);
+    QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged, Qt::QueuedConnection);
     Q_EMIT dockScreenChanged(m_dockScreen);
     Q_EMIT screenNameChanged();
 }
@@ -745,7 +826,6 @@ void DockPanel::setContextDragging(bool newContextDragging)
 bool DockPanel::isResizing() const
 {
     return m_isResizing;
-
 }
 
 void DockPanel::setIsResizing(bool resizing)
@@ -762,94 +842,6 @@ bool DockPanel::moveXEmbedWindow(uint32_t wid, double dx, double dy, QQuickWindo
         return m_helper->moveXEmbedWindow(wid, dx, dy, anchorWindow);
     }
     return false;
-}
-
-bool DockPanel::beginResize()
-{
-    uint edges = 0;
-    int minW = 0, maxW = 0, minH = 0, maxH = 0;
-    switch (position()) {
-    case Position::Left:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_right;
-        minW = MIN_DOCK_SIZE;
-        maxW = MAX_DOCK_SIZE;
-        break;
-    case Position::Right:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_left;
-        minW = MIN_DOCK_SIZE;
-        maxW = MAX_DOCK_SIZE;
-        break;
-    case Position::Top:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_bottom;
-        minH = MIN_DOCK_SIZE;
-        maxH = MAX_DOCK_SIZE;
-        break;
-    case Position::Bottom:
-        edges = TreeLandLayerShellExtensionObject::resize_edge_top;
-        minH = MIN_DOCK_SIZE;
-        maxH = MAX_DOCK_SIZE;
-        break;
-    default:
-        Q_UNREACHABLE();
-        break;
-    }
-
-    if (!m_dockShellExtensionManager) {
-        qCWarning(dockLog) << "beginResize: layer shell extension manager is null";
-        return false;
-    }
-
-    if (!m_dockShellExtensionManager->isActive()) {
-        qCWarning(dockLog) << "beginResize: layer shell extension manager inactive";
-        return false;
-    }
-
-    auto *w = window();
-    if (!w) {
-        qCWarning(dockLog) << "beginResize: window is null";
-        return false;
-    }
-
-    auto *waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow *>(w->handle());
-    if (!waylandWindow) {
-        qCWarning(dockLog) << "beginResize: failed to get QWaylandWindow";
-        return false;
-    }
-
-    auto *surface = waylandWindow->wlSurface();
-
-    if (!surface) {
-        qCWarning(dockLog) << "beginResize: wl_surface is null";
-        return false;
-    }
-
-    auto *inputDevice = waylandWindow->display()->lastInputDevice();
-
-    if (!inputDevice) {
-        qCWarning(dockLog) << "beginResize: no last input device";
-        return false;
-    }
-
-    auto *dockSurface = m_dockShellExtensionManager->getLayerShellExtensionObject(surface);
-
-    if (!dockSurface) {
-        qCWarning(dockLog) << "beginResize: failed to get layer shell extension object";
-        return false;
-    }
-    if (m_dockShellExtensionObject)
-        return false;
-    m_dockShellExtensionObject = new TreeLandLayerShellExtensionObject(dockSurface, surface);
-    m_dockShellExtensionObject->setParent(this);
-    connect(m_dockShellExtensionObject, &TreeLandLayerShellExtensionObject::resizingChanged, this, [this](bool resizing) {
-        setIsResizing(resizing);
-        if (!resizing) {
-            m_dockShellExtensionObject->deleteLater();
-        }
-    });
-
-    m_dockShellExtensionObject->beginResize(inputDevice->wl_seat(), inputDevice->serial(), edges, minW, minH, maxW, maxH);
-    inputDevice->handleEndDrag();
-    return true;
 }
 }
 

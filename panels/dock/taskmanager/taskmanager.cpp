@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "abstracttaskmanagerinterface.h"
+#include "../dockmirror.h"
 #include "appitem.h"
 
 #include "abstractwindow.h"
@@ -165,7 +166,7 @@ bool TaskManager::load()
 {
     auto platformName = QGuiApplication::platformName();
     if (QStringLiteral("wayland") == platformName) {
-        m_windowMonitor.reset(new TreeLandWindowMonitor());
+        m_windowMonitor.reset(new TreeLandWindowMonitor(parentApplet()));
     }
 
 #ifdef BUILD_WITH_X11
@@ -184,8 +185,10 @@ bool TaskManager::init()
 
     auto adaptor = new TaskManagerAdaptor(this);
     Q_UNUSED(adaptor)
-    QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock.TaskManager");
-    QDBusConnection::sessionBus().registerObject("/org/deepin/ds/Dock/TaskManager", "org.deepin.ds.Dock.TaskManager", this);
+    const auto suffix = parentApplet() ? dockPathSuffix(parentApplet()->appletData()) : QString();
+    if (suffix.isEmpty())
+        QDBusConnection::sessionBus().registerService("org.deepin.ds.Dock.TaskManager");
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/deepin/ds/Dock/TaskManager") + suffix, "org.deepin.ds.Dock.TaskManager", this);
 
     DApplet::init();
 
@@ -241,6 +244,7 @@ bool TaskManager::init()
     });
 
     connect(m_windowMonitor.data(), &AbstractWindowMonitor::previewShouldClear, this, [this]() {
+        m_previewIndex = QModelIndex();
         // 当预览窗口真正隐藏时，清空过滤条件
         if (m_hoverPreviewModel) {
             m_hoverPreviewModel->clearFilter();
@@ -320,6 +324,7 @@ void TaskManager::requestPreview(const QModelIndex &index, QObject *relativePosi
         return;
     }
 
+    m_previewIndex = index;
     m_windowMonitor->requestPreview(m_hoverPreviewModel, qobject_cast<QWindow *>(relativePositionItem), previewXoffset, previewYoffset, direction);
 }
 
@@ -391,9 +396,19 @@ void TaskManager::dropFilesOnItem(const QString& itemId, const QStringList& urls
     dataModel()->requestOpenUrls(indexes.first(), urlList);
 }
 
+bool TaskManager::keepItemPreview(const QModelIndex &index)
+{
+    return index.isValid() && m_previewIndex == index && m_windowMonitor->keepItemPreview();
+}
+
 void TaskManager::hideItemPreview()
 {
     m_windowMonitor->hideItemPreview();
+}
+
+void TaskManager::hideItemPreviewImmediately()
+{
+    m_windowMonitor->hideItemPreviewImmediately();
 }
 
 bool TaskManager::allowForceQuit()
@@ -406,30 +421,27 @@ bool TaskManager::showAttentionAnimation()
     return Settings->showAttentionAnimation();
 }
 
-QString TaskManager::desktopIdToAppId(const QString& desktopId)
-{
-    return Q_LIKELY(desktopId.endsWith(".desktop")) ? desktopId.chopped(8) : desktopId;
-}
-
 bool TaskManager::requestDockByDesktopId(const QString& desktopID)
 {
     if (!Settings->dockedApplicationsEnabled()) return false;
-    QString appId = desktopIdToAppId(desktopID);
-    // 检查应用是否已经在任务栏中，如果是则返回 false
-    if (IsDocked(appId))
+    if (IsDocked(desktopID))
         return false;
 
-    return RequestDock(appId);
+    return RequestDock(desktopID);
 }
 
 bool TaskManager::requestUndockByDesktopId(const QString& desktopID)
 {
-    return RequestUndock(desktopIdToAppId(desktopID));
+    return RequestUndock(desktopID);
 }
 
 bool TaskManager::RequestDock(QString appID)
 {
     if (!Settings->dockedApplicationsEnabled())
+        return false;
+
+    if ((appID.startsWith("folder/") || appID.startsWith("internal/folders/"))
+        && !Settings->dockedFoldersEnabled())
         return false;
 
     if (appID.startsWith("folder/")) {

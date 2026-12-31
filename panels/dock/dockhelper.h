@@ -22,6 +22,9 @@ public:
 
     void enterScreen(QScreen *screen);
     void leaveScreen();
+    void setPreviewShown(bool shown);
+
+    virtual QObject *dockPreviewContext(QWindow *anchor) { return nullptr; }
     
     // Move XEmbed window relative to anchor window's surface (no-op on X11)
     virtual bool moveXEmbedWindow(uint32_t wid, double dx, double dy, QQuickWindow *anchorWindow = nullptr) { return false; }
@@ -53,6 +56,7 @@ private:
 
 private:
     bool m_inMultitaskView = false;
+    bool m_previewShown = false;
     QHash<QScreen *, DockWakeUpArea *> m_areas;
     QHash<QWindow *, bool> m_enters;
     QHash<QWindow *, bool> m_transientChildShows;

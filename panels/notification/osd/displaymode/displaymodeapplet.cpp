@@ -4,11 +4,14 @@
 
 #include "displaymodeapplet.h"
 
+#include "displaymodecontroller.h"
+
 #include "pluginfactory.h"
 
 #include <QDBusConnection>
 #include <QDBusPendingCall>
 #include <QDBusReply>
+#include <QGuiApplication>
 #include <QLoggingCategory>
 
 #include <DConfig>
@@ -22,6 +25,8 @@ Q_DECLARE_LOGGING_CATEGORY(osdLog)
 
 static DDBusSender displayInter()
 {
+    // X11 only: Treeland serves display control over Wayland protocols and
+    // deliberately provides no D-Bus service for it.
     return DDBusSender().service("org.deepin.dde.Display1")
         .path("/org/deepin/dde/Display1")
         .interface("org.deepin.dde.Display1");
@@ -86,6 +91,16 @@ DisPlayModeApplet::DisPlayModeApplet(QObject *parent)
     });
     if (!m_osdConfig->isValid())
         qCWarning(osdDPLog) << "OSD configuration is unavailable; keeping all display modes";
+
+    if (QGuiApplication::platformName() == QLatin1String("wayland") && qgetenv("DDE_CURRENT_COMPOSITOR").compare("TreeLand", Qt::CaseInsensitive) == 0) {
+        m_displayModeController = new DisplayModeController(this);
+        connect(m_displayModeController, &DisplayModeController::outputsChanged, this, &DisPlayModeApplet::sync);
+        connect(m_displayModeController, &DisplayModeController::displayModeChanged, this, [this](uchar mode) {
+            Q_UNUSED(mode);
+            if (!m_actionTimer->isActive())
+                sync();
+        });
+    }
 }
 
 int DisPlayModeApplet::state() const
@@ -113,20 +128,25 @@ QQmlListProperty<DPItem> DisPlayModeApplet::planItems()
 
 void DisPlayModeApplet::sync()
 {
-    if (!m_actionTimer->isActive()) {
-        fetchPlanItems();
-        auto current = fetchCurrentPlanItem();
-        setCurrentPlanItem(current);
-        Q_EMIT planItemsChanged();
-    }
-    auto state = fetchState();
+    if (!m_actionTimer->isActive())
+        refreshDisplayState();
 
-    setState(state);
+    setState(fetchState());
+}
+
+void DisPlayModeApplet::refreshDisplayState()
+{
+    m_planItemsValid = fetchPlanItems();
+    setCurrentPlanItem(m_planItemsValid ? fetchCurrentPlanItem() : nullptr);
+    Q_EMIT planItemsChanged();
 }
 
 void DisPlayModeApplet::next()
 {
-    if (m_planItems.isEmpty())
+    if (!m_planItemsValid)
+        refreshDisplayState();
+
+    if (!m_planItemsValid || m_planItems.isEmpty())
         return;
 
     const auto nextIndex = (m_planItems.indexOf(m_currentPlanItem) + 1) % m_planItems.size();
@@ -144,6 +164,11 @@ void DisPlayModeApplet::doAction()
 
     qCInfo(osdDPLog) << "Switch the mode" << item->mode() << item->name();
 
+    if (m_displayModeController) {
+        m_displayModeController->switchMode(static_cast<uchar>(item->mode()), item->name());
+        return;
+    }
+
     QDBusReply<void> reply = displayInter().method("SwitchMode").arg(static_cast<uchar>(item->mode())).arg(item->name()).call();
     if (!reply.isValid()) {
         qCWarning(osdDPLog) << "Failed to call SwitchMode" << reply.error();
@@ -159,18 +184,23 @@ void DisPlayModeApplet::setCurrentPlanItem(DPItem *newCurrentPlanItem)
     emit currentPlanItemChanged();
 }
 
-void DisPlayModeApplet::fetchPlanItems()
+bool DisPlayModeApplet::fetchPlanItems()
 {
     setCurrentPlanItem(nullptr);
     qDeleteAll(m_planItems);
     m_planItems.clear();
 
-    QDBusReply<QStringList> listOutputNames = displayInter().method("ListOutputNames").call();
-    if (!listOutputNames.isValid()) {
-        qCWarning(osdDPLog) << "Failed to fetch ListOutputNames" << listOutputNames.error();
-        return;
+    QStringList outputNames;
+    if (m_displayModeController) {
+        outputNames = m_displayModeController->outputNames();
+    } else {
+        QDBusReply<QStringList> listOutputNames = displayInter().method("ListOutputNames").call();
+        if (!listOutputNames.isValid()) {
+            qCWarning(osdDPLog) << "Failed to fetch ListOutputNames" << listOutputNames.error();
+            return false;
+        }
+        outputNames = listOutputNames.value();
     }
-    auto outputNames = listOutputNames.value();
 
     if (!m_osdConfig->value(QStringLiteral("hideDuplicateMode"), false).toBool())
         m_planItems << new DPItem(tr("Duplicate"), "osd_multi_screen_copy", DPItem::Merge, this);
@@ -184,6 +214,7 @@ void DisPlayModeApplet::fetchPlanItems()
             m_planItems << new DPItem(tr("Only on %1").arg(item), item, iconName, DPItem::Single, this);
         }
     }
+    return true;
 }
 
 DPItem *DisPlayModeApplet::fetchCurrentPlanItem() const
@@ -191,20 +222,27 @@ DPItem *DisPlayModeApplet::fetchCurrentPlanItem() const
     if (m_planItems.isEmpty())
         return nullptr;
 
-    auto inter = displayInter();
-    QDBusReply<QVariant> displayMode = inter.property("DisplayMode").get();
-    if (!displayMode.isValid()) {
-        qCWarning(osdDPLog) << "Failed to fetch DisplayMode" << displayMode.error();
-        return nullptr;
-    }
-    auto mode = qdbus_cast<uchar>(displayMode);
+    uchar mode;
+    QString screen;
+    if (m_displayModeController) {
+        mode = m_displayModeController->displayMode();
+        screen = m_displayModeController->primary();
+    } else {
+        auto inter = displayInter();
+        QDBusReply<QVariant> displayMode = inter.property("DisplayMode").get();
+        if (!displayMode.isValid()) {
+            qCWarning(osdDPLog) << "Failed to fetch DisplayMode" << displayMode.error();
+            return nullptr;
+        }
+        mode = qdbus_cast<uchar>(displayMode);
 
-    QDBusReply<QVariant> primaryScreen = inter.property("Primary").get();
-    if (!primaryScreen.isValid()) {
-        qCWarning(osdDPLog) << "Failed to fetch Primary" << primaryScreen.error();
-        return nullptr;
+        QDBusReply<QVariant> primaryScreen = inter.property("Primary").get();
+        if (!primaryScreen.isValid()) {
+            qCWarning(osdDPLog) << "Failed to fetch Primary" << primaryScreen.error();
+            return nullptr;
+        }
+        screen = qdbus_cast<QString>(primaryScreen);
     }
-    auto screen = qdbus_cast<QString>(primaryScreen);
 
     auto it = std::find_if(m_planItems.begin(), m_planItems.end(), [this, mode, screen](const DPItem *item) {
         return (mode != DPItem::Single && mode == item->mode())

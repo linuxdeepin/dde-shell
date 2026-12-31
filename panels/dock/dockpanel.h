@@ -14,13 +14,12 @@
 
 namespace dock {
 class DockHelper;
-class TreeLandLayerShellExtensionManager;
-class TreeLandLayerShellExtensionObject;
 
 class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
 {
     Q_OBJECT
     Q_PROPERTY(QRect geometry READ geometry FINAL)
+    Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
     Q_PROPERTY(QRect frontendWindowRect READ frontendWindowRect NOTIFY frontendWindowRectChanged FINAL)
     Q_PROPERTY(bool compositorReady READ compositorReady WRITE setCompositorReady NOTIFY compositorReadyChanged FINAL)
@@ -62,6 +61,8 @@ public:
     void callShow();
 
     QRect geometry();
+    QRect contentRectInWindow();
+    QRect contentRectOnScreen();
     QRect frontendWindowRect();
     void setFrontendWindowRect(int transformOffsetX, int transformOffsetY);
 
@@ -100,13 +101,14 @@ public:
 
     Q_INVOKABLE void openDockSettings();
 
+    // All dock applets share the panel's Wayland tooltip/preview context.
+    Q_INVOKABLE QObject *dockPreviewContext(QObject *anchor);
+
     Q_INVOKABLE void notifyDockPositionChanged(int offsetX, int offsetY);
     
     // Move XEmbed window relative to anchor window's surface (Wayland only)
     // anchorWindow: the window containing the plugin item (dock panel or popup window)
     Q_INVOKABLE bool moveXEmbedWindow(uint32_t wid, double dx, double dy, QQuickWindow *anchorWindow = nullptr);
-
-    Q_INVOKABLE bool beginResize();
 
     bool showInPrimary() const;
     void setShowInPrimary(bool newShowInPrimary);
@@ -117,13 +119,14 @@ public:
     bool locked() const;
     void setLocked(bool newLocked);
     bool contextMenuEnabled() const;
-    // 时尚模式是否允许开启，对应 DConfig 的 enableFashionMode，默认关闭。
+    // 时尚模式是否允许开启，对应 DConfig 的 enableFashionMode，默认开启。
     // 关闭时右键菜单不显示时尚模式入口，已保存的时尚模式也会回退成居中模式。
     bool fashionModeEnabled() const;
 
     void setHideState(HideState newHideState);
     QScreen* dockScreen();
     void setDockScreen(QScreen *screen);
+    void restoreWindowIfNeeded();
     QString screenName() const;
 
     qreal devicePixelRatio() const;
@@ -144,6 +147,8 @@ private Q_SLOTS:
     void onWindowGeometryChanged();
     void launcherVisibleChanged(bool visible);
     void updateDockScreen();
+    void onPrimaryScreenChanged();
+    void onScreenRemoved(QScreen *screen);
     void syncSpotlightTracking();
 
 Q_SIGNALS:
@@ -189,15 +194,13 @@ private:
     QPointF m_cursorPosition;
     ColorTheme m_theme;
     HideState m_hideState;
-    DockHelper* m_helper;
+    DockHelper* m_helper = nullptr;
     QPointer<QScreen> m_dockScreen;
     bool m_compositorReady;
     bool m_launcherShown;
     bool m_contextDragging;
     bool m_isResizing;
     QRect m_frontendWindowRect;
-    QScopedPointer<TreeLandLayerShellExtensionManager> m_dockShellExtensionManager;
-    QPointer<TreeLandLayerShellExtensionObject> m_dockShellExtensionObject;
 };
 
 }

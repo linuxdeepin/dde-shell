@@ -10,11 +10,4 @@
         <translation>1 mesazh i ri</translation>
     </message>
 </context>
-<context>
-    <name>notification::BubbleModel</name>
-    <message>
-        <source>%1 minutes ago</source>
-        <translation>%1 minuta më parë</translation>
-    </message>
-</context>
 </TS>
