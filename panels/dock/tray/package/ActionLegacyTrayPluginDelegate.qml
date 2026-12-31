@@ -206,6 +206,7 @@ AppletItemButton {
 
     DragHandler {
         id: dragHandler
+        target: null
         enabled: dragable
         // To avoid being continuously active in a short period of time
         onActiveChanged: {
