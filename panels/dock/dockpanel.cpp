@@ -6,6 +6,7 @@
 #include "constants.h"
 #include "dockadaptor.h"
 #include "docksettings.h"
+#include "layershell/dlayershellwindow.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
@@ -221,9 +222,11 @@ bool DockPanel::init()
     QObject::connect(this, &DApplet::rootObjectChanged, this, [this]() {
         if (rootObject()) {
             // those connections need connect after DPanel::init() which create QQuickWindow
-            // xChanged yChanged not worked on wayland, so use above positionChanged instead
-            // connect(window(), &QQuickWindow::xChanged, this, &DockPanel::onWindowGeometryChanged);
-            // connect(window(), &QQuickWindow::yChanged, this, &DockPanel::onWindowGeometryChanged);
+            auto *layer = ds::DLayerShellWindow::get(window());
+            connect(layer, &ds::DLayerShellWindow::marginsChanged, this, &DockPanel::onWindowGeometryChanged);
+            connect(window(), &QQuickWindow::visibleChanged, this, &DockPanel::onWindowGeometryChanged);
+            connect(rootObject(), SIGNAL(positionForAnimationChanged()), this, SLOT(onWindowGeometryChanged()));
+            connect(rootObject(), SIGNAL(dockTranslationChanged()), this, SLOT(onWindowGeometryChanged()));
             connect(window(), &QQuickWindow::widthChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
@@ -301,40 +304,49 @@ void DockPanel::setFrontendWindowRect(int transformOffsetX, int transformOffsetY
     if (!window() || !window()->screen())
         return;
 
-    auto ratio = window()->devicePixelRatio();
-    auto screenGeometry = window()->screen()->geometry();
-    auto geometry = window()->geometry();
-    auto xOffset = 0, yOffset = 0;
+    const auto ratio = window()->devicePixelRatio();
+    const auto screen = window()->screen()->geometry();
+    const auto size = window()->size();
+    const bool visible = window()->isVisible();
+    const auto *layer = ds::DLayerShellWindow::get(window());
+    const int x = (screen.width() - size.width()) / 2;
+    const int y = (screen.height() - size.height()) / 2;
 
-    const auto dockContentRect = window()->property("dockContentRect").toRect();
-    if (!dockContentRect.isEmpty()) {
-        const auto translatedContentRect = contentRectOnScreen().translated(transformOffsetX, transformOffsetY);
-        m_frontendWindowRect = QRect(screenGeometry.topLeft()
-            + (translatedContentRect.topLeft() - screenGeometry.topLeft()) * ratio,
-            translatedContentRect.size() * ratio);
-        return;
+    // Use the animated edge until the dock has finished leaving its previous edge.
+    QPoint offset;
+    QMargins margins;
+    switch (window()->property("positionForAnimation").toInt()) {
+    case Top:
+        margins.setTop(visible ? qMax(0, size.height() + layer->topMargin() + transformOffsetY) : 0);
+        offset = QPoint(x, margins.top() - size.height());
+        break;
+    case Bottom:
+        margins.setBottom(visible ? qMax(0, size.height() + layer->bottomMargin() - transformOffsetY) : 0);
+        offset = QPoint(x, screen.height() - margins.bottom());
+        break;
+    case Right:
+        margins.setRight(visible ? qMax(0, size.width() + layer->rightMargin() - transformOffsetX) : 0);
+        offset = QPoint(screen.width() - margins.right(), y);
+        break;
+    case Left:
+        margins.setLeft(visible ? qMax(0, size.width() + layer->leftMargin() + transformOffsetX) : 0);
+        offset = QPoint(margins.left() - size.width(), y);
+        break;
     }
 
-    switch (position()) {
-        case Top:
-            xOffset = (screenGeometry.width() - geometry.width()) / 2;
-            yOffset = transformOffsetY;
-            break;
-        case Bottom:
-            xOffset = (screenGeometry.width() - geometry.width()) / 2;
-            yOffset = screenGeometry.height() - geometry.height() + transformOffsetY;
-            break;
-        case Right:
-            xOffset = screenGeometry.width() - geometry.width() + transformOffsetX;
-            yOffset = (screenGeometry.height() - geometry.height()) / 2;
-            break;
-        case Left:
-            xOffset = transformOffsetX;
-            yOffset = (screenGeometry.height() - geometry.height()) / 2;
-            break;
+    m_frontendWindowRect = QRect(screen.topLeft() + offset * ratio, size * ratio);
+    if (m_visibleDockMargins != margins) {
+        m_visibleDockMargins = margins;
+        Q_EMIT visibleDockMarginsChanged();
     }
+}
 
-    m_frontendWindowRect = QRect(screenGeometry.x() + xOffset * ratio, screenGeometry.y() + yOffset * ratio, geometry.width() * ratio, geometry.height() * ratio);
+QVariantMap DockPanel::visibleDockMargins() const
+{
+    return {{QStringLiteral("top"), m_visibleDockMargins.top()},
+            {QStringLiteral("bottom"), m_visibleDockMargins.bottom()},
+            {QStringLiteral("left"), m_visibleDockMargins.left()},
+            {QStringLiteral("right"), m_visibleDockMargins.right()}};
 }
 
 ColorTheme DockPanel::colorTheme()
@@ -430,8 +442,8 @@ void DockPanel::setIndicatorStyle(const IndicatorStyle& style)
 
 void DockPanel::onWindowGeometryChanged()
 {
-    setFrontendWindowRect(0, 0);
-    Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
+    const auto translation = window()->property("dockTranslation").toPoint();
+    notifyDockPositionChanged(translation.x(), translation.y());
     Q_EMIT geometryChanged(geometry());
 }
 

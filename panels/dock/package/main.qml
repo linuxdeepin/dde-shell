@@ -24,6 +24,7 @@ Window {
     readonly property bool usePreferredWidth: !compositorDrivenResize && !useColumnLayout
     readonly property bool animateX11Window: usePreferredWidth && modeTransition.transitionActive
     readonly property bool sliding: hideShowAnimation.running || dockAnimation.running
+    readonly property point dockTranslation: Qt.point(dockTransform.x, dockTransform.y)
     readonly property rect dockContentRect: animateX11Window
         ? Qt.rect(dockContainer.x, dockContainer.y, dockContainer.width, dockContainer.height)
         : Qt.rect(0, 0, 0, 0)
@@ -73,7 +74,7 @@ Window {
 
         readonly property bool enabled: !dock.useColumnLayout
             && modeTransition.effectiveAlignment === Dock.FashionAlignment
-        readonly property int floatingMargin: 8
+        readonly property int floatingMargin: 6
         readonly property real animatedFloatingMargin: modeTransition.transitionActive
             ? floatingMargin * (1 - modeTransition.widthExpansionProgress) : (enabled ? floatingMargin : 0)
         readonly property real animatedBackgroundRadius: backgroundRadius
@@ -337,40 +338,6 @@ Window {
             // A late Wayland configure may still report the hidden size.
             if (dock.compositorDrivenResize)
                 dock.visible = !targetIsHidden
-        }
-    }
-
-    Connections {
-        target: dockTransform
-        enabled: !dock.compositorDrivenResize && hideShowAnimation.running
-        
-        function onXChanged() {
-            if (dock.useColumnLayout) {
-                Panel.notifyDockPositionChanged(dockTransform.x, 0)
-            }
-        }
-        
-        function onYChanged() {
-            if (!dock.useColumnLayout) {
-                Panel.notifyDockPositionChanged(0, dockTransform.y)
-            }
-        }
-    }
-
-    Connections {
-        target: dock
-        enabled: dock.compositorDrivenResize && hideShowAnimation.running
-        
-        function onWidthChanged() {
-            if (dock.useColumnLayout) {
-                Panel.notifyDockPositionChanged(dock.width, 0)
-            }
-        }
-        
-        function onHeightChanged() {
-            if (!dock.useColumnLayout) {
-                Panel.notifyDockPositionChanged(0, dock.height)
-            }
         }
     }
 

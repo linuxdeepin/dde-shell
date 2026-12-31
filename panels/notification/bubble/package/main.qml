@@ -8,63 +8,23 @@ import QtQuick.Window
 import QtQuick.Layouts
 
 import org.deepin.ds 1.0
+import org.deepin.ds.dock 1.0
 import org.deepin.dtk 1.0
 
 Window {
     id: root
 
-    function windowMargin(position) {
-        let dockApplet = DS.applet("org.deepin.ds.dock")
-        if (!dockApplet)
-            return 0
+    readonly property bool isWayland: Qt.platform.pluginName === "wayland"
+    readonly property var dockMargins: {
+        const dockApplet = DS.applet("org.deepin.ds.dock")
+        if (!dockApplet || !root.screen || dockApplet.screenName !== root.screen.name)
+            return null
 
-        let dockScreen = dockApplet.screenName
-        let screen = root.screen.name
-        if (dockScreen !== screen)
-            return 0
+        // The Wayland compositor already reserves space for an always-visible dock.
+        if (root.isWayland && dockApplet.hideMode === Dock.KeepShowing)
+            return null
 
-        let dockPosition = dockApplet.position
-        if (dockPosition !== position)
-            return 0
-
-        // Use frontendWindowRect to calculate the actual visible dock area,
-        // so the margin accurately tracks dock position during hide/show animations
-        let frontendRect = dockApplet.frontendWindowRect
-        let dpr = root.screen.devicePixelRatio
-        let dockGeometry = Qt.rect(
-            frontendRect.x / dpr,
-            frontendRect.y / dpr,
-            frontendRect.width / dpr,
-            frontendRect.height / dpr
-        )
-
-        let screenGeometry = Qt.rect(
-            root.screen.virtualX,
-            root.screen.virtualY,
-            root.screen.width,
-            root.screen.height
-        )
-
-        // Cap margin at dockSize to prevent incorrect values during position transitions
-        // (when frontendWindowRect may temporarily have wrong dimensions because
-        // position() changes immediately but window geometry hasn't updated yet)
-        let dockSize = dockApplet.dockSize
-
-        switch (position) {
-            case 0: { // DOCK_TOP
-                let visibleHeight = Math.max(0, dockGeometry.y + dockGeometry.height - screenGeometry.y)
-                return Math.min(visibleHeight, dockSize)
-            }
-            case 1: { // DOCK_RIGHT
-                let visibleWidth = Math.max(0, screenGeometry.x + screenGeometry.width - dockGeometry.x)
-                return Math.min(visibleWidth, dockSize)
-            }
-            case 2: { // DOCK_BOTTOM
-                let visibleHeight = Math.max(0, screenGeometry.y + screenGeometry.height - dockGeometry.y)
-                return Math.min(visibleHeight, dockSize)
-            }
-            return 0
-        }
+        return dockApplet.visibleDockMargins
     }
 
     visible: Applet.visible
@@ -72,10 +32,9 @@ Window {
     height: root.screen.height
     DLayerShellWindow.layer: DLayerShellWindow.LayerOverlay
     DLayerShellWindow.anchors: DLayerShellWindow.AnchorBottom | DLayerShellWindow.AnchorRight
-    DLayerShellWindow.topMargin: windowMargin(0)
-    DLayerShellWindow.rightMargin: windowMargin(1)
-    DLayerShellWindow.bottomMargin: windowMargin(2)
-    DLayerShellWindow.exclusionZone: -1
+    DLayerShellWindow.rightMargin: root.dockMargins?.right ?? 0
+    DLayerShellWindow.bottomMargin: root.dockMargins?.bottom ?? 0
+    DLayerShellWindow.exclusionZone: root.isWayland ? 0 : -1
     flags: Qt.WindowDoesNotAcceptFocus
     palette: DTK.palette
     ColorSelector.family: Palette.CrystalColor
