@@ -8,11 +8,17 @@
 #include <QtWaylandCompositor/QWaylandCompositor>
 #include <QtWaylandCompositor/QWaylandQuickShellSurfaceItem>
 
+Q_LOGGING_CATEGORY(pluginManagerLog, "org.deepin.dde.shell.dock.pluginManager")
+
 PluginManagerIntegration::PluginManagerIntegration(QWaylandQuickShellSurfaceItem *item)
     : QWaylandQuickShellIntegration(item)
     , m_item(item)
     , m_pluginSurface(qobject_cast<PluginSurface *>(item->shellSurface()))
 {
+    if (!m_pluginSurface) {
+        qCWarning(pluginManagerLog) << "PluginSurface is null, skip integration";
+        return;
+    }
     m_item->setSurface(m_pluginSurface->surface());
     connect(m_pluginSurface, &QWaylandShellSurface::destroyed,
             this, &PluginManagerIntegration::handleDockPluginSurfaceDestroyed);
@@ -34,6 +40,10 @@ PluginPopupIntegration::PluginPopupIntegration(QWaylandQuickShellSurfaceItem *it
     , m_item(item)
     , m_pluginSurface(qobject_cast<PluginPopup *>(item->shellSurface()))
 {
+    if (!m_pluginSurface) {
+        qCWarning(pluginManagerLog) << "PluginPopup is null, skip integration";
+        return;
+    }
     m_item->setSurface(m_pluginSurface->surface());
     connect(m_pluginSurface, &QWaylandShellSurface::destroyed,
             this, &PluginPopupIntegration::handleDockPluginSurfaceDestroyed);
