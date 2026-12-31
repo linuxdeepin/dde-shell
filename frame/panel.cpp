@@ -5,6 +5,7 @@
 #include "panel.h"
 #include "private/panel_p.h"
 #include "containmentitem.h"
+#include "popupwindow.h"
 
 #include <DIconTheme>
 #include <QDir>
@@ -25,8 +26,11 @@ DPanel::DPanel(QObject *parent)
         }
         // Bindings evaluated before the root window was available must read again.
         for (auto *child : {d->m_popupWindow.data(), d->m_toolTipWindow.data(), d->m_menuWindow.data()}) {
-            if (child)
-                child->setTransientParent(window());
+            if (!child)
+                continue;
+            child->setTransientParent(window());
+            if (auto *popup = qobject_cast<PopupWindow *>(child))
+                popup->setAnchorWindow(window());
         }
         Q_EMIT popupWindowChanged();
         Q_EMIT toolTipWindowChanged();
@@ -132,6 +136,8 @@ QQuickWindow *DPanelPrivate::createWindow(const QUrl &url, const QString &name) 
 
     window->setObjectName(name);
     window->setTransientParent(q->window());
+    if (auto *popup = qobject_cast<PopupWindow *>(window))
+        popup->setAnchorWindow(q->window());
     QObject::connect(q, &QObject::destroyed, window, &QObject::deleteLater);
     return window;
 }

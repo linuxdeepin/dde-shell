@@ -34,6 +34,14 @@ PopupWindow::PopupWindow(QWindow *parent)
     });
 }
 
+void PopupWindow::setAnchorWindow(QWindow *anchor)
+{
+    if (m_anchorWindow == anchor)
+        return;
+    m_anchorWindow = anchor;
+    Q_EMIT anchorWindowChanged();
+}
+
 void PopupWindow::setWindowGeometry(int px, int py, int pw, int ph)
 {
     this->setGeometry(px, py, pw, ph);
