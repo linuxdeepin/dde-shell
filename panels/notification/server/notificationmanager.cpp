@@ -233,8 +233,9 @@ uint NotificationManager::Notify(const QString &appName, uint replacesId, const 
                                  int expireTimeout)
 {
     qInfo(notifyLog) << "Notify"
-                     << ", appName:" << appName << ", summary:" << summary << ", appIcon:" << appIcon << ", body size:" << body.size()
-                     << ", actions:" << actions << ", hint: " << hints << ", replaceId:" << replacesId << ", expireTimeout:" << expireTimeout;
+                     << ", appName:" << appName << ", summary:" << QStringView(summary).left(64) << ", appIcon:" << QStringView(appIcon).left(64)
+                     << ", body size:" << body.size() << ", actions:" << actions << ", hint keys:" << hints.keys() << ", replaceId:" << replacesId
+                     << ", expireTimeout:" << expireTimeout;
 
     if (calledFromDBus() && m_setting->systemValue(NotificationSetting::CloseNotification).toBool()) {
         qDebug(notifyLog) << "Notify has been disabled by CloseNotification setting.";
