@@ -26,12 +26,30 @@ const static QString keyItemAlignment           = "Item_Alignment";
 const static QString keyIndicatorStyle          = "Indicator_Style";
 const static QString keyPluginsVisible           = "Plugins_Visible";
 const static QString keyCardCurrent              = "cardCurrent";
+const static QString keyCardAreaVisible          = "cardAreaVisible";
+const static QString keyHiddenCardIds            = "hiddenCardIds";
 const static QString keyShowInPrimary           = "Show_In_Primary";
 const static QString keyLocked                  = "Locked";
 const static QString keyEnableContextMenu       = "enableContextMenu";
 const static QString keyEnableFashionMode       = "enableFashionMode";
 
 namespace dock {
+
+// Visibility is a plugin preference. Older settings used pluginId::itemKey.
+static QString cardPluginId(const QString &id)
+{
+    const auto pluginId = id.section(QStringLiteral("::"), 0, 0);
+    return pluginId == QLatin1String("AiAssistant") ? QStringLiteral("uos-ai") : pluginId;
+}
+
+static QStringList hiddenCardPlugins(QStringList ids)
+{
+    for (auto &id : ids)
+        id = cardPluginId(id);
+    ids.removeAll(QString());
+    ids.removeDuplicates();
+    return ids;
+}
 
 static QString hideMode2String(HideMode mode)
 {
@@ -189,6 +207,12 @@ void DockSettings::init()
         m_style = string2IndicatorStyle(m_dockConfig->value(keyIndicatorStyle).toString());
         m_pluginsVisible = m_dockConfig->value(keyPluginsVisible).toMap();
         m_cardCurrent = m_dockConfig->value(keyCardCurrent).toString();
+        // Older FileBackend versions cannot read keys missing from the installed metadata.
+        const auto keys = m_dockConfig->keyList();
+        if (keys.contains(keyCardAreaVisible))
+            m_cardAreaVisible = m_dockConfig->value(keyCardAreaVisible, true).toBool();
+        if (keys.contains(keyHiddenCardIds))
+            m_hiddenCardIds = hiddenCardPlugins(m_dockConfig->value(keyHiddenCardIds).toStringList());
         m_showInPrimary = m_dockConfig->value(keyShowInPrimary).toBool();
         m_locked = m_dockConfig->value(keyLocked).toBool();
         m_contextMenuEnabled = m_dockConfig->value(keyEnableContextMenu, true).toBool();
@@ -226,6 +250,16 @@ void DockSettings::init()
             } else if (keyPluginsVisible == key) {
                 auto pluginsVisible = m_dockConfig->value(keyPluginsVisible).toMap();
                 setPluginsVisible(pluginsVisible);
+            } else if (keyCardAreaVisible == key) {
+                const bool visible = m_dockConfig->value(keyCardAreaVisible, true).toBool();
+                if (visible == m_cardAreaVisible) return;
+                m_cardAreaVisible = visible;
+                Q_EMIT cardAreaVisibleChanged(visible);
+            } else if (keyHiddenCardIds == key) {
+                const auto ids = hiddenCardPlugins(m_dockConfig->value(keyHiddenCardIds).toStringList());
+                if (ids == m_hiddenCardIds) return;
+                m_hiddenCardIds = ids;
+                Q_EMIT hiddenCardIdsChanged(ids);
             } else if (keyCardCurrent == key) {
                 auto cardCurrent = m_dockConfig->value(keyCardCurrent).toString();
                 if (cardCurrent == m_cardCurrent) return;
@@ -345,6 +379,43 @@ void DockSettings::setPluginsVisible(const QVariantMap & pluginsVisible)
     m_pluginsVisible = pluginsVisible;
     m_dockConfig->setValue(keyPluginsVisible, QVariant::fromValue(m_pluginsVisible));
     Q_EMIT pluginsVisibleChanged(m_pluginsVisible);
+}
+
+bool DockSettings::cardAreaVisible() const
+{
+    return m_cardAreaVisible;
+}
+
+void DockSettings::setCardAreaVisible(bool visible)
+{
+    if (visible == m_cardAreaVisible)
+        return;
+
+    m_cardAreaVisible = visible;
+    if (m_dockConfig && m_dockConfig->isValid())
+        m_dockConfig->setValue(keyCardAreaVisible, visible);
+    Q_EMIT cardAreaVisibleChanged(visible);
+}
+
+QStringList DockSettings::hiddenCardIds() const
+{
+    return m_hiddenCardIds;
+}
+
+void DockSettings::setCardVisible(const QString &pluginId, bool visible)
+{
+    const auto id = cardPluginId(pluginId);
+    const bool wasVisible = !m_hiddenCardIds.contains(id);
+    if (id.isEmpty() || wasVisible == visible)
+        return;
+
+    if (visible)
+        m_hiddenCardIds.removeAll(id);
+    else
+        m_hiddenCardIds.append(id);
+    if (m_dockConfig && m_dockConfig->isValid())
+        m_dockConfig->setValue(keyHiddenCardIds, m_hiddenCardIds);
+    Q_EMIT hiddenCardIdsChanged(m_hiddenCardIds);
 }
 
 QString DockSettings::cardCurrent() const

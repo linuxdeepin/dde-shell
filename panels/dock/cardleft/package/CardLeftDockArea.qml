@@ -23,7 +23,7 @@ AppletDockItem {
     readonly property int adaptiveCardLeftWidth: 150 + Math.max(0, dockSize / 4)
 
     dockOrder: 5
-    shouldVisible: fashionMode && pageCount > 0
+    shouldVisible: fashionMode && Panel.cardAreaVisible && pageCount > 0
     readonly property int pageCount: sortedCards.count
     property bool contentHovered: false
     readonly property bool effectiveHovered: rootHoverHandler.hovered || contentHovered
@@ -41,7 +41,9 @@ AppletDockItem {
     // Card surfaces show up in whatever order their plugin processes manage to
     // connect to the compositor, so they are sorted by the order each plugin
     // reports before being displayed.
-    readonly property int sourceCount: DockCompositor.cardPluginSurfaces.count
+    // Track order changes even for hidden cards, which have no SwipeView delegate.
+    readonly property var orderedSurfaces: sortedSurfaces()
+    readonly property var hiddenCardIds: Panel.hiddenCardIds
 
     visible: shouldVisible
     implicitWidth: adaptiveCardLeftWidth
@@ -55,6 +57,10 @@ AppletDockItem {
 
     function surfaceIdOf(surface) {
         return surface ? `${surface.pluginId}::${surface.itemKey}` : ""
+    }
+
+    function isCardHidden(pluginId) {
+        return hiddenCardIds.includes(pluginId === "AiAssistant" ? "uos-ai" : pluginId)
     }
 
     function cardSurfaceId(index) {
@@ -83,7 +89,7 @@ AppletDockItem {
     // large value and lands at the back, and so does a card whose order has not
     // arrived yet, since it is reported right after the surface is created.
     // The sort is stable, cards sharing an order stay in creation order.
-    function desiredSurfaces() {
+    function sortedSurfaces() {
         const source = DockCompositor.cardPluginSurfaces
         const cards = []
 
@@ -105,7 +111,7 @@ AppletDockItem {
     // delegates - and with them the wayland surface items - are kept alive.
     function syncSortedCards() {
         modelChanging = true
-        const desired = desiredSurfaces()
+        const desired = orderedSurfaces.filter(surface => !isCardHidden(surface.pluginId))
 
         for (let i = sortedCards.count - 1; i >= 0; --i) {
             if (desired.indexOf(sortedCards.get(i).shellSurface) < 0) {
@@ -144,7 +150,7 @@ AppletDockItem {
         }
         modelChanging = false
 
-        if (savedIndex < 0 && (!Panel.cardCurrent || currentRestored)) {
+        if (savedIndex < 0 && (!Panel.cardCurrent || currentRestored || isCardHidden(Panel.cardCurrent.split("::")[0]))) {
             currentRestored = true
             saveCurrentCard()
         }
@@ -163,8 +169,8 @@ AppletDockItem {
         }
     }
 
-    onSourceCountChanged: {
-        if (sourceCount === 0) {
+    onOrderedSurfacesChanged: {
+        if (orderedSurfaces.length === 0) {
             // All card plugins are gone (e.g. their processes were restarted),
             // restore again instead of persisting the first card that returns.
             currentRestored = false
@@ -172,6 +178,10 @@ AppletDockItem {
 
         modelChanging = true
         syncTimer.restart()
+    }
+    onHiddenCardIdsChanged: {
+        if (!syncTimer.running)
+            syncSortedCards()
     }
     Component.onCompleted: syncTimer.restart()
 
@@ -277,17 +287,14 @@ AppletDockItem {
         clip: true
 
         onCurrentItemChanged: {
+            // Removing the active card can replace it at the same index.
+            cardToolTip.close()
+            cardMenu.close()
             root.updateContentHovered()
             surfaceGeometryUpdateTimer.restart()
         }
 
-        onCurrentIndexChanged: {
-            // The popups belong to the card that was on screen, drop them when
-            // the user swipes to another one.
-            cardToolTip.close()
-            cardMenu.close()
-            root.saveCurrentCard()
-        }
+        onCurrentIndexChanged: root.saveCurrentCard()
 
         Repeater {
             model: sortedCards
@@ -355,18 +362,6 @@ AppletDockItem {
                         updateSurfaceGeometry()
                     }
                     root.updateContentHovered()
-                }
-                // A plugin reports its order right after its card surface is
-                // created, so the card starts out unordered and has to be
-                // sorted into place once the value arrives.
-                Connections {
-                    target: surfaceHost.plugin
-                    ignoreUnknownSignals: true
-
-                    function onCardOrderChanged() {
-                        root.modelChanging = true
-                        syncTimer.restart()
-                    }
                 }
             }
         }
@@ -497,6 +492,11 @@ AppletDockItem {
 
             const surfaceId = `${popupSurface.pluginId}::${popupSurface.itemKey}`
             if (!DockCompositor.findSurfaceFromModel(DockCompositor.cardPluginSurfaces, surfaceId)) {
+                return
+            }
+            if (!root.shouldVisible || root.isCardHidden(popupSurface.pluginId)
+                    || surfaceId !== root.cardSurfaceId(swipeView.currentIndex)) {
+                DockCompositor.closeShellSurface(popupSurface)
                 return
             }
 

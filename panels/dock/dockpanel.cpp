@@ -200,6 +200,8 @@ bool DockPanel::init()
             Q_EMIT requestClosePopup();
     });
     connect(SETTINGS, &DockSettings::cardCurrentChanged, this, &DockPanel::cardCurrentChanged);
+    connect(SETTINGS, &DockSettings::cardAreaVisibleChanged, this, &DockPanel::cardAreaVisibleChanged);
+    connect(SETTINGS, &DockSettings::hiddenCardIdsChanged, this, &DockPanel::hiddenCardIdsChanged);
 
     connect(SETTINGS, &DockSettings::dockSizeChanged, this, [this, dockDaemonAdaptor](){
         Q_EMIT dockDaemonAdaptor->WindowSizeEfficientChanged(dockSize());
@@ -406,6 +408,16 @@ bool DockPanel::fashionMode()
     const auto dockPosition = position();
     return itemAlignment() == FashionAlignment
         && (dockPosition == Top || dockPosition == Bottom);
+}
+
+bool DockPanel::cardAreaVisible() const
+{
+    return SETTINGS->cardAreaVisible();
+}
+
+QStringList DockPanel::hiddenCardIds() const
+{
+    return SETTINGS->hiddenCardIds();
 }
 
 QString DockPanel::cardCurrent() const

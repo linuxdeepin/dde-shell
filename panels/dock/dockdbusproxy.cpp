@@ -47,6 +47,9 @@ DockDBusProxy::DockDBusProxy(DockPanel* parent)
 {
     registerPluginInfoMetaType();
 
+    connect(DockSettings::instance(), &DockSettings::cardAreaVisibleChanged, this, &DockDBusProxy::cardAreaVisibleChanged);
+    connect(DockSettings::instance(), &DockSettings::hiddenCardIdsChanged, this, &DockDBusProxy::hiddenCardIdsChanged);
+
     connect(DockSettings::instance(), &DockSettings::pluginsVisibleChanged, this, [this] (const QVariantMap &pluginsVisible) {
         updateDockPluginsVisible(pluginsVisible);
     });
@@ -272,6 +275,26 @@ DockItemInfos DockDBusProxy::plugins()
     }
 
     return iteminfos;
+}
+
+bool DockDBusProxy::cardAreaVisible() const
+{
+    return DockSettings::instance()->cardAreaVisible();
+}
+
+void DockDBusProxy::setCardAreaVisible(bool visible)
+{
+    DockSettings::instance()->setCardAreaVisible(visible);
+}
+
+QStringList DockDBusProxy::hiddenCardIds() const
+{
+    return DockSettings::instance()->hiddenCardIds();
+}
+
+void DockDBusProxy::setCardVisible(const QString &pluginId, bool visible)
+{
+    DockSettings::instance()->setCardVisible(pluginId, visible);
 }
 
 void DockDBusProxy::logInitialPluginState()

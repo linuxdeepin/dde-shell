@@ -35,6 +35,8 @@ class DockDBusProxy final: public QObject, public QDBusContext
     Q_PROPERTY(uint WindowSizeFashion READ windowSizeFashion WRITE setWindowSizeFashion)
     Q_PROPERTY(int DisplayMode READ displayMode WRITE setDisplayMode FINAL)
     Q_PROPERTY(bool showInPrimary READ showInPrimary WRITE setShowInPrimary FINAL)
+    Q_PROPERTY(bool cardAreaVisible READ cardAreaVisible WRITE setCardAreaVisible NOTIFY cardAreaVisibleChanged FINAL)
+    Q_PROPERTY(QStringList hiddenCardIds READ hiddenCardIds NOTIFY hiddenCardIdsChanged FINAL)
     Q_PROPERTY(bool Locked READ locked WRITE setLocked FINAL)
 
 
@@ -48,6 +50,10 @@ public:
     void resizeDock(int offset, bool dragging);
     QStringList GetLoadedPlugins();
     DockItemInfos plugins();
+    bool cardAreaVisible() const;
+    void setCardAreaVisible(bool visible);
+    QStringList hiddenCardIds() const;
+    void setCardVisible(const QString &pluginId, bool visible);
     void ReloadPlugins();
     void callShow();
 
@@ -85,6 +91,8 @@ public:
 Q_SIGNALS:
     void pluginVisibleChanged(const QString &pluginName, bool visible) const;
     void pluginsChanged();
+    void cardAreaVisibleChanged(bool visible);
+    void hiddenCardIdsChanged(const QStringList &ids);
 
 private:
     DockPanel* parent() const;
