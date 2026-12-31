@@ -24,7 +24,8 @@ ForeignToplevelHandle::ForeignToplevelHandle(struct ::treeland_foreign_toplevel_
     , m_isReady(false)
     , m_identifier(0)
 {
-    init(object);
+    // QtWayland::treeland_foreign_toplevel_handle_v3(object) already called
+    // init(object); calling it again installs a second listener on the proxy.
 }
 
 ForeignToplevelHandle::~ForeignToplevelHandle()
@@ -162,7 +163,7 @@ QString TreeLandWindow::title()
 
 bool TreeLandWindow::isActive()
 {
-    return m_foreignToplevelHandle->state().contains(Active);
+    return m_foreignToplevelHandle && m_foreignToplevelHandle->state().contains(Active);
 }
 
 bool TreeLandWindow::shouldSkip()
@@ -172,12 +173,12 @@ bool TreeLandWindow::shouldSkip()
 
 bool TreeLandWindow::isMinimized()
 {
-    return m_foreignToplevelHandle->state().contains(Minimized);
+    return m_foreignToplevelHandle && m_foreignToplevelHandle->state().contains(Minimized);
 }
 
 bool TreeLandWindow::isFullscreen()
 {
-    return m_foreignToplevelHandle->state().contains(Fullscreen);
+    return m_foreignToplevelHandle && m_foreignToplevelHandle->state().contains(Fullscreen);
 }
 
 bool TreeLandWindow::allowClose()
@@ -187,35 +188,47 @@ bool TreeLandWindow::allowClose()
 
 bool TreeLandWindow::isAttention()
 {
-    return m_foreignToplevelHandle->state().contains(Attention);
+    return m_foreignToplevelHandle && m_foreignToplevelHandle->state().contains(Attention);
 }
 
 void TreeLandWindow::close()
 {
-    m_foreignToplevelHandle->close();
+    if (m_foreignToplevelHandle && m_foreignToplevelHandle->object())
+        m_foreignToplevelHandle->close();
 }
 
 void TreeLandWindow::activate()
 {
+    if (!m_foreignToplevelHandle || !m_foreignToplevelHandle->object())
+        return;
+
     QtWaylandClient::QWaylandNativeInterface *app =
             static_cast<QtWaylandClient::QWaylandNativeInterface *>(
                     QGuiApplication::platformNativeInterface());
+    if (!app)
+        return;
     auto seat = app->seat();
+    if (!seat)
+        return;
     m_foreignToplevelHandle->activate(seat);
 }
 
 void TreeLandWindow::maxmize()
 {
-    m_foreignToplevelHandle->set_maximized();
+    if (m_foreignToplevelHandle && m_foreignToplevelHandle->object())
+        m_foreignToplevelHandle->set_maximized();
 }
 
 void TreeLandWindow::minimize()
 {
-    m_foreignToplevelHandle->set_minimized();
+    if (m_foreignToplevelHandle && m_foreignToplevelHandle->object())
+        m_foreignToplevelHandle->set_minimized();
 }
 
 void TreeLandWindow::killClient()
 {
+    if (!m_foreignToplevelHandle)
+        return;
     const auto pid = m_foreignToplevelHandle->pid();
     if (pid <= 0) {
         qCWarning(waylandwindowLog()) << "Cannot find pid of window" << m_foreignToplevelHandle->appid() << m_foreignToplevelHandle->id();
@@ -229,6 +242,9 @@ void TreeLandWindow::setWindowIconGeometry(const QWindow* baseWindow, const QRec
     if (!baseWindow)
         return;
 
+    if (!m_foreignToplevelHandle || !m_foreignToplevelHandle->object())
+        return;
+
     auto waylandWindow = dynamic_cast<QtWaylandClient::QWaylandWindow*>(baseWindow->handle());
     if (!waylandWindow || waylandWindow->surface() == nullptr || gemeotry.isEmpty())
         return;
@@ -238,11 +254,13 @@ void TreeLandWindow::setWindowIconGeometry(const QWindow* baseWindow, const QRec
 
 bool TreeLandWindow::isReady()
 {
-    return m_foreignToplevelHandle->isReady();
+    return m_foreignToplevelHandle && m_foreignToplevelHandle->isReady();
 }
 
 void TreeLandWindow::setForeignToplevelHandle(ForeignToplevelHandle* handle)
 {
+    if (!handle)
+        return;
     if (m_foreignToplevelHandle && m_foreignToplevelHandle.get() == handle) return;
     m_foreignToplevelHandle.reset(handle);
     m_id = m_foreignToplevelHandle->id();
