@@ -6,6 +6,18 @@
             <annotation name="org.qtproject.QtDBus.QtTypeName" value="QRect"/>
         </property>
         <property access="readwrite" type="b" name="showInPrimary"/>
+        <property access="readwrite" type="b" name="cardAreaVisible"/>
+        <property access="read" type="as" name="hiddenCardIds"/>
+        <method name="setCardVisible">
+            <arg name="pluginId" type="s" direction="in"/>
+            <arg name="visible" type="b" direction="in"/>
+        </method>
+        <signal name="cardAreaVisibleChanged">
+            <arg name="visible" type="b"/>
+        </signal>
+        <signal name="hiddenCardIdsChanged">
+            <arg name="ids" type="as"/>
+        </signal>
         <method name="callShow"/>
         <method name="ReloadPlugins"/>
         <method name="GetLoadedPlugins">

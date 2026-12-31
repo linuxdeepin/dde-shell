@@ -27,6 +27,8 @@ class DockSettings : public QObject
     Q_PROPERTY(IndicatorStyle indicatorStyle READ indicatorStyle WRITE setIndicatorStyle NOTIFY indicatorStyleChanged FINAL)
     Q_PROPERTY(QVariantMap pluginsVisible READ pluginsVisible WRITE setPluginsVisible NOTIFY pluginsVisibleChanged FINAL)
     Q_PROPERTY(QString cardCurrent READ cardCurrent WRITE setCardCurrent NOTIFY cardCurrentChanged FINAL)
+    Q_PROPERTY(bool cardAreaVisible READ cardAreaVisible WRITE setCardAreaVisible NOTIFY cardAreaVisibleChanged FINAL)
+    Q_PROPERTY(QStringList hiddenCardIds READ hiddenCardIds NOTIFY hiddenCardIdsChanged FINAL)
     Q_PROPERTY(bool showInPrimary READ showInPrimary WRITE setShowInPrimary NOTIFY showInPrimaryChanged FINAL)
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged FINAL)
     Q_PROPERTY(bool contextMenuEnabled READ contextMenuEnabled NOTIFY contextMenuEnabledChanged FINAL)
@@ -42,6 +44,8 @@ public:
     IndicatorStyle indicatorStyle();
     QVariantMap pluginsVisible();
     QString cardCurrent() const;
+    bool cardAreaVisible() const;
+    QStringList hiddenCardIds() const;
     bool showInPrimary() const;
     bool locked() const;
     bool contextMenuEnabled() const;
@@ -55,6 +59,8 @@ public:
     void setIndicatorStyle(const IndicatorStyle& style);
     void setPluginsVisible(const QVariantMap & pluginsVisible);
     void setCardCurrent(const QString &cardCurrent);
+    void setCardAreaVisible(bool visible);
+    void setCardVisible(const QString &pluginId, bool visible);
     void setShowInPrimary(bool newShowInPrimary);
     void setLocked(bool newLocked);
 
@@ -82,6 +88,8 @@ Q_SIGNALS:
     void indicatorStyleChanged(IndicatorStyle style);
     void pluginsVisibleChanged(const QVariantMap &pluginsVisible);
     void cardCurrentChanged(const QString &cardCurrent);
+    void cardAreaVisibleChanged(bool visible);
+    void hiddenCardIdsChanged(const QStringList &ids);
 
     void showInPrimaryChanged(bool showInPrimary);
     void lockedChanged(bool locked);
@@ -103,6 +111,8 @@ private:
     IndicatorStyle m_style;
     QVariantMap m_pluginsVisible;
     QString m_cardCurrent;
+    bool m_cardAreaVisible = true;
+    QStringList m_hiddenCardIds;
     bool m_showInPrimary;
     bool m_locked;
     bool m_contextMenuEnabled;

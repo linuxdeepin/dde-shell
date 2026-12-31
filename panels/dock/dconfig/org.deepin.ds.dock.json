@@ -82,6 +82,28 @@
                         "permissions": "readwrite",
                         "visibility": "private"
 		},
+		"cardAreaVisible": {
+			"value": true,
+			"serial": 0,
+			"flags": [],
+			"name": "Show card area",
+			"name[zh_CN]": "显示卡片区域",
+			"description": "Show the card area in Fashion Mode without changing individual card preferences.",
+			"description[zh_CN]": "在时尚模式下显示卡片区域。关闭后保留每张卡片的显示设置。",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
+		"hiddenCardIds": {
+			"value": [],
+			"serial": 0,
+			"flags": [],
+			"name": "Hidden cards",
+			"name[zh_CN]": "隐藏的卡片",
+			"description": "Plugin IDs of cards hidden from the card area.",
+			"description[zh_CN]": "卡片区域中隐藏的插件 ID 列表。",
+			"permissions": "readwrite",
+			"visibility": "private"
+		},
 		"cardCurrent": {
 			"value": "",
 			"serial": 0,

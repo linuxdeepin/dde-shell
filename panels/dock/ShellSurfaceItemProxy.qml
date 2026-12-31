@@ -95,6 +95,10 @@ Item {
         }
 
         function fixPosition() {
+            // The dock can detach a hidden card before the positioning timer fires.
+            if (!Window.window)
+                return
+
             // See QTBUG: https://bugreports.qt.io/browse/QTBUG-135833
             // TODO: should get the devicePixelRatio from the Window
             x = mapFromScene(Math.ceil(mapToScene(0, 0).x * Panel.devicePixelRatio) / Panel.devicePixelRatio, 0).x
