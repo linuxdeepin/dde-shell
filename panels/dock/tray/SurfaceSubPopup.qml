@@ -30,11 +30,17 @@ Item {
                     return
                 }
 
-                // following transientParent's screen.
-                menuWindow.screen = menuWindow.transientParent.screen
+                // follow the anchor's screen, but never change QWindow::screen
+                // while the popup platform window is visible.
+                const anchor = menuWindow.positionAnchor
+                if (!anchor || !anchor.screen)
+                    return
+                const targetScreen = anchor.screen
+                if (!menuWindow.visible && menuWindow.screen !== targetScreen)
+                    menuWindow.screen = targetScreen
 
-                let bounding = Qt.rect(menuWindow.screen.virtualX + margins, menuWindow.screen.virtualY + margins,
-                                       menuWindow.screen.width - margins * 2, menuWindow.screen.height - margins * 2)
+                let bounding = Qt.rect(targetScreen.virtualX + margins, targetScreen.virtualY + margins,
+                                       targetScreen.width - margins * 2, targetScreen.height - margins * 2)
                 let leftOfParent = xOffset - menuWindow.transientParent.width - menuWindow.requestedWidth
                 let preferredX = xOffset
                 if (xOffset + menuWindow.requestedWidth > bounding.right && leftOfParent >= bounding.left)

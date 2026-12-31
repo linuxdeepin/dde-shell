@@ -36,11 +36,20 @@ PopupWindow {
         if (!anchor)
             return
 
-        // follow the positioning anchor's screen.
-        root.screen = anchor.screen
+        const targetScreen = anchor.screen
+        if (!targetScreen)
+            return
 
-        let bounding = Qt.rect(root.screen.virtualX + margins, root.screen.virtualY + margins,
-                               root.screen.width - margins * 2, root.screen.height - margins * 2)
+        // A platform window must keep the same screen while it is visible.
+        // Changing QWindow::screen on a mapped Wayland window destroys and
+        // recreates the platform window.  The compositor positions popups via
+        // xdg-shell/layer-shell geometry updates, so only select the screen
+        // while the shared window is hidden.
+        if (!root.visible && root.screen !== targetScreen)
+            root.screen = targetScreen
+
+        let bounding = Qt.rect(targetScreen.virtualX + margins, targetScreen.virtualY + margins,
+                               targetScreen.width - margins * 2, targetScreen.height - margins * 2)
         let pos = Qt.point(anchor.x + xOffset, anchor.y + yOffset)
         let newX = selectValue(pos.x, bounding.left, bounding.right - root.requestedWidth)
         let newY = selectValue(pos.y, bounding.top, bounding.bottom - root.requestedHeight)
