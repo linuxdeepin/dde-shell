@@ -35,10 +35,6 @@ Window {
     palette: D.DTK.palette
 
     screen: Qt.application.screens[0]
-    // TODO `Qt.application.screens[0]` maybe invalid, why screen is changed.
-    onScreenChanged: {
-        root.screen = Qt.binding(function () { return Qt.application.screens[0]})
-    }
 
     width: Math.max(osdView?.width ?? 0, 60)
     height: Math.max(osdView?.height ?? 0, 60)

@@ -85,10 +85,6 @@ Window {
     // DWindow.enabled: false
     // DWindow.enableBlurWindow: true
     screen: Qt.application.screens[0]
-    // TODO `Qt.application.screens[0]` maybe invalid, why screen is changed.
-    onScreenChanged: {
-        root.screen = Qt.binding(function () { return Qt.application.screens[0]})
-    }
 
     ListView  {
         Accessible.id: "BubbleView"
