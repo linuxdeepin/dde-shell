@@ -175,6 +175,8 @@ Q_SIGNALS:
 private:
     friend class QWaylandLayerShellSurface;
     void setResizing(bool resizing);
+    bool isRecreatingWindow() const;
+    void setRecreatingWindow(bool recreating);
 
     bool eventFilter(QObject *watched, QEvent *event) override;
     bool installWaylandShellIntegration();

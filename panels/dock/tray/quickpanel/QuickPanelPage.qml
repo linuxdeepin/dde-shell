@@ -58,12 +58,14 @@ Item {
         SubPluginPage {
             Accessible.id: "QuickPanelPage_Pane_3"
             Accessible.role: Accessible.Pane
+            id: subPage
             width: panelPage.width
             onRequestBack: function () {
-                panelView.pop()
+                if (panelView.currentItem === subPage)
+                    panelView.pop()
             }
             onVisibleChanged: function () {
-                if (!visible)
+                if (!visible && panelView.currentItem === subPage)
                     panelView.pop()
             }
             StackView.onActivating: function () {

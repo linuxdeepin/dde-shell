@@ -26,7 +26,7 @@ Item {
         showDelay: 0
         onToolTipVisibleChanged: function (visible) {
             if (visible && menuWindow.visible)
-                menuWindow.close()
+                menuWindow.hide()
         }
 
         property alias shellSurface: surfaceLayer.shellSurface
@@ -93,17 +93,17 @@ Item {
         }
 
         onMenuVisibleChanged: {
-            if (menuVisible) {
-                subMenuLoaderDelayTimer.stop()
+            if (menuVisible)
                 subMenuLoader.active = true
-            } else {
-                subMenuLoaderDelayTimer.start()
-            }
         }
 
         Loader {
             id: subMenuLoader
             active: false
+            // Keep the submenu host and its WaylandOutput alive after the
+            // first use; destroying them during menu close churns compositor
+            // surfaces and protocol objects.  The shared menu windows are
+            // hidden and reused instead.
             sourceComponent: SurfaceSubPopup {
                 Accessible.role: Accessible.Dialog
                 Accessible.id: "SurfaceSubPopup"
@@ -115,17 +115,6 @@ Item {
                     return true
                 }
             }
-
-            // Avoid protocol errors caused by d
-            Timer {
-                id: subMenuLoaderDelayTimer
-                interval: 1000
-                repeat: false
-                running: false
-                onTriggered: function () {
-                    subMenuLoader.active = false
-                }
-            }
         }
     }
 
@@ -133,6 +122,20 @@ Item {
         compositor: DockCompositor.compositor
         window: menu.menuWindow
         sizeFollowsWindow: false
+    }
+
+    Connections {
+        target: toolTip.shellSurface
+        function onAboutToDestroy() {
+            toolTip.close()
+        }
+    }
+
+    Connections {
+        target: menu.shellSurface
+        function onAboutToDestroy() {
+            menu.close()
+        }
     }
 
     Connections {

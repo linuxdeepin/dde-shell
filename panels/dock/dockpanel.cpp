@@ -123,26 +123,19 @@ bool DockPanel::init()
     QDBusConnection::sessionBus().registerService("org.deepin.dde.daemon.Dock1");
     QDBusConnection::sessionBus().registerObject("/org/deepin/dde/daemon/Dock1", "org.deepin.dde.daemon.Dock1", proxy);
     connect(this, &DockPanel::rootObjectChanged, this, [this]() {
-        connect(window(), &QWindow::screenChanged, this, [=] {
+        connect(window(), &QWindow::screenChanged, this, [this]() {
             if (!window())
                 return;
-            // FIXME: find why window screen changed and fix it
-            if (m_dockScreen) {
-                if (m_dockScreen != window()->screen() && isUsableScreen(m_dockScreen)) {
-                    qWarning() << "m_dockScreen" << m_dockScreen << m_dockScreen->name() << "window()->screen()" << window()->screen()
-                               << (window()->screen() ? window()->screen()->name() : QString());
-                    QTimer::singleShot(10, this, [this]() {
-                        if (window() && isUsableScreen(m_dockScreen)) {
-                            window()->setScreen(m_dockScreen);
-                            onWindowGeometryChanged();
-                        }
-                    });
-                } else {
-                    onWindowGeometryChanged();
-                }
-            }else {
+            if (!m_dockScreen) {
                 setDockScreen(window()->screen());
+                return;
             }
+            // Accept the compositor-assigned screen.  Forcing setScreen() back
+            // to m_dockScreen here caused a screenChanged feedback loop and
+            // recreated the layer-shell platform window repeatedly.  Explicit
+            // screen changes (show-in-primary, primary screen changes and
+            // screen removal) still go through setDockScreen().
+            onWindowGeometryChanged();
         });
     });
     connect(this, &DockPanel::hideModeChanged, this, [this](){

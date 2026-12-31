@@ -11,6 +11,7 @@
 #include "qwayland-treeland-xwindow-control-unstable-v1.h"
 #include "qwayland-treeland-region-watch-unstable-v1.h"
 #include "qwayland-treeland-foreign-toplevel-manager-unstable-v3.h"
+#include <QMetaObject>
 #include <QWidget>
 
 #include <QtWaylandClient/QWaylandClientExtension>
@@ -66,7 +67,14 @@ private:
     void initWallpaperColorManager();
     void resetDockPreview();
     void setupTooltipWindow();
+    void applyTooltipMode();
     void closeTooltip();
+
+    enum class TooltipMode {
+        None,
+        XdgPopup,
+        TreelandTooltip,
+    };
 
 private:
     friend class TreeLandRegionWatch;
@@ -77,11 +85,12 @@ private:
     QScopedPointer<TreeLandRegionWatch> m_regionWatch;
     QScopedPointer<TreeLandRegionWatchManager> m_regionWatchManager;
     QScopedPointer<TreeLandXWindowControl> m_xwindowControl;
-    struct ::wl_surface *m_dockWlSurface = nullptr;  // Dock's wl_surface for XEmbed positioning
     QScopedPointer<TreeLandDockPreviewManager> m_previewManager;
     QScopedPointer<TreeLandDockPreviewContext> m_dockPreview;
+    QList<QMetaObject::Connection> m_previewConnections;
     QPointer<QWindow> m_previewAnchor;
     QPointer<QQuickWindow> m_tooltipWindow;
+    TooltipMode m_tooltipMode = TooltipMode::None;
 };
 
 class TreeLandDockPreviewManager : public QWaylandClientExtensionTemplate<TreeLandDockPreviewManager, &QtWayland::treeland_foreign_toplevel_manager_v3::destroy>, public QtWayland::treeland_foreign_toplevel_manager_v3

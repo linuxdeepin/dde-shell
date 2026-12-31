@@ -79,8 +79,11 @@ Item {
         if (!readyBinding)
             return
 
-        toolTipWindow.close()
+        // Keep the shared tooltip platform window and its Treeland tooltip
+        // surface alive.  The tooltip role belongs to the wl_surface for its
+        // entire lifetime, so destroying and recreating it is invalid.
         toolTipWindow.currentItem = null
+        toolTipWindow.hide()
     }
 
     function hide()
@@ -102,7 +105,11 @@ Item {
         if (!visible)
             close()
     }
-    Component.onDestruction: close()
+    Component.onDestruction: {
+        if (toolTip.parent !== control)
+            toolTip.parent = control
+        close()
+    }
 
     Timer {
         id: toolTipShowTimer
@@ -120,6 +127,11 @@ Item {
 
     Connections {
         target: toolTipWindow
+        function onVisibleChanged()
+        {
+            if (!toolTipWindow.visible && readyBinding && toolTipWindow.currentItem === control)
+                control.close()
+        }
         function onUpdateGeometryFinished()
         {
             control.finalizeOpen()

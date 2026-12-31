@@ -153,7 +153,8 @@ PluginScale::PluginScale(PluginScaleManager *manager, QWaylandSurface *surface, 
 
 void PluginScale::wp_fractional_scale_v1_destroy(Resource *resource)
 {
-    Q_UNUSED(resource)
+    if (resource)
+        wl_resource_destroy(resource->handle);
     deleteLater();
 }
 
@@ -319,9 +320,12 @@ void PluginSurface::plugin_close_quick_panel(Resource *resource) {
 void PluginSurface::plugin_destroy_resource(Resource *resource)
 {
     Q_UNUSED(resource);
+    QPointer<PluginSurface> self(this);
     Q_EMIT aboutToDestroy();
-    m_manager->removePluginSurface(this);
-    delete this;
+    if (self && m_manager)
+        m_manager->removePluginSurface(this);
+    if (self)
+        deleteLater();
 }
 
 void PluginSurface::plugin_destroy(Resource *resource)
@@ -464,9 +468,10 @@ void PluginPopup::plugin_popup_set_position(Resource *resource, int32_t x, int32
 void PluginPopup::plugin_popup_destroy_resource(Resource *resource)
 {
     Q_UNUSED(resource);
-    // TODO why we get a same address with the object when new PluginPopup, if we delete the object.
+    QPointer<PluginPopup> self(this);
     Q_EMIT aboutToDestroy();
-    delete this;
+    if (self)
+        deleteLater();
 }
 
 void PluginPopup::plugin_popup_destroy(Resource *resource)
@@ -507,6 +512,54 @@ PluginManager::PluginManager(QWaylandCompositor *compositor)
     QObject::connect(theme, &DPlatformTheme::darkActiveColorChanged, this, &PluginManager::onActiveColorChanged);
     QObject::connect(theme, &DPlatformTheme::themeNameChanged, this, &PluginManager::onThemeChanged);
     QObject::connect(theme, &DPlatformTheme::iconThemeNameChanged, this, &PluginManager::onThemeChanged);
+}
+
+PluginManager::~PluginManager()
+{
+    for (PendingXEmbedCallback *pending : m_pendingXEmbedCallbacks) {
+        if (pending) {
+            wl_list_remove(&pending->destroyListener.link);
+            delete pending;
+        }
+    }
+    m_pendingXEmbedCallbacks.clear();
+}
+
+void PluginManager::onPendingXEmbedResourceDestroyed(struct ::wl_listener *listener, void *data)
+{
+    Q_UNUSED(data);
+    PendingXEmbedCallback *pending = nullptr;
+    pending = wl_container_of(listener, pending, destroyListener);
+    if (!pending)
+        return;
+
+    PluginManager *manager = pending->manager;
+    if (manager && manager->m_pendingXEmbedCallbacks.value(pending->wid) == pending)
+        manager->m_pendingXEmbedCallbacks.remove(pending->wid);
+    delete pending;
+}
+
+void PluginManager::completePendingXEmbedCallback(PendingXEmbedCallback *pending, bool success)
+{
+    if (!pending)
+        return;
+
+    wl_list_remove(&pending->destroyListener.link);
+    wl_list_init(&pending->destroyListener.link);
+
+    struct ::wl_client *client = pending->resource ? wl_resource_get_client(pending->resource) : nullptr;
+    if (client) {
+        wl_resource *callbackResource = wl_resource_create(client, &wl_callback_interface, 1, pending->callback);
+        if (callbackResource) {
+            wl_callback_send_done(callbackResource, success ? 0 : 1);
+            wl_resource_destroy(callbackResource);
+        } else {
+            qWarning() << "completePendingXEmbedCallback: failed to create callback resource for wid" << pending->wid;
+        }
+    } else {
+        qWarning() << "completePendingXEmbedCallback: client no longer exists for wid" << pending->wid;
+    }
+    delete pending;
 }
 
 void PluginManager::initialize()
@@ -608,6 +661,8 @@ void PluginManager::setDockPosition(uint32_t dockPosition)
 
     m_dockPosition = dockPosition;
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         if (target) {
             send_position_changed(target->handle, m_dockPosition);
@@ -627,6 +682,8 @@ void PluginManager::setDockColorTheme(uint32_t type)
 
     m_dockColorTheme = type;
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         if (target) {
             send_color_theme_changed(target->handle, m_dockColorTheme);
@@ -749,8 +806,22 @@ void PluginManager::plugin_manager_v1_move_xembed_window(Resource *resource, uin
     double dx = pluginSurface->itemPosition().x();
     double dy = pluginSurface->itemPosition().y();
     
-    // Store pending callback for later response (supports concurrent requests)
-    m_pendingXEmbedCallbacks[xembed_winid] = {callback, resource->handle};
+    // A new request for the same window supersedes the old one; complete the
+    // old callback with an error instead of leaking it.
+    if (PendingXEmbedCallback *old = m_pendingXEmbedCallbacks.take(xembed_winid))
+        completePendingXEmbedCallback(old, false);
+
+    // Store pending callback for later response (supports concurrent requests).
+    // The destroy listener clears the entry if the client disconnects before
+    // the asynchronous result arrives.
+    auto *pending = new PendingXEmbedCallback;
+    pending->wid = xembed_winid;
+    pending->callback = callback;
+    pending->resource = resource->handle;
+    pending->manager = this;
+    pending->destroyListener.notify = &PluginManager::onPendingXEmbedResourceDestroyed;
+    wl_resource_add_destroy_listener(resource->handle, &pending->destroyListener);
+    m_pendingXEmbedCallbacks.insert(xembed_winid, pending);
     
     // Emit signal with position info and anchor window for QML to handle
     Q_EMIT moveXEmbedWindowRequested(xembed_winid, plugin_id, item_key, dx, dy, pluginSurface->anchorWindow());
@@ -763,23 +834,8 @@ void PluginManager::notifyXEmbedWindowMoveResult(uint32_t wid, bool success)
         return;
     }
     
-    PendingXEmbedCallback pending = m_pendingXEmbedCallbacks.take(wid);
-    
-    // Get client from stored resource (safe during request handling)
-    struct ::wl_client *client = wl_resource_get_client(pending.resource);
-    if (!client) {
-        qWarning() << "notifyXEmbedWindowMoveResult: client no longer exists for wid" << wid;
-        return;
-    }
-    
-    wl_resource *callbackResource = wl_resource_create(client, &wl_callback_interface, 
-                                                       1, pending.callback);
-    if (callbackResource) {
-        wl_callback_send_done(callbackResource, success ? 0 : 1);
-        wl_resource_destroy(callbackResource);
-    } else {
-        qWarning() << "notifyXEmbedWindowMoveResult: failed to create callback resource for wid" << wid;
-    }
+    PendingXEmbedCallback *pending = m_pendingXEmbedCallbacks.take(wid);
+    completePendingXEmbedCallback(pending, success);
 }
 
 QJsonObject PluginManager::getRootObj(const QString &jsonStr) {
@@ -803,6 +859,8 @@ QString PluginManager::toJson(const QJsonObject &jsonObj)
 void PluginManager::sendEventMsg(const QString &msg)
 {
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         sendEventMsg(target, msg);
     }
@@ -859,8 +917,8 @@ void PluginManager::setFashionMode(bool newFashionMode)
 
 void PluginManager::removePluginSurface(PluginSurface *plugin)
 {
-    Q_EMIT pluginSurfaceDestroyed(plugin);
     m_pluginSurfaces.removeAll(plugin);
+    Q_EMIT pluginSurfaceDestroyed(plugin);
 }
 
 void PluginManager::onFontChanged()
@@ -900,6 +958,8 @@ void PluginManager::onThemeChanged()
 void PluginManager::foreachPluginSurface(PluginSurfaceCallback callback)
 {
     foreach (PluginSurface *plugin, m_pluginSurfaces) {
+        if (!plugin->surface())
+            continue;
         Resource *target = resourceMap().value(plugin->surface()->waylandClient());
         if (target) {
             callback(target);

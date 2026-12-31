@@ -53,8 +53,8 @@ Item {
             return
 
         if (menuWindow.visible) {
-            menuWindow.close()
             menuWindow.currentItem = null
+            menuWindow.hide()
             Qt.callLater(function () {
                 if (!menu.visible) {
                     control.open()
@@ -85,8 +85,9 @@ Item {
         if (!readyBinding)
             return
 
-        menuWindow.close()
+        // Keep the shared menu platform window and its wl_surface alive.
         menuWindow.currentItem = null
+        menuWindow.hide()
         DS.grabKeyboard(menuWindow, false)
     }
 
@@ -109,6 +110,11 @@ Item {
 
     Connections {
         target: menuWindow
+        function onVisibleChanged()
+        {
+            if (!menuWindow.visible && readyBinding && menuWindow.currentItem === control)
+                control.close()
+        }
         function onActiveChanged()
         {
             if (!menuWindow)
@@ -133,6 +139,12 @@ Item {
         parent: menuWindow ? menuWindow.contentItem : undefined
     }
     Component.onDestruction: {
+        // The menu content is parented into the shared menu window while it
+        // is open.  Move it back to this item before the QML tree is torn
+        // down, otherwise destroying the owning tray delegate would delete
+        // an item that still belongs to another QQuickWindow's scene graph.
+        if (menu.parent !== control)
+            menu.parent = control
         if (menu.visible)
             control.close()
     }

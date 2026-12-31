@@ -2,6 +2,7 @@
     <qresource prefix="/ddeshell">
         <file>qml/PanelPopup.qml</file>
         <file>qml/PanelToolTip.qml</file>
+        <file>qml/PanelPopupWindowBase.qml</file>
         <file>qml/PanelPopupWindow.qml</file>
         <file>qml/PanelToolTipWindow.qml</file>
         <file>qml/PanelMenu.qml</file>

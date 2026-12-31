@@ -536,6 +536,15 @@ Item {
         }
     }
 
+    // Anchor used only to give the native menu a panel window and a popup
+    // position.  The menu itself lives in contextMenuLoader, outside this item.
+    Item {
+        id: contextMenuAnchor
+        width: 1
+        height: 1
+        visible: false
+    }
+
     Timer {
         id: updateWindowIconGeometryTimer
         interval: 500
@@ -624,7 +633,12 @@ Item {
         }
         contextMenuLoader.trashEmpty = TaskManager.isTrashEmpty()
         contextMenuLoader.active = true
-        MenuHelper.openMenu(contextMenuLoader.item)
+        if (!contextMenuLoader.item)
+            return
+        // The menu lives inside this ListView delegate, so its QObject parent
+        // chain does not reach the dock window.  Use the anchor to give the
+        // native menu a valid transient parent and cursor position.
+        MenuHelper.openMenu(contextMenuLoader.item, contextMenuAnchor)
     }
 
     MouseArea {
@@ -651,6 +665,8 @@ Item {
             gesturePolicy: TapHandler.DragThreshold
             onLongPressed: {
                 mouseArea.isTouchLongPressed = true
+                contextMenuAnchor.x = root.width / 2
+                contextMenuAnchor.y = root.height / 2
                 requestAppItemMenu()
             }
         }
@@ -676,6 +692,8 @@ Item {
 
             let index = root.modelIndex;
             if (mouse.button === Qt.RightButton) {
+                contextMenuAnchor.x = mouse.x
+                contextMenuAnchor.y = mouse.y
                 requestAppItemMenu()
             } else {
                 if (root.isFolder) {

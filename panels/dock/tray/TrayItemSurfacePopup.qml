@@ -20,6 +20,13 @@ Item {
         return false
     }
     readonly property bool isOpened: popup.popupVisible
+
+    function close() {
+        popup.close()
+        popupMenu.close()
+        toolTip.close()
+    }
+
     function closeTooltip() {
         if (toolTip.toolTipVisible) {
             toolTip.close()
@@ -64,12 +71,8 @@ Item {
         menuY: DockPositioner.y
 
         onMenuVisibleChanged: {
-            if (menuVisible) {
-                subMenuLoaderDelayTimer.stop()
+            if (menuVisible)
                 subMenuLoader.active = true
-            } else {
-                subMenuLoaderDelayTimer.start()
-            }
         }
 
         Item {
@@ -85,19 +88,12 @@ Item {
                 }
             }
 
-            // Avoid protocol errors caused by frequent creation and destruction of WaylandOutput.
-            Timer {
-                id: subMenuLoaderDelayTimer
-                interval: 1000
-                repeat: false
-                running: false
-                onTriggered: function () {
-                    subMenuLoader.active = false
-                }
-            }
             Loader {
                 id: subMenuLoader
                 active: false
+                // Keep the submenu host and its WaylandOutput alive after the
+                // first use; destroying them on menu close caused protocol
+                // errors from frequent WaylandOutput recreation.
                 sourceComponent: SurfaceSubPopup {
                     Accessible.id: "TrayItemSurfacePopup_Dialog_3"
                     Accessible.role: Accessible.Dialog
@@ -146,6 +142,30 @@ Item {
         }
     }
 
+    // PluginPopup.aboutToDestroy is the authoritative teardown signal for a
+    // plugin popup.  ShellSurfaceItemProxy.onSurfaceDestroyed is not emitted
+    // for this path, so the hosts would otherwise stay visible with no content.
+    Connections {
+        target: popup.shellSurface
+        function onAboutToDestroy() {
+            popup.close()
+        }
+    }
+
+    Connections {
+        target: popupMenu.shellSurface
+        function onAboutToDestroy() {
+            popupMenu.close()
+        }
+    }
+
+    Connections {
+        target: toolTip.shellSurface
+        function onAboutToDestroy() {
+            toolTip.close()
+        }
+    }
+
     Connections {
         target: DockCompositor
         function onPopupCreated(popupSurface) {
@@ -186,4 +206,6 @@ Item {
             }
         }
     }
+
+    Component.onDestruction: close()
 }

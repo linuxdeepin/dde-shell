@@ -18,6 +18,7 @@ class DockHelper : public QObject
 
 public:
     DockHelper(DockPanel *parent);
+    ~DockHelper() override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     void enterScreen(QScreen *screen);

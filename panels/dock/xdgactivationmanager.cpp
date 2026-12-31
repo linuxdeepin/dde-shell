@@ -126,7 +126,8 @@ void XdgActivationTokenV1::xdg_activation_token_v1_commit(Resource *resource)
 
 void XdgActivationTokenV1::xdg_activation_token_v1_destroy(Resource *resource)
 {
-    Q_UNUSED(resource)
     m_manager->clearPendingTokenIf(this);
+    if (resource)
+        wl_resource_destroy(resource->handle);
     deleteLater();
 }

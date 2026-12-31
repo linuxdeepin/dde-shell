@@ -21,6 +21,7 @@ Item {
     property bool contentOpenPending: false
     property bool revealAfterRender: false
     property bool revealPending: false
+    property bool activatePending: false
     property bool grabInactivePending: false
     property int grabInactiveTimeout: 200
     // WM_NAME, used for kwin.
@@ -69,8 +70,8 @@ Item {
         // the popup content of the previous plugin will be displayed first,
         // and the wrong popup size will cause the window size to change and flicker.
         if (popupWindow.visible) {
-            popupWindow.close()
             popupWindow.currentItem = null
+            popupWindow.hide()
             Qt.callLater(function () {
                 if (!popup.visible) {
                     control.open()
@@ -97,20 +98,25 @@ Item {
         openPending = false
         contentOpenPending = false
         revealPending = false
+        activatePending = false
         grabInactivePending = false
         grabInactiveTimer.stop()
         if (!popupWindow)
             return
 
-        if (popupWindow.currentItem === control)
+        if (popupWindow.currentItem === control && Qt.platform.pluginName !== "wayland")
             popupWindow.opacity = 1
 
         // avoid to closing window by other PanelPopup.
         if (!readyBinding)
             return
 
-        popupWindow.close()
+        // Shared panel windows are reused for their whole lifetime.  Closing a
+        // QWindow destroys its QWaylandWindow, wl_surface, EGL surface and DTK
+        // protocol objects; hiding keeps the same Wayland surface while the
+        // popup content is detached.
         popupWindow.currentItem = null
+        popupWindow.hide()
     }
 
     onCloseOnInactiveChanged: {
@@ -142,9 +148,18 @@ Item {
         revealPending = revealAfterRender
         // popupWindow is shared by all PanelPopup instances. Always initialize
         // its opacity so a popup cannot inherit an interrupted reveal state.
-        popupWindow.opacity = revealPending ? 0 : 1
+        // The Wayland QPA does not support window opacity; writing it only
+        // produces warnings and does not fade the surface.
+        if (Qt.platform.pluginName !== "wayland")
+            popupWindow.opacity = revealPending ? 0 : 1
         popupWindow.show()
         if (revealPending) {
+            popupWindow.update()
+        } else if (Qt.platform.pluginName === "wayland") {
+            // The xdg surface is not mapped until the first buffer is
+            // committed.  Activating an unmapped popup only produces an
+            // activation error; wait for the first frame instead.
+            activatePending = true
             popupWindow.update()
         } else {
             popupWindow.requestActivate()
@@ -168,6 +183,11 @@ Item {
 
     Connections {
         target: popupWindow
+        function onVisibleChanged()
+        {
+            if (!popupWindow.visible && readyBinding && popupWindow.currentItem === control)
+                control.close()
+        }
         function onActiveChanged()
         {
             if (!popupWindow)
@@ -201,11 +221,16 @@ Item {
 
         function onFrameSwapped()
         {
-            if (!control.revealPending || !popupWindow || popupWindow.currentItem !== control)
+            if (!popupWindow || popupWindow.currentItem !== control)
+                return
+            if (!control.revealPending && !control.activatePending)
                 return
 
+            const reveal = control.revealPending
             control.revealPending = false
-            popupWindow.opacity = 1
+            control.activatePending = false
+            if (reveal && Qt.platform.pluginName !== "wayland")
+                popupWindow.opacity = 1
             popupWindow.requestActivate()
         }
 
@@ -249,6 +274,10 @@ Item {
         parent: popupWindow ? popupWindow.contentItem : null
     }
     Component.onDestruction: {
+        // Reparent the popup content back before the control goes away so it
+        // does not outlive its owner inside popupWindow.contentItem.
+        if (popup.parent !== control)
+            popup.parent = control
         if (popup.visible)
             control.close()
     }

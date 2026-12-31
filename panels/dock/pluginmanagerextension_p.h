@@ -46,7 +46,7 @@ Q_SIGNALS:
     void pluginScaleChanged(uint32_t scale);
 
 private:
-    uint32_t m_scale;
+    uint32_t m_scale = 0;
     QWaylandCompositor *m_compositor;
 };
 
@@ -74,6 +74,7 @@ class PluginManager : public QWaylandCompositorExtension, public QtWaylandServer
 
 public:
     PluginManager(QWaylandCompositor *compositor = nullptr);
+    ~PluginManager() override;
     const struct wl_interface *extensionInterface() const override
     {
         return QtWaylandServer::plugin_manager_v1::interface();
@@ -154,9 +155,14 @@ private:
 
 private:
     struct PendingXEmbedCallback {
-        uint32_t callback;
-        struct ::wl_resource *resource; // Store resource instead of client for lifecycle safety
+        uint32_t wid = 0;
+        uint32_t callback = 0;
+        struct ::wl_resource *resource = nullptr;
+        struct ::wl_listener destroyListener {};
+        PluginManager *manager = nullptr;
     };
+    static void onPendingXEmbedResourceDestroyed(struct ::wl_listener *listener, void *data);
+    void completePendingXEmbedCallback(PendingXEmbedCallback *pending, bool success);
 
     QList<PluginSurface*> m_pluginSurfaces;
 
@@ -168,7 +174,7 @@ private:
     
     // Map of pending XEmbed callbacks: wid -> callback info
     // Supports multiple concurrent requests from different clients
-    QMap<uint32_t, PendingXEmbedCallback> m_pendingXEmbedCallbacks;
+    QMap<uint32_t, PendingXEmbedCallback *> m_pendingXEmbedCallbacks;
 };
 
 class PluginSurface : public QWaylandShellSurface, public QtWaylandServer::plugin

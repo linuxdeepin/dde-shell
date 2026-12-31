@@ -66,6 +66,20 @@ DockHelper::DockHelper(DockPanel *parent)
     });
 }
 
+DockHelper::~DockHelper()
+{
+    // Wake-up areas are top-level QWidgets without a QObject parent.  They
+    // keep a raw DockHelper pointer and must not outlive this helper.
+    const auto areas = m_areas;
+    m_areas.clear();
+    for (auto *area : areas) {
+        if (!area)
+            continue;
+        area->close();
+        delete area;
+    }
+}
+
 bool DockHelper::eventFilter(QObject *watched, QEvent *event)
 {
     if (!watched->isWindowType()) {

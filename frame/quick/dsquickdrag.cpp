@@ -277,8 +277,10 @@ void DQuickDragPrivate::initDragOverlay(QWindow *dragWindow)
 
 void DQuickDragPrivate::releaseDragOverlay()
 {
-    if (m_window)
+    if (m_window) {
         m_window->deleteLater();
+        m_window = nullptr;
+    }
 }
 
 void DQuickDragPrivate::updateOverlayPosition(const QPoint &pos)
