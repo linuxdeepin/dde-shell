@@ -55,7 +55,7 @@ QString AppItem::type() const
 QString AppItem::icon() const
 {
     if (m_currentActiveWindow.isNull() || m_currentActiveWindow->icon().isEmpty() || (m_desktopfileParser && m_desktopfileParser->isValied().first))
-        return m_desktopfileParser ? m_desktopfileParser->desktopIcon() : "application-default-icon";
+        return m_desktopfileParser ? m_desktopfileParser->desktopIcon() : DEFAULT_APP_ICONNAME;
     else {
         return m_currentActiveWindow->icon();
     }
