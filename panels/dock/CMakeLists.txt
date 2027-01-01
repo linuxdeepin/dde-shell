@@ -19,6 +19,7 @@ file(
     dockdbusproxy.h
     dockpanel.cpp
     dockpanel.h
+    layerwindoworigin.h
     docksettings.cpp
     docksettings.h
     dockhelper.h

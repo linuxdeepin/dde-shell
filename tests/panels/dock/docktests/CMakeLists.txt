@@ -113,6 +113,25 @@ dock_apply_coverage(globalstests)
 gtest_discover_tests(globalstests)
 
 # ---------------------------------------------------------------------------
+# layerwindoworigin.h tests (where the compositor puts the dock)
+# ---------------------------------------------------------------------------
+add_executable(layerwindoworigin_tests
+    layerwindoworigintests.cpp
+)
+
+target_include_directories(layerwindoworigin_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/panels/dock
+)
+
+target_link_libraries(layerwindoworigin_tests PRIVATE
+    GTest::GTest
+    GTest::Main
+    Qt${QT_VERSION_MAJOR}::Core
+)
+
+gtest_discover_tests(layerwindoworigin_tests)
+
+# ---------------------------------------------------------------------------
 # DockItemInfo tests (frame) — uses the shared OBJECT library.
 # ---------------------------------------------------------------------------
 add_executable(dockiteminfo_tests

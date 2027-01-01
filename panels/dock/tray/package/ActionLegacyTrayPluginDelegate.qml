@@ -67,8 +67,10 @@ AppletItemButton {
                     y += a.y
                     a = a.parent
                 }
-                x += pluginItem.Window.window.x
-                y += pluginItem.Window.window.y
+                // On Wayland the position of the window is only known relative
+                // to the dock.
+                x += pluginItem.Window.window.x + Panel.windowOffset.x
+                y += pluginItem.Window.window.y + Panel.windowOffset.y
 
             }
 

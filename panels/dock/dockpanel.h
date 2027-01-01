@@ -19,9 +19,17 @@ class DockPanel : public DS_NAMESPACE::DPanel, public QDBusContext
 {
     Q_OBJECT
     Q_PROPERTY(QRect geometry READ geometry FINAL)
+    // All screens together, in the logical coordinates of the session. Tray
+    // plugins are clients of the dock and cannot see the screens themselves.
+    Q_PROPERTY(QRect desktopGeometry READ desktopGeometry FINAL)
     Q_PROPERTY(QRect contentRectInWindow READ contentRectInWindow FINAL)
 
     Q_PROPERTY(QRect frontendWindowRect READ frontendWindowRect NOTIFY frontendWindowRectChanged FINAL)
+    // What to add to the position Qt reports for the dock window, and for the
+    // popups placed relative to it, to get the position on the desktop. A
+    // Wayland client is not told where its windows are, so Qt reports (0, 0)
+    // for the dock there. Always (0, 0) on X11.
+    Q_PROPERTY(QPoint windowOffset READ windowOffset NOTIFY windowOffsetChanged FINAL)
     Q_PROPERTY(bool compositorReady READ compositorReady WRITE setCompositorReady NOTIFY compositorReadyChanged FINAL)
 
     Q_PROPERTY(HideState hideState READ hideState WRITE setHideState NOTIFY hideStateChanged FINAL)
@@ -57,12 +65,21 @@ public:
 
     void ReloadPlugins();
     void callShow();
+    // Where a window that a tray item opens for a click at (x, y) should start:
+    // at the edge of the dock, or of the dock popup the item is in, that faces
+    // the desktop. The dock and its popups are above normal windows and would
+    // cover a window that starts at the click itself. In logical coordinates, like
+    // desktopGeometry. Only for Wayland: the positions that plugins get on X11 are
+    // in physical pixels.
+    QPoint trayWindowPosition(int x, int y);
 
     QRect geometry();
+    QRect desktopGeometry() const;
     QRect contentRectInWindow();
     QRect contentRectOnScreen();
     QRect frontendWindowRect();
     void setFrontendWindowRect(int transformOffsetX, int transformOffsetY);
+    QPoint windowOffset() const;
 
     HideState hideState();
 
@@ -140,6 +157,7 @@ protected:
 
 private Q_SLOTS:
     void onWindowGeometryChanged();
+    void updateWindowOffset();
     void launcherVisibleChanged(bool visible);
     void updateDockScreen();
     void onPrimaryScreenChanged();
@@ -149,6 +167,7 @@ private Q_SLOTS:
 Q_SIGNALS:
     void geometryChanged(QRect geometry);
     void frontendWindowRectChanged(QRect frontendWindowRect);
+    void windowOffsetChanged();
     void hideStateChanged(HideState state);
     void colorThemeChanged(ColorTheme theme);
     void compositorReadyChanged();
@@ -195,6 +214,8 @@ private:
     bool m_contextDragging;
     bool m_isResizing;
     QRect m_frontendWindowRect;
+    QPoint m_windowOffset;
+    QMetaObject::Connection m_offsetScreenConnection;
 };
 
 }

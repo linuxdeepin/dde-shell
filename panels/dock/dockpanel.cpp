@@ -6,6 +6,8 @@
 #include "constants.h"
 #include "dockadaptor.h"
 #include "docksettings.h"
+#include "layershell/dlayershellwindow.h"
+#include "layerwindoworigin.h"
 #include "panel.h"
 #include "pluginfactory.h"
 #include "waylanddockhelper.h"
@@ -227,6 +229,12 @@ bool DockPanel::init()
             connect(window(), &QQuickWindow::widthChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(window(), &QQuickWindow::heightChanged, this, &DockPanel::onWindowGeometryChanged);
             connect(rootObject(), SIGNAL(dockContentRectChanged()), this, SLOT(onWindowGeometryChanged()));
+            if (QStringLiteral("wayland") == QGuiApplication::platformName()) {
+                auto *layerWindow = DS_NAMESPACE::DLayerShellWindow::get(window());
+                connect(layerWindow, &DS_NAMESPACE::DLayerShellWindow::anchorsChanged, this, &DockPanel::updateWindowOffset);
+                connect(layerWindow, &DS_NAMESPACE::DLayerShellWindow::marginsChanged, this, &DockPanel::updateWindowOffset);
+                connect(window(), &QWindow::screenChanged, this, &DockPanel::updateWindowOffset);
+            }
             QMetaObject::invokeMethod(this, &DockPanel::onWindowGeometryChanged);
             if (showInPrimary())
                 updateDockScreen();
@@ -278,6 +286,12 @@ QRect DockPanel::geometry()
 {
     Q_ASSERT(window());
     return window()->geometry();
+}
+
+QRect DockPanel::desktopGeometry() const
+{
+    const auto *screen = qApp->primaryScreen();
+    return screen ? screen->virtualGeometry() : QRect();
 }
 
 QRect DockPanel::contentRectInWindow()
@@ -335,6 +349,45 @@ void DockPanel::setFrontendWindowRect(int transformOffsetX, int transformOffsetY
     }
 
     m_frontendWindowRect = QRect(screenGeometry.x() + xOffset * ratio, screenGeometry.y() + yOffset * ratio, geometry.width() * ratio, geometry.height() * ratio);
+}
+
+QPoint DockPanel::windowOffset() const
+{
+    return m_windowOffset;
+}
+
+static Qt::Edges layerWindowAnchors(QWindow *window)
+{
+    using DS_NAMESPACE::DLayerShellWindow;
+    const auto anchors = DLayerShellWindow::get(window)->anchors();
+    Qt::Edges edges;
+    edges.setFlag(Qt::LeftEdge, anchors.testFlag(DLayerShellWindow::AnchorLeft));
+    edges.setFlag(Qt::RightEdge, anchors.testFlag(DLayerShellWindow::AnchorRight));
+    edges.setFlag(Qt::TopEdge, anchors.testFlag(DLayerShellWindow::AnchorTop));
+    edges.setFlag(Qt::BottomEdge, anchors.testFlag(DLayerShellWindow::AnchorBottom));
+    return edges;
+}
+
+void DockPanel::updateWindowOffset()
+{
+    if (QStringLiteral("wayland") != QGuiApplication::platformName())
+        return;
+
+    auto *win = window();
+    disconnect(m_offsetScreenConnection);
+    if (!win || !win->screen())
+        return;
+    m_offsetScreenConnection = connect(win->screen(), &QScreen::geometryChanged, this, &DockPanel::updateWindowOffset);
+
+    const auto *layerWindow = DS_NAMESPACE::DLayerShellWindow::get(win);
+    const QMargins margins(layerWindow->leftMargin(), layerWindow->topMargin(),
+                           layerWindow->rightMargin(), layerWindow->bottomMargin());
+    const QPoint offset = layerWindowOrigin(win->screen()->geometry(), win->size(), layerWindowAnchors(win), margins) - win->position();
+    if (offset == m_windowOffset)
+        return;
+
+    m_windowOffset = offset;
+    Q_EMIT windowOffsetChanged();
 }
 
 ColorTheme DockPanel::colorTheme()
@@ -431,6 +484,7 @@ void DockPanel::setIndicatorStyle(const IndicatorStyle& style)
 void DockPanel::onWindowGeometryChanged()
 {
     setFrontendWindowRect(0, 0);
+    updateWindowOffset();
     Q_EMIT frontendWindowRectChanged(m_frontendWindowRect);
     Q_EMIT geometryChanged(geometry());
 }
@@ -462,6 +516,32 @@ HideState DockPanel::hideState()
 void DockPanel::ReloadPlugins()
 {
 // TODO: implement this function
+}
+
+QPoint DockPanel::trayWindowPosition(int x, int y)
+{
+    const QPoint pos(x, y);
+    const auto belongsToDock = [this](const QWindow *win) {
+        for (win = win->transientParent(); win; win = win->transientParent()) {
+            if (win == window())
+                return true;
+        }
+        return false;
+    };
+
+    QRect area = window()->geometry();
+    const auto windows = qApp->topLevelWindows();
+    for (const auto *win : windows) {
+        if (win->isVisible() && win->type() == Qt::Popup && belongsToDock(win)
+            && win->geometry().translated(m_windowOffset).contains(pos)) {
+            area = win->geometry();
+            break;
+        }
+    }
+
+    // Not position(): it is already the new one while the dock hides at the old
+    // edge, before it moves.
+    return positionOutside(area.translated(m_windowOffset), pos, layerWindowEdge(layerWindowAnchors(window())));
 }
 
 void DockPanel::callShow()

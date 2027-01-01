@@ -336,9 +336,11 @@ AppletDockItem {
                                                         Math.round(windowPosition.y),
                                                         Math.round(width),
                                                         Math.round(height)))
+                    // On Wayland the position of the window is only known
+                    // relative to the dock.
                     const globalPosition = surfaceHost.mapToGlobal(0, 0)
-                    plugin.setGlobalPos(Qt.point(Math.round(globalPosition.x),
-                                                 Math.round(globalPosition.y)))
+                    plugin.setGlobalPos(Qt.point(Math.round(globalPosition.x) + Panel.windowOffset.x,
+                                                 Math.round(globalPosition.y) + Panel.windowOffset.y))
                     surfaceItem.fixPosition()
                 }
 
@@ -355,6 +357,12 @@ AppletDockItem {
                         updateSurfaceGeometry()
                     }
                     root.updateContentHovered()
+                }
+                Connections {
+                    target: Panel
+                    function onWindowOffsetChanged() {
+                        Qt.callLater(surfaceHost.updateSurfaceGeometry)
+                    }
                 }
                 // A plugin reports its order right after its card surface is
                 // created, so the card starts out unordered and has to be
